@@ -14,7 +14,8 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   promptHeader: {
-    gap: spacing.xs,
+    // Title to description, matching EmptyState's text block.
+    gap: 6,
     // Room under the sheet's rounded top, which otherwise sits close above the title.
     paddingTop: spacing.sm,
   },
