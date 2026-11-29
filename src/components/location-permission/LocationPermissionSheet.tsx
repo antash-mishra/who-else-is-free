@@ -1,10 +1,9 @@
 import { StyleSheet, View } from 'react-native';
 
+import LocationMapImage from '@assets/location-permission/location-map.svg';
 import BottomSheetModal from '@components/BottomSheetModal';
 import EventActionConfirm from '@components/EventActionConfirm';
 import { spacing } from '@theme/index';
-
-import LocationMapIllustration from './LocationMapIllustration';
 
 export const LOCATION_PERMISSION_TITLE = 'See plans near you';
 export const LOCATION_PERMISSION_DESCRIPTION =
@@ -41,7 +40,12 @@ export const LocationSheetContent = ({
 }: LocationSheetContentProps) => (
   <View style={styles.content}>
     <View style={styles.illustration}>
-      <LocationMapIllustration />
+      <LocationMapImage
+        width={120}
+        height={120}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      />
     </View>
     <EventActionConfirm
       headerAlign="center"

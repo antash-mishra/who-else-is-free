@@ -1,0 +1,23 @@
+<svg width="120" height="120" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<clipPath id="locationMapTile">
+<path d="M105 0H15C6.71573 0 0 6.71573 0 15V105C0 113.284 6.71573 120 15 120H105C113.284 120 120 113.284 120 105V15C120 6.71573 113.284 0 105 0Z"/>
+</clipPath>
+</defs>
+<g clip-path="url(#locationMapTile)">
+<path d="M120 0H0V120H120V0Z" fill="#F2EFEA"/>
+<path d="M-3 28L16 24.5L26 54.5L-1 60L-3 28Z" fill="#B9E8A5"/>
+<path d="M61.5 54.5L86.5 49L98 81.5L73.5 87L61.5 54.5Z" fill="#B9E8A5"/>
+<path d="M115 117L72 0H78.8421L96.7368 46.5L120.947 42L122 107L115 117Z" fill="#9FD4FB"/>
+<path d="M94.2329 41L83 11.5915L120.63 5L124 35.9296L94.2329 41Z" fill="#B9E8A5"/>
+<path d="M-6 64L126 38" stroke-width="7" stroke-linecap="round" stroke="white"/>
+<path d="M36 -6L84 126" stroke-width="7" stroke-linecap="round" stroke="white"/>
+<path d="M-6 104L126 78" stroke-width="4" stroke-linecap="round" stroke="white"/>
+<path d="M6 -6L54 126" stroke-width="4" stroke-linecap="round" stroke="white"/>
+<path d="M68 -6L114 120" stroke-width="4" stroke-linecap="round" stroke="white"/>
+<path d="M-6 28L115.5 4" stroke-width="3" stroke-linecap="round" stroke="white"/>
+<path d="M60 82C72.1503 82 82 72.1503 82 60C82 47.8497 72.1503 38 60 38C47.8497 38 38 47.8497 38 60C38 72.1503 47.8497 82 60 82Z" fill="#2F81E6" fill-opacity="0.2"/>
+<path d="M60 71C66.0751 71 71 66.0751 71 60C71 53.9249 66.0751 49 60 49C53.9249 49 49 53.9249 49 60C49 66.0751 53.9249 71 60 71Z" fill="white"/>
+<path d="M60 68C64.4183 68 68 64.4183 68 60C68 55.5817 64.4183 52 60 52C55.5817 52 52 55.5817 52 60C52 64.4183 55.5817 68 60 68Z" fill="#359EFF"/>
+</g>
+</svg>
