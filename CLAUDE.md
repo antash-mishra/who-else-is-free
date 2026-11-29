@@ -27,6 +27,7 @@ Who Else Is Free is an event discovery and social coordination app.
 - API: REST plus WebSocket chat at `/api/ws`
 - Navigation: React Navigation stack and bottom tabs in `src/navigation`
 - Inactive bottom-tab scenes always use `pointerEvents` and accessibility props. On Android, hide them with `opacity: 0` rather than `display: 'none'` so event covers and empty-state art remain laid out and do not repaint on return; `importantForAccessibility="no-hide-descendants"` keeps hidden controls out of the accessibility tree. iOS keeps its existing native scene visibility. Pagers receive navigation focus through `AnimatedPager.isActive` and rebuild their gesture on the next frame for Android re-registration without remounting list content.
+- Launch white screen (splash → Discover): `BloomContext`'s white bloom covers the screen swap and lifts one frame after Discover signals ready on mount; Discover does not wait for plans (it shows its own loader). Keep heavy work out of that window: the hidden Create form waits for `transitionComplete`, and Discover's first focus skips its refresh when `EventsContext.hasFreshEvents` (request in flight or loaded within 30s). Measured on a budget Android dev build, this cut the fully white time from 2.6-3.4s to 1.3-1.7s (iPhone 13: 0.40s to 0.19s).
 - `EventsContext.hasLoadedEvents` records the first settled events request. Discover keeps resolved empty pages mounted through focus refreshes; Messages waits for its first focus refresh for the current user, then keeps its empty state mounted through later refreshes.
 - Bottom obstructions are normalized by `src/utils/bottomObstruction.ts`. When a surface already reserves the system bottom safe area, subtract that inset from keyboard movement or absolute tab-bar clearance instead of counting it twice. Use keyboard-top coordinates when available; do not add device-size or navigation-mode spacing branches in screens.
 - Chat thread on Android keeps the window in `ADJUST_NOTHING` and pads the thread body by the keyboard lift (`useAndroidKeyboardLift` in `ChatThreadScreen.tsx`), so the composer rises and the message list shrinks together; do not translate the composer alone or the latest messages end up under the keyboard.
@@ -141,8 +142,7 @@ Who Else Is Free is an event discovery and social coordination app.
   single use, 5 attempts; in-memory per-minute/hour/IP limits plus 10 codes per address per day
   counted in the database; client IP comes only from `Fly-Client-IP`) through `emailSender` (`server/email_sender.go`,
   Cloudflare Email Sending REST); start answers identically for known and unknown addresses. The "Continue with email" button is
-  hidden unless the build sets `EXPO_PUBLIC_EMAIL_SIGN_IN_ENABLED=true`; turn it on only once the
-  server can send. Account
+  shown by default; a build hides it only with `EXPO_PUBLIC_EMAIL_SIGN_IN_ENABLED=false`. Account
   lookups by email are case-insensitive and new emails are stored lowercased. Design and plan:
   `docs/superpowers/specs/2026-11-12-email-code-sign-in-design.md`.
 - Startup permissions: Discover waits for `BloomContext.transitionComplete`, then serializes the location sheet (`useLocationPermissionPrompt().offer`) and, once that flow ends, `PushContext.requestPushPermission`. Location goes first because it changes Discover immediately, while a new user has nothing to be notified about yet. Do not prompt from `App.tsx`, provider mount effects, or the splash route; silent checks and token/location loading for existing grants may still run there.
@@ -230,6 +230,7 @@ Use shared primitives before local UI:
 - `IconButton` supports a compact visual size with an explicit shared hit-slop token when a header must keep the standard touch target without inheriting the button's layout height.
 - Sheets: `src/components/sheets`, `BottomSheetHostProvider`, `BottomSheetModal`, `CreateEventBottomSheet`
 - Event lists: `src/components/events`, including `EventListLoadState` for the shared full-page loading/error/retry presentation
+- Full-page load failures: `LoadErrorState` (red icon, 18/24 title in the text colour, empty-state-sized `Try again`), used by `EventListLoadState`, Notifications and Past plans
 - Tabbed pager wiring: `useTabbedPages` in `src/hooks/useTabbedPages.ts`. Spread `pagerProps` onto
   `AnimatedPager` and `tabsProps` onto `SegmentedControl` instead of passing `pageOffsetSV`,
   `selectedIndex` and `onChange` separately, so the tab indicator cannot stop tracking the pager.
@@ -306,6 +307,7 @@ npm start
 npm run android
 npm run ios
 npm run web
+npm run dev:phones   # Metro on :8082, email sign-in + chat on, adb reverse for USB Android
 npm test
 npm run typecheck
 npm run lint
@@ -406,7 +408,7 @@ Keep route params typed in `src/navigation/types.ts`. Avoid `navigation as any`,
 
 - Successful event creation uses `completeEventCreation`: pass the hydrated `navigationRef.getRootState()`, select My Events with a targeted tab `jumpTo` and await its render opportunity before popping the form, so dismissal reveals My Plans directly. The helper guards against a changed top route during that wait. A stack-only state snapshot can omit the child key; `navigate` also changes parent focus. Keep the nested pop destination as the unmounted-tab fallback.
 
-- `usePrepareCreateEvent` prepares one hidden Create form after Main navigation interactions settle and the cover catalog finishes loading. Reuse an existing prepared route; never replace a live Create/Edit draft. Create-start analytics run on actual focus, and the initial default time is refreshed only when stale. Keep preparation cancellable on blur and keep hidden forms out of hit testing/accessibility through the stack preload mechanism. Create Event explicitly accepts horizontal back gestures across the screen width while retaining its upward opening/downward closing transition; short drags cancel and vertical form scrolling remains available.
+- `usePrepareCreateEvent` prepares one hidden Create form after the launch bloom has faded (`BloomContext.transitionComplete`), Main navigation interactions settle and the cover catalog finishes loading. Reuse an existing prepared route; never replace a live Create/Edit draft. Create-start analytics run on actual focus, and the initial default time is refreshed only when stale. Keep preparation cancellable on blur and keep hidden forms out of hit testing/accessibility through the stack preload mechanism. Create Event explicitly accepts horizontal back gestures across the screen width while retaining its upward opening/downward closing transition; short drags cancel and vertical form scrolling remains available.
 
 - Android navigation sheet routes show their native modal only while focused, so opening an editor or chat hides the sheet and returning restores it.
 

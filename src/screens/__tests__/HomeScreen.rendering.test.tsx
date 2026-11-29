@@ -30,6 +30,7 @@ let mockEventsValue = {
   error: null as string | null,
   refreshEvents: jest.fn().mockResolvedValue(undefined),
   refreshRequestedEvents: jest.fn().mockResolvedValue(undefined),
+  hasFreshEvents: jest.fn().mockReturnValue(false),
   isEventRequested: jest.fn().mockReturnValue(false),
 };
 let mockChatValue = { conversations: mockConversations };
@@ -211,6 +212,7 @@ describe('HomeScreen Rendering', () => {
       error: null,
       refreshEvents: jest.fn().mockResolvedValue(undefined),
       refreshRequestedEvents: jest.fn().mockResolvedValue(undefined),
+      hasFreshEvents: jest.fn().mockReturnValue(false),
       isEventRequested: jest.fn().mockReturnValue(false),
     };
     mockChatValue = { conversations: mockConversations };
@@ -305,9 +307,9 @@ describe('HomeScreen Rendering', () => {
     it('displays error message and retry button', () => {
       mockEventsValue.isLoading = false;
       mockEventsValue.events = [];
-      mockEventsValue.error = 'Unable to load plans.';
+      mockEventsValue.error = 'Unable to load plans';
       const { getByText, getByLabelText } = render(<HomeScreen />);
-      expect(getByText('Unable to load plans.')).toBeTruthy();
+      expect(getByText('Unable to load plans')).toBeTruthy();
       expect(getByText('Try again')).toBeTruthy();
       expect(getByLabelText('Unable to load plans')).toBeTruthy();
     });
@@ -584,6 +586,27 @@ describe('HomeScreen Rendering', () => {
         UNSAFE_getAllByType(SectionList)[0].props.refreshControl.props.onRefresh();
       });
       expect(mockRetryDiscoverLocation).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('Launch transition', () => {
+    it('signals the bloom ready on mount without waiting for plans', () => {
+      mockEventsValue.isLoading = true;
+      mockEventsValue.hasLoadedEvents = false;
+      render(<HomeScreen />);
+      expect(mockSignalReady).toHaveBeenCalledTimes(1);
+    });
+
+    it('skips the first-focus refresh when launch plans are fresh', () => {
+      mockEventsValue.hasFreshEvents.mockReturnValue(true);
+      render(<HomeScreen />);
+      expect(mockEventsValue.hasFreshEvents).toHaveBeenCalledWith(30_000);
+      expect(mockEventsValue.refreshEvents).not.toHaveBeenCalled();
+    });
+
+    it('refreshes on first focus when plans are stale', () => {
+      render(<HomeScreen />);
+      expect(mockEventsValue.refreshEvents).toHaveBeenCalledTimes(1);
     });
   });
 
