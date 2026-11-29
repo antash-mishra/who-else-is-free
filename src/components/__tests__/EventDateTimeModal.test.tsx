@@ -71,6 +71,11 @@ describe('EventDateTimePickerContent', () => {
     expect(within(picker.wheels()[2]).getByText('58')).toBeTruthy();
   });
 
+  it('does not flash the iOS press highlight on wheel rows', () => {
+    const picker = renderPicker(new Date(2026, 9, 5, 19, 59));
+    expect(within(picker.wheels()[0]).getByText('Today').props.suppressHighlighting).toBe(true);
+  });
+
   it('confirms the supplied selection without requiring an opening callback', () => {
     const picker = renderPicker();
     picker.confirm();

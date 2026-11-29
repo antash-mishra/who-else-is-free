@@ -339,6 +339,9 @@ export const EventDateTimePickerContent = ({
         <Text
           key={`${keyPrefix}-${index}`}
           accessibilityRole="button"
+          // iOS draws a grey box behind pressed text; every drag on the wheel
+          // starts as a press on a row, so it flashed under the finger.
+          suppressHighlighting
           style={[
             styles.wheelItem,
             styles.wheelText,
