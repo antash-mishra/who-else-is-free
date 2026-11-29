@@ -39,8 +39,8 @@ const styles = StyleSheet.create({
     color: colors.text,
     textAlignVertical: 'top',
   },
-  // Title size and line height, and the description, match EmptyState's; the title
-  // is one weight heavier (SemiBold).
+  // Title size and line height match EmptyState's; the title is one weight heavier
+  // (SemiBold) and the description one size larger (body, 16).
   promptTitle: {
     fontSize: typography.subtitle,
     fontFamily: typography.fontFamilySemiBold,
@@ -50,7 +50,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   promptDescription: {
-    fontSize: typography.body - 1,
+    fontSize: typography.body,
     fontFamily: typography.fontFamilyRegular,
     color: colors.mutedText,
     lineHeight: typography.body + spacing.xs,
