@@ -24,8 +24,6 @@ interface InlineSegment {
   italic?: boolean;
   /** Contact email: regular weight in the accent blue; tapping it opens the mail app. */
   email?: boolean;
-  /** Web link (`[text](https://...)`): styled like the email; tapping it opens the browser. */
-  url?: string;
 }
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -39,11 +37,11 @@ const stripMarkdown = (value: string) =>
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
     .trim();
 
-// Named documents are bold. The contact email and web links are regular weight in the
-// accent blue and open the mail app or browser when tapped. Nothing is underlined.
+// Named documents are bold. The contact email is regular weight in the accent blue
+// and opens the mail app when tapped. Nothing is underlined.
 const parseInlineText = (text: string): InlineSegment[] => {
   const segments: InlineSegment[] = [];
-  const pattern = /\[([^\]]+)\]\(([^)]+)\)|\*\*([^*]+)\*\*|\*([^*]+)\*/g;
+  const pattern = /\[([^\]]+)\]\([^)]+\)|\*\*([^*]+)\*\*|\*([^*]+)\*/g;
   let currentIndex = 0;
   let match: RegExpExecArray | null;
 
@@ -55,19 +53,15 @@ const parseInlineText = (text: string): InlineSegment[] => {
     pushText(text.slice(currentIndex, match.index));
 
     if (match[1]) {
-      if (/^https:\/\//.test(match[2])) {
-        segments.push({ text: match[1], url: match[2] });
-      } else {
-        pushText(match[1]);
-      }
-    } else if (match[3]) {
+      pushText(match[1]);
+    } else if (match[2]) {
       segments.push(
-        EMAIL_PATTERN.test(match[3])
-          ? { text: match[3], email: true }
-          : { text: match[3], bold: true },
+        EMAIL_PATTERN.test(match[2])
+          ? { text: match[2], email: true }
+          : { text: match[2], bold: true },
       );
-    } else if (match[4]) {
-      segments.push({ text: match[4], italic: true });
+    } else if (match[3]) {
+      segments.push({ text: match[3], italic: true });
     }
 
     currentIndex = pattern.lastIndex;
@@ -153,13 +147,6 @@ const openEmail = (address: string) => {
   });
 };
 
-const openLink = (url: string) => {
-  triggerHaptic('light');
-  Linking.openURL(url).catch((error) => {
-    logger.warn('Could not open privacy policy link', error);
-  });
-};
-
 const InlineText = ({ text, style }: { text: string; style?: object }) => (
   <>
     {parseInlineText(text).map((segment, index) => (
@@ -169,20 +156,13 @@ const InlineText = ({ text, style }: { text: string; style?: object }) => (
           style,
           segment.bold && styles.strong,
           segment.italic && styles.emphasis,
-          (segment.email || segment.url) && styles.email,
+          segment.email && styles.email,
         ]}
         {...(segment.email
           ? {
               onPress: () => openEmail(segment.text),
               accessibilityRole: 'link' as const,
               accessibilityHint: 'Opens your mail app',
-            }
-          : {})}
-        {...(segment.url
-          ? {
-              onPress: () => openLink(segment.url as string),
-              accessibilityRole: 'link' as const,
-              accessibilityHint: 'Opens in your browser',
             }
           : {})}
       >

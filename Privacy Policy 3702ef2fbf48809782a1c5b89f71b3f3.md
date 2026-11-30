@@ -2,7 +2,7 @@
 
 ## **weif privacy policy**
 
-#### Last updated November 30, 2026
+#### Last updated November 17, 2026
 
 This Privacy Policy for weif ('**we**', '**us**', or '**our**') describes how and why we might access, collect, store, use, and/or share ('process') your personal information when you use our services ('**Services**'), including when you:
 
@@ -46,9 +46,7 @@ This Privacy Policy for weif ('**we**', '**us**', or '**our**') describes how an
 
 **Sensitive information.** We do not ask for sensitive information, such as health, religion or sexual orientation. Please think carefully before sharing it in plans or chats, which other users can see.
 
-**Location.** If you allow location access, the app uses your location while it is open to show how far away plans are and which plans are near you. We do not send your precise location to our servers. Your phone's built-in location service (provided by Apple or Google) works out which country you are in, and we send only that country to our servers, to improve place search when you create a plan. You can turn off location access at any time in your device's settings; some location-based features will then not work.
-
-**Approximate location.** If you have not allowed location access, or have turned Nearby off in the app, the app asks our server for an approximate area instead, so it can still show plans near you. Our server looks up the city your IP address points to in a database kept on our own servers, and sends back only that city, its country and rough coordinates (accurate to about 1 km). The address is not sent to anyone else for this lookup, and we do not store the area we work out. IP Geolocation by [DB-IP](https://db-ip.com).
+**Location.** If you allow location access, the app uses your location while it is open to show how far away plans are and to sort them by distance. We do not send your precise location to our servers. Your phone's built-in location service (provided by Apple or Google) works out which country you are in, and we send only that country to our servers, to improve place search when you create a plan. You can turn off location access at any time in your device's settings; some location-based features will then not work.
 
 **Push Notifications.** We may request to send you push notifications regarding your account or certain features of the application(s). If you wish to opt out from receiving these types of communications, you may turn them off in your device's settings. If you enable push notifications, we collect and store a push notification token, a generated app/device identifier, and your device platform so that we can send account, plan, chat, and request-related notifications.
 
