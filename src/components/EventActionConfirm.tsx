@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, Pressable } from 'react-native';
 
+import { BALANCED_TEXT_PROPS } from '@constants/display';
 import { triggerHaptic } from '@services/haptics';
 
 import styles from './EventActionOverlay.styles';
@@ -24,7 +25,7 @@ export type EventActionConfirmProps = {
 
 const EventActionConfirm: React.FC<EventActionConfirmProps> = ({
   title,
-  headerAlign = 'left',
+  headerAlign = 'center',
   description,
   confirmLabel,
   cancelLabel,
@@ -40,9 +41,20 @@ const EventActionConfirm: React.FC<EventActionConfirmProps> = ({
     <View style={styles.promptHeader}>
       <Text style={[styles.promptTitle, { textAlign: headerAlign }]}>{title}</Text>
       {description ? (
-        <Text style={[styles.promptDescription, { textAlign: headerAlign }]}>{description}</Text>
+        <Text
+          {...BALANCED_TEXT_PROPS}
+          style={[
+            styles.promptDescription,
+            { textAlign: headerAlign },
+            headerAlign === 'left' && { alignSelf: 'flex-start' },
+          ]}
+        >
+          {description}
+        </Text>
       ) : null}
-      {errorMessage ? <Text style={styles.promptError}>{errorMessage}</Text> : null}
+      {errorMessage ? (
+        <Text style={[styles.promptError, { textAlign: headerAlign }]}>{errorMessage}</Text>
+      ) : null}
     </View>
     <View style={styles.promptButtons}>
       {holdToConfirm ? (

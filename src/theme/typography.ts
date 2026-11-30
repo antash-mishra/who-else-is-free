@@ -7,6 +7,11 @@ export const typography = {
   fontFamilyBold: 'Inter_700Bold',
   titleLineHeight: 36,
   lineHeight: 30,
+  /**
+   * Line height for 18pt titles: EmptyState and the confirmation sheets. Inter's
+   * glyphs need ~22px at 18px; 20 clipped descenders (g, y, p) on Android.
+   */
+  subtitleLineHeight: 24,
   /** Line height for 16pt body paragraphs (1.375x): comfortable for a few lines of reading. */
   bodyLineHeight: 22,
   letterSpacing: -0.5,
@@ -23,5 +28,5 @@ export const typography = {
   caption: 14,
   small: 12,
   cardTitle: 16,
-  cardMeta: 14
+  cardMeta: 14,
 } as const;

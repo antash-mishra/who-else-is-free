@@ -92,15 +92,15 @@ test('plan report keeps plan-specific wording', () => {
   const view = render(<EventDetailsOverlayRoutes {...props} showReportPrompt />);
   expect(view.getByPlaceholderText("Tell us why you're reporting this plan")).toBeTruthy();
 });
-test('remove confirmation has a concise CTA and a left-aligned header', () => {
+test('remove confirmation has a concise CTA and a centred header', () => {
   const view = render(
     <EventDetailsOverlayRoutes {...props} showRemoveConfirm selectedMemberName="Taylor Test" />,
   );
   expect(view.getByRole('button', { name: 'Remove' })).toBeTruthy();
-  // Left like every other confirmation; this sheet used to be the lone centered one.
-  expect(view.getByText('Remove Taylor?')).toHaveStyle({ textAlign: 'left' });
+  // Centred like every other confirmation.
+  expect(view.getByText('Remove Taylor?')).toHaveStyle({ textAlign: 'center' });
   expect(view.getByText('They will be removed from this plan and group chat.')).toHaveStyle({
-    textAlign: 'left',
+    textAlign: 'center',
   });
 });
 test('report confirmation has a concise CTA', () => {

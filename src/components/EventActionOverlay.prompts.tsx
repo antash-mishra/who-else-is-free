@@ -3,6 +3,7 @@ import React from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 
 import { SheetActionList } from '@components/sheets';
+import { BALANCED_TEXT_PROPS } from '@constants/display';
 import { triggerHaptic } from '@services/haptics';
 import { colors } from '@theme/index';
 
@@ -123,7 +124,11 @@ export const ResultPrompt = ({
   <View style={styles.prompt}>
     <View style={styles.promptHeader}>
       <Text style={styles.promptTitle}>{title}</Text>
-      {description ? <Text style={styles.promptDescription}>{description}</Text> : null}
+      {description ? (
+        <Text {...BALANCED_TEXT_PROPS} style={styles.promptDescription}>
+          {description}
+        </Text>
+      ) : null}
     </View>
     <Pressable
       accessibilityRole="button"

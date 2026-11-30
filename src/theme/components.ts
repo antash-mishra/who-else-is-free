@@ -54,6 +54,8 @@ export const componentTokens = {
     backdrop: 'rgba(0, 0, 0, 0.4)',
     closeButtonBackground: 'rgba(120, 120, 128, 0.16)',
     destructiveProgressFill: 'rgba(0, 0, 0, 0.18)',
+    /** Centred sheet descriptions stay narrower than the sheet, like EmptyState's (280). */
+    descriptionMaxWidth: 300,
   },
   countBadge: {
     size: 28,

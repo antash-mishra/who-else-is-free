@@ -14,7 +14,10 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   promptHeader: {
-    gap: spacing.xs,
+    // Title to description, matching EmptyState's text block.
+    gap: 6,
+    // Room under the sheet's rounded top, which otherwise sits close above the title.
+    paddingTop: spacing.sm,
   },
   inputViewport: {
     flexShrink: 1,
@@ -36,12 +39,15 @@ const styles = StyleSheet.create({
     color: colors.text,
     textAlignVertical: 'top',
   },
+  // Title size and line height match EmptyState's; the title is one weight heavier
+  // (SemiBold) and the description one size larger (body, 16).
   promptTitle: {
     fontSize: typography.subtitle,
     fontFamily: typography.fontFamilySemiBold,
     color: colors.text,
-    lineHeight: typography.lineHeight,
+    lineHeight: typography.subtitleLineHeight,
     letterSpacing: typography.letterSpacing,
+    textAlign: 'center',
   },
   promptDescription: {
     fontSize: typography.body,
@@ -49,6 +55,9 @@ const styles = StyleSheet.create({
     color: colors.mutedText,
     lineHeight: typography.body + spacing.xs,
     letterSpacing: typography.letterSpacing,
+    textAlign: 'center',
+    maxWidth: componentTokens.overlay.descriptionMaxWidth,
+    alignSelf: 'center',
   },
   promptError: {
     fontSize: typography.caption,
@@ -134,6 +143,7 @@ const styles = StyleSheet.create({
     // Was the 30pt heading line height, which spread a multi-line intro far apart.
     lineHeight: typography.bodyLineHeight,
     letterSpacing: typography.letterSpacing,
+    textAlign: 'center',
   },
 });
 

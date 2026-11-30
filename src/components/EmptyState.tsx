@@ -3,6 +3,7 @@ import { Image, ImageSourcePropType, StyleProp, StyleSheet, View, ViewStyle } fr
 import type { SvgProps } from 'react-native-svg';
 
 import { AppButton, AppText } from '@components/ui';
+import { BALANCED_TEXT_PROPS } from '@constants/display';
 import { colors, componentTokens, spacing, typography } from '@theme/index';
 
 interface EmptyStateProps {
@@ -55,7 +56,7 @@ const EmptyState = ({
         <AppText variant="subtitle" style={styles.title}>
           {title}
         </AppText>
-        <AppText variant="body" style={styles.description}>
+        <AppText {...BALANCED_TEXT_PROPS} variant="body" style={styles.description}>
           {description}
         </AppText>
       </View>
@@ -112,7 +113,7 @@ const styles = StyleSheet.create({
     fontFamily: typography.fontFamilyMedium,
     // Inter's glyphs need ~22px at 18px; a 20px line clipped descenders (g, y, p).
     // FullPageEmptyState's TEXT_BLOCK_HEIGHT counts this.
-    lineHeight: 24,
+    lineHeight: typography.subtitleLineHeight,
     letterSpacing: typography.letterSpacing,
   },
   description: {
