@@ -8,6 +8,10 @@
 // and falls back to the previous one, since the new edition can appear a few
 // days into the month.
 //
+// A failed download is a warning, not an error: the Docker build runs this
+// tool, and the server already answers 204 without a database, so a DB-IP
+// outage must not block a deploy. An existing database is left in place.
+//
 // The database is licensed CC BY 4.0 and requires attribution
 // ("IP Geolocation by DB-IP", https://db-ip.com).
 package main
@@ -49,7 +53,11 @@ func main() {
 		log.Printf("wrote %s (DB-IP City Lite %s)", *out, edition)
 		return
 	}
-	log.Fatalf("download IP database: %v", lastErr)
+	if _, err := os.Stat(*out); err == nil {
+		log.Printf("WARNING: could not download the IP database (%v); keeping the existing %s", lastErr, *out)
+		return
+	}
+	log.Printf("WARNING: could not download the IP database (%v); /api/location/approximate will answer 204 until it is fetched", lastErr)
 }
 
 // download writes to a temporary file next to out, checks that it opens as a
