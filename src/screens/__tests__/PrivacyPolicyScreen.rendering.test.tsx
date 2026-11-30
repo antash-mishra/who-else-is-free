@@ -37,7 +37,7 @@ describe('PrivacyPolicyScreen', () => {
     expect(StyleSheet.flatten(getByText('weif privacy policy').props.style).textTransform).toBe(
       'uppercase',
     );
-    expect(getByText('Last updated November 17, 2026')).toBeTruthy();
+    expect(getByText('Last updated December 1, 2026')).toBeTruthy();
     expect(getByText('TABLE OF CONTENTS')).toBeTruthy();
     expect(getByLabelText('Jump to WHAT INFORMATION DO WE COLLECT?')).toBeTruthy();
     expect(getByText('Google API Services User Data Policy')).toBeTruthy();
@@ -78,6 +78,25 @@ describe('PrivacyPolicyScreen', () => {
     fireEvent.press(email);
 
     expect(openURL).toHaveBeenCalledWith('mailto:contact@weifapp.com');
+    openURL.mockRestore();
+  });
+
+  it('describes the IP-based approximate location and credits DB-IP', () => {
+    expect(privacyPolicyMarkdown).toContain('**Approximate location.**');
+    expect(privacyPolicyMarkdown).toContain('we do not store the area we work out');
+    expect(privacyPolicyMarkdown).toContain('IP Geolocation by [DB-IP](https://db-ip.com)');
+  });
+
+  it('opens web links in the browser, styled like the contact email', () => {
+    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    const { getByText } = render(<PrivacyPolicyScreen />);
+    const link = getByText('DB-IP');
+
+    expect(link.props.accessibilityRole).toBe('link');
+    expect(StyleSheet.flatten(link.props.style).color).toBe(colors.secondary);
+    fireEvent.press(link);
+
+    expect(openURL).toHaveBeenCalledWith('https://db-ip.com');
     openURL.mockRestore();
   });
 
