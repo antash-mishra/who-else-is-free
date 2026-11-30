@@ -82,23 +82,44 @@ describe('useDiscoverLocationSheet', () => {
       Platform.OS = originalOS;
     });
 
-    it('switches Nearby on and gets a position, without a sheet on Android', async () => {
+    it.each(['android', 'ios'] as const)(
+      'shows the "Location is off for weif" sheet on %s while the switch is off',
+      async (os) => {
+        Platform.OS = os;
+        const { result, setNearbyEnabled, ensurePosition } = setup({
+          mode: 'approximate',
+          permission: 'granted',
+          ensureResult: 'services-off',
+        });
+
+        await act(async () => result.current.onChipPress());
+
+        expect(setNearbyEnabled).toHaveBeenCalledWith(true);
+        expect(ensurePosition).toHaveBeenCalledTimes(1);
+        expect(result.current.sheetProps.visible).toBe(true);
+        expect(result.current.sheetProps.variant).toBe('settings');
+      },
+    );
+
+    it("opens Android's Location settings, where the switch is", async () => {
       Platform.OS = 'android';
-      const { result, setNearbyEnabled, ensurePosition } = setup({
+      const sendIntent = jest.spyOn(Linking, 'sendIntent').mockResolvedValue(undefined);
+      const { result } = setup({
         mode: 'approximate',
         permission: 'granted',
         ensureResult: 'services-off',
       });
 
       await act(async () => result.current.onChipPress());
+      act(() => result.current.sheetProps.onConfirm());
+      act(() => result.current.sheetProps.onClosed?.());
 
-      expect(setNearbyEnabled).toHaveBeenCalledWith(true);
-      expect(ensurePosition).toHaveBeenCalledTimes(1);
-      // Android showed its own "Turn on location" dialog; a refusal there is final.
-      expect(result.current.sheetProps.visible).toBe(false);
+      expect(sendIntent).toHaveBeenCalledWith('android.settings.LOCATION_SOURCE_SETTINGS');
+      expect(openSettings).not.toHaveBeenCalled();
+      sendIntent.mockRestore();
     });
 
-    it('shows the Settings sheet on iOS when Location Services are off', async () => {
+    it("opens weif's Settings page on iOS", async () => {
       Platform.OS = 'ios';
       const { result } = setup({
         mode: 'approximate',
@@ -107,9 +128,10 @@ describe('useDiscoverLocationSheet', () => {
       });
 
       await act(async () => result.current.onChipPress());
+      act(() => result.current.sheetProps.onConfirm());
+      act(() => result.current.sheetProps.onClosed?.());
 
-      expect(result.current.sheetProps.visible).toBe(true);
-      expect(result.current.sheetProps.variant).toBe('settings');
+      expect(openSettings).toHaveBeenCalledTimes(1);
     });
 
     it('stays quiet when the position comes back', async () => {

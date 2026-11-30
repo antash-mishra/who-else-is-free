@@ -350,7 +350,7 @@ describe('useViewerLocation', () => {
       );
     });
 
-    it('asks Android to turn Location on right after Continue grants the permission', async () => {
+    it('never turns Location on by itself, even after Continue grants the permission', async () => {
       Platform.OS = 'android';
       mockGetForegroundPermissionsAsync.mockResolvedValue({ status: 'undetermined' });
       mockRequestForegroundPermissionsAsync.mockResolvedValue({
@@ -359,8 +359,6 @@ describe('useViewerLocation', () => {
         canAskAgain: true,
       });
       mockHasServicesEnabledAsync.mockResolvedValue(false);
-      mockGetLastKnownPositionAsync.mockResolvedValue(null);
-      mockGetCurrentPositionAsync.mockResolvedValue(position);
 
       const { result } = renderHook(() => useViewerLocation());
       await waitFor(() => expect(result.current.isLoading).toBe(false));
@@ -368,24 +366,40 @@ describe('useViewerLocation', () => {
         await result.current.requestPermission();
       });
 
-      expect(mockEnableNetworkProviderAsync).toHaveBeenCalledTimes(1);
-      expect(result.current.coords).toEqual({ latitude: 53.3498, longitude: -6.2603 });
+      expect(result.current.permission).toBe('granted');
+      expect(result.current.coords).toBeNull();
+      expect(mockEnableNetworkProviderAsync).not.toHaveBeenCalled();
+      expect(mockGetCurrentPositionAsync).not.toHaveBeenCalled();
     });
 
-    it('asks Android to turn Location on, then gets a position', async () => {
+    it('reports services-off while the Location switch is still off, without a dialog', async () => {
       Platform.OS = 'android';
       grantedWithoutPosition();
       const { result } = renderHook(() => useViewerLocation());
       await waitFor(() => expect(result.current.isLoading).toBe(false));
 
       mockHasServicesEnabledAsync.mockResolvedValue(false);
+      let outcome: string | undefined;
+      await act(async () => {
+        outcome = await result.current.ensurePosition();
+      });
+
+      expect(outcome).toBe('services-off');
+      expect(mockEnableNetworkProviderAsync).not.toHaveBeenCalled();
+      expect(result.current.coords).toBeNull();
+    });
+
+    it('gets a position once the Location switch is on', async () => {
+      grantedWithoutPosition();
+      const { result } = renderHook(() => useViewerLocation());
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
       mockGetCurrentPositionAsync.mockResolvedValue(position);
       let outcome: string | undefined;
       await act(async () => {
         outcome = await result.current.ensurePosition();
       });
 
-      expect(mockEnableNetworkProviderAsync).toHaveBeenCalledTimes(1);
       expect(outcome).toBe('ok');
       expect(result.current.coords).toEqual({ latitude: 53.3498, longitude: -6.2603 });
     });
@@ -396,7 +410,6 @@ describe('useViewerLocation', () => {
       const { result } = renderHook(() => useViewerLocation());
       await waitFor(() => expect(result.current.isLoading).toBe(false));
 
-      mockHasServicesEnabledAsync.mockResolvedValue(false);
       mockGetCurrentPositionAsync
         .mockRejectedValueOnce(new Error('Current location is unavailable'))
         .mockResolvedValueOnce(position);
@@ -412,39 +425,6 @@ describe('useViewerLocation', () => {
 
       expect(outcome).toBe('ok');
       expect(result.current.coords).toEqual({ latitude: 53.3498, longitude: -6.2603 });
-    });
-
-    it('reports services-off when the Android dialog is declined', async () => {
-      Platform.OS = 'android';
-      grantedWithoutPosition();
-      const { result } = renderHook(() => useViewerLocation());
-      await waitFor(() => expect(result.current.isLoading).toBe(false));
-
-      mockHasServicesEnabledAsync.mockResolvedValue(false);
-      mockEnableNetworkProviderAsync.mockRejectedValue(new Error('declined'));
-      let outcome: string | undefined;
-      await act(async () => {
-        outcome = await result.current.ensurePosition();
-      });
-
-      expect(outcome).toBe('services-off');
-      expect(result.current.coords).toBeNull();
-    });
-
-    it('reports services-off on iOS without trying to turn Location on', async () => {
-      Platform.OS = 'ios';
-      grantedWithoutPosition();
-      const { result } = renderHook(() => useViewerLocation());
-      await waitFor(() => expect(result.current.isLoading).toBe(false));
-
-      mockHasServicesEnabledAsync.mockResolvedValue(false);
-      let outcome: string | undefined;
-      await act(async () => {
-        outcome = await result.current.ensurePosition();
-      });
-
-      expect(mockEnableNetworkProviderAsync).not.toHaveBeenCalled();
-      expect(outcome).toBe('services-off');
     });
   });
 });

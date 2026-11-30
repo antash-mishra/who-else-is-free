@@ -22,10 +22,10 @@ type Params = {
  *
  * - On: switches it off (remembered across launches). The permission stays
  *   granted; only the person can revoke it, in Settings.
- * - Off with permission granted: switches it back on, no sheet. Without a
- *   position yet (the phone's Location switch was off) it also gets one: on
- *   Android through the system's "Turn on location" dialog, on iOS, which has
- *   no such dialog, through the Open settings sheet.
+ * - Off with permission granted: switches it back on, no sheet. If there is
+ *   still no position because the phone's own Location switch is off, the
+ *   "Location is off for weif" sheet appears; on Android its Open settings
+ *   goes to the phone's Location settings, where that switch is.
  * - Off without permission: a sheet always stands in the way. While the
  *   system can still ask it is the startup explanation, whose Continue shows
  *   the system prompt once the sheet has closed; after a refusal it is the
@@ -39,6 +39,8 @@ export const useDiscoverLocationSheet = ({ discoverLocation, viewerLocation }: P
   // Fixed when the sheet opens, so the content cannot swap while it closes.
   const [variant, setVariant] = useState<DiscoverLocationSheetVariant>('permission');
   const confirmedRef = useRef(false);
+  // Open settings goes to the phone's Location switch rather than weif's page.
+  const opensLocationSettingsRef = useRef(false);
   const { mode, setNearbyEnabled } = discoverLocation;
   const { coords, permission, isPromptBlocked, requestPermission, ensurePosition } = viewerLocation;
   const hasPosition = coords != null;
@@ -53,8 +55,9 @@ export const useDiscoverLocationSheet = ({ discoverLocation, viewerLocation }: P
       if (!hasPosition) {
         ensurePosition()
           .then((result) => {
-            if (result === 'services-off' && Platform.OS === 'ios') {
+            if (result === 'services-off') {
               confirmedRef.current = false;
+              opensLocationSettingsRef.current = true;
               setVariant('settings');
               setVisible(true);
             }
@@ -64,6 +67,7 @@ export const useDiscoverLocationSheet = ({ discoverLocation, viewerLocation }: P
       return;
     }
     confirmedRef.current = false;
+    opensLocationSettingsRef.current = false;
     setVariant(isPromptBlocked ? 'settings' : 'permission');
     setVisible(true);
   }, [ensurePosition, hasPosition, isPromptBlocked, mode, permission, setNearbyEnabled]);
@@ -81,7 +85,13 @@ export const useDiscoverLocationSheet = ({ discoverLocation, viewerLocation }: P
     if (!confirmedRef.current) return;
     confirmedRef.current = false;
     if (variant === 'settings') {
-      Linking.openSettings().catch(() => undefined);
+      if (opensLocationSettingsRef.current && Platform.OS === 'android') {
+        Linking.sendIntent('android.settings.LOCATION_SOURCE_SETTINGS').catch(() =>
+          Linking.openSettings().catch(() => undefined),
+        );
+      } else {
+        Linking.openSettings().catch(() => undefined);
+      }
     } else {
       requestPermission().catch(() => undefined);
     }

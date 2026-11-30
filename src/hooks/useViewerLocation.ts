@@ -24,9 +24,9 @@ export type ViewerLocationState = {
   requestPermission: () => Promise<void>;
   /**
    * Gets a position when permission is granted but none was found, typically
-   * because the phone's own Location switch was off. On Android it first asks
-   * the system to turn Location on (its own dialog); iOS cannot, so it resolves
-   * 'services-off' and the caller points the person to Settings.
+   * because the phone's own Location switch was off. Never prompts: with the
+   * switch still off it resolves 'services-off' and the caller shows the
+   * "Location is off for weif" sheet, whose Open settings leads to it.
    */
   ensurePosition: () => Promise<EnsurePositionResult>;
 };
@@ -64,9 +64,9 @@ export const useViewerLocation = (): ViewerLocationState => {
       (await Location.getCurrentPositionAsync({
         accuracy: Location.Accuracy.Balanced,
         // Otherwise Android shows Google's "Turn on location" dialog from any
-        // fetch made while the network provider is off, including a silent
-        // one, and again right after ensurePosition's own dialog was accepted.
-        // Only ensurePosition asks, and only for something the person tapped.
+        // fetch made while the phone's Location switch is off, even a silent
+        // one at launch. Location off is handled by the "Location is off for
+        // weif" sheet instead (useDiscoverLocationSheet).
         mayShowUserSettingsDialog: false,
       }));
     if (!isMounted.current) {
@@ -92,53 +92,41 @@ export const useViewerLocation = (): ViewerLocationState => {
     }
   }, []);
 
-  const ensurePosition = useCallback(
-    (promptToEnable: boolean): Promise<EnsurePositionResult> => {
-      if (permissionRef.current !== Location.PermissionStatus.GRANTED) {
-        return Promise.resolve('unavailable');
-      }
-      if (coordsRef.current) {
-        return Promise.resolve('ok');
-      }
-      if (!pendingPosition.current) {
-        pendingPosition.current = (async (): Promise<EnsurePositionResult> => {
-          try {
-            let servicesOn = await Location.hasServicesEnabledAsync();
-            if (!servicesOn && promptToEnable && Platform.OS === 'android') {
-              // Google Play services' "Turn on location" dialog; it rejects
-              // when the person declines.
-              servicesOn = await Location.enableNetworkProviderAsync().then(
-                () => true,
-                () => false,
-              );
-            }
-            if (!servicesOn) {
-              return 'services-off';
-            }
-            for (let attempt = 1; ; attempt += 1) {
-              try {
-                await loadPosition();
-                break;
-              } catch (error) {
-                if (attempt >= POSITION_ATTEMPTS || !isMounted.current) {
-                  throw error;
-                }
-                await wait(POSITION_RETRY_DELAY_MS);
-              }
-            }
-            return coordsRef.current ? 'ok' : 'unavailable';
-          } catch (error) {
-            logger.warn('Unable to resolve viewer location', error);
-            return 'unavailable';
+  const ensurePosition = useCallback((): Promise<EnsurePositionResult> => {
+    if (permissionRef.current !== Location.PermissionStatus.GRANTED) {
+      return Promise.resolve('unavailable');
+    }
+    if (coordsRef.current) {
+      return Promise.resolve('ok');
+    }
+    if (!pendingPosition.current) {
+      pendingPosition.current = (async (): Promise<EnsurePositionResult> => {
+        try {
+          if (!(await Location.hasServicesEnabledAsync())) {
+            return 'services-off';
           }
-        })().finally(() => {
-          pendingPosition.current = null;
-        });
-      }
-      return pendingPosition.current;
-    },
-    [loadPosition],
-  );
+          for (let attempt = 1; ; attempt += 1) {
+            try {
+              await loadPosition();
+              break;
+            } catch (error) {
+              if (attempt >= POSITION_ATTEMPTS || !isMounted.current) {
+                throw error;
+              }
+              await wait(POSITION_RETRY_DELAY_MS);
+            }
+          }
+          return coordsRef.current ? 'ok' : 'unavailable';
+        } catch (error) {
+          logger.warn('Unable to resolve viewer location', error);
+          return 'unavailable';
+        }
+      })().finally(() => {
+        pendingPosition.current = null;
+      });
+    }
+    return pendingPosition.current;
+  }, [loadPosition]);
 
   const inspectPermission = useCallback(
     async (allowPrompt: boolean) => {
@@ -181,12 +169,9 @@ export const useViewerLocation = (): ViewerLocationState => {
 
         if (permissionResult.status === Location.PermissionStatus.GRANTED) {
           // With the phone's Location switch off there is no position to load.
-          // A silent check (mount, return to the app) leaves it empty; the
-          // person's own request (the sheet's Continue) also asks Android to
-          // turn Location on, as the Nearby chip does.
-          if (allowPrompt) {
-            await ensurePosition(true);
-          } else if (await Location.hasServicesEnabledAsync()) {
+          // Leave it empty: the Nearby chip shows the "Location is off for
+          // weif" sheet for that (ensurePosition).
+          if (await Location.hasServicesEnabledAsync()) {
             await loadPosition();
           }
         } else {
@@ -207,7 +192,7 @@ export const useViewerLocation = (): ViewerLocationState => {
         }
       }
     },
-    [ensurePosition, loadPosition],
+    [loadPosition],
   );
 
   const requestPermission = useCallback(() => {
@@ -253,15 +238,13 @@ export const useViewerLocation = (): ViewerLocationState => {
           if (!current.granted) {
             void inspectPermission(false);
           } else if (!coordsRef.current) {
-            void ensurePosition(false);
+            void ensurePosition();
           }
         })
         .catch(() => undefined);
     });
     return () => subscription.remove();
   }, [ensurePosition, inspectPermission]);
-
-  const ensurePositionWithPrompt = useCallback(() => ensurePosition(true), [ensurePosition]);
 
   return {
     coords,
@@ -270,6 +253,6 @@ export const useViewerLocation = (): ViewerLocationState => {
     isPromptBlocked,
     isLoading,
     requestPermission,
-    ensurePosition: ensurePositionWithPrompt,
+    ensurePosition,
   };
 };
