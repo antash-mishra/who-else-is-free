@@ -153,8 +153,10 @@ App content (Policy → App content):
   - Personal info: name, email address, user ID; other info (gender, age).
   - Photos: profile picture and custom plan covers.
   - Messages: plan chat messages.
-  - Location: country code sent with place searches; precise location stays on
-    the device. Plan venues are user content.
+  - Location: declare **Approximate location**. The server works out a city
+    from the IP address (`/api/location/approximate`) when device location isn't
+    in use, and the country code is sent with place searches. Neither is stored;
+    precise location stays on the device. Plan venues are user content.
   - App activity: in-app interactions (Firebase Analytics, no advertising ID).
   - Device or other IDs: Firebase app instance ID and the push token.
 - Account deletion URL: a web page where users can ask for deletion without the
