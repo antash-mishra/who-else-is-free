@@ -1,10 +1,11 @@
-import { Linking } from 'react-native';
+import { Linking, Platform } from 'react-native';
 
 import { act, renderHook } from '@testing-library/react-native';
 
 import { useDiscoverLocationSheet } from '../useDiscoverLocationSheet';
 
 import type { DiscoverLocationMode } from '../useDiscoverLocation';
+import type { EnsurePositionResult } from '../useViewerLocation';
 
 type Permission = 'granted' | 'denied' | 'undetermined' | null;
 
@@ -12,16 +13,25 @@ const setup = ({
   mode = 'approximate' as DiscoverLocationMode,
   permission = 'denied' as Permission,
   isPromptBlocked = false,
-}: { mode?: DiscoverLocationMode; permission?: Permission; isPromptBlocked?: boolean } = {}) => {
+  coords = mode === 'precise' ? { latitude: 53.35, longitude: -6.26 } : null,
+  ensureResult = 'ok' as EnsurePositionResult,
+}: {
+  mode?: DiscoverLocationMode;
+  permission?: Permission;
+  isPromptBlocked?: boolean;
+  coords?: { latitude: number; longitude: number } | null;
+  ensureResult?: EnsurePositionResult;
+} = {}) => {
   const setNearbyEnabled = jest.fn();
   const requestPermission = jest.fn().mockResolvedValue(undefined);
+  const ensurePosition = jest.fn().mockResolvedValue(ensureResult);
   const hook = renderHook(() =>
     useDiscoverLocationSheet({
       discoverLocation: { mode, setNearbyEnabled },
-      viewerLocation: { permission, isPromptBlocked, requestPermission },
+      viewerLocation: { coords, permission, isPromptBlocked, requestPermission, ensurePosition },
     }),
   );
-  return { ...hook, setNearbyEnabled, requestPermission };
+  return { ...hook, setNearbyEnabled, requestPermission, ensurePosition };
 };
 
 describe('useDiscoverLocationSheet', () => {
@@ -53,12 +63,63 @@ describe('useDiscoverLocationSheet', () => {
   });
 
   it('switches Nearby back on when permission is granted, without a sheet', () => {
-    const { result, setNearbyEnabled } = setup({ mode: 'approximate', permission: 'granted' });
+    const { result, setNearbyEnabled, ensurePosition } = setup({
+      mode: 'approximate',
+      permission: 'granted',
+      coords: { latitude: 53.35, longitude: -6.26 },
+    });
 
     act(() => result.current.onChipPress());
 
     expect(setNearbyEnabled).toHaveBeenCalledWith(true);
+    expect(ensurePosition).not.toHaveBeenCalled();
     expect(result.current.sheetProps.visible).toBe(false);
+  });
+
+  describe("granted but no position (the phone's Location switch was off)", () => {
+    const originalOS = Platform.OS;
+    afterEach(() => {
+      Platform.OS = originalOS;
+    });
+
+    it('switches Nearby on and gets a position, without a sheet on Android', async () => {
+      Platform.OS = 'android';
+      const { result, setNearbyEnabled, ensurePosition } = setup({
+        mode: 'approximate',
+        permission: 'granted',
+        ensureResult: 'services-off',
+      });
+
+      await act(async () => result.current.onChipPress());
+
+      expect(setNearbyEnabled).toHaveBeenCalledWith(true);
+      expect(ensurePosition).toHaveBeenCalledTimes(1);
+      // Android showed its own "Turn on location" dialog; a refusal there is final.
+      expect(result.current.sheetProps.visible).toBe(false);
+    });
+
+    it('shows the Settings sheet on iOS when Location Services are off', async () => {
+      Platform.OS = 'ios';
+      const { result } = setup({
+        mode: 'approximate',
+        permission: 'granted',
+        ensureResult: 'services-off',
+      });
+
+      await act(async () => result.current.onChipPress());
+
+      expect(result.current.sheetProps.visible).toBe(true);
+      expect(result.current.sheetProps.variant).toBe('settings');
+    });
+
+    it('stays quiet when the position comes back', async () => {
+      Platform.OS = 'ios';
+      const { result } = setup({ mode: 'approximate', permission: 'granted', ensureResult: 'ok' });
+
+      await act(async () => result.current.onChipPress());
+
+      expect(result.current.sheetProps.visible).toBe(false);
+    });
   });
 
   it('explains, then asks the system only once the sheet has closed', () => {

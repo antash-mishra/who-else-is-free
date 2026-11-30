@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 
-import { Linking } from 'react-native';
+import { Linking, Platform } from 'react-native';
 
 import type {
   DiscoverLocationSheetProps,
@@ -11,7 +11,10 @@ import type { ViewerLocationState } from '@hooks/useViewerLocation';
 
 type Params = {
   discoverLocation: Pick<DiscoverLocation, 'mode' | 'setNearbyEnabled'>;
-  viewerLocation: Pick<ViewerLocationState, 'permission' | 'isPromptBlocked' | 'requestPermission'>;
+  viewerLocation: Pick<
+    ViewerLocationState,
+    'coords' | 'permission' | 'isPromptBlocked' | 'requestPermission' | 'ensurePosition'
+  >;
 };
 
 /**
@@ -19,7 +22,10 @@ type Params = {
  *
  * - On: switches it off (remembered across launches). The permission stays
  *   granted; only the person can revoke it, in Settings.
- * - Off with permission granted: switches it back on, no sheet.
+ * - Off with permission granted: switches it back on, no sheet. Without a
+ *   position yet (the phone's Location switch was off) it also gets one: on
+ *   Android through the system's "Turn on location" dialog, on iOS, which has
+ *   no such dialog, through the Open settings sheet.
  * - Off without permission: a sheet always stands in the way. While the
  *   system can still ask it is the startup explanation, whose Continue shows
  *   the system prompt once the sheet has closed; after a refusal it is the
@@ -34,7 +40,8 @@ export const useDiscoverLocationSheet = ({ discoverLocation, viewerLocation }: P
   const [variant, setVariant] = useState<DiscoverLocationSheetVariant>('permission');
   const confirmedRef = useRef(false);
   const { mode, setNearbyEnabled } = discoverLocation;
-  const { permission, isPromptBlocked, requestPermission } = viewerLocation;
+  const { coords, permission, isPromptBlocked, requestPermission, ensurePosition } = viewerLocation;
+  const hasPosition = coords != null;
 
   const onChipPress = useCallback(() => {
     if (mode === 'precise') {
@@ -43,12 +50,23 @@ export const useDiscoverLocationSheet = ({ discoverLocation, viewerLocation }: P
     }
     if (permission === 'granted') {
       setNearbyEnabled(true);
+      if (!hasPosition) {
+        ensurePosition()
+          .then((result) => {
+            if (result === 'services-off' && Platform.OS === 'ios') {
+              confirmedRef.current = false;
+              setVariant('settings');
+              setVisible(true);
+            }
+          })
+          .catch(() => undefined);
+      }
       return;
     }
     confirmedRef.current = false;
     setVariant(isPromptBlocked ? 'settings' : 'permission');
     setVisible(true);
-  }, [isPromptBlocked, mode, permission, setNearbyEnabled]);
+  }, [ensurePosition, hasPosition, isPromptBlocked, mode, permission, setNearbyEnabled]);
 
   const onConfirm = useCallback(() => {
     confirmedRef.current = true;
