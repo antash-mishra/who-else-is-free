@@ -5,7 +5,8 @@ export default {
     // Also the EAS Update runtime: bump it with every native change. Store
     // builds start at 1.0.0 on the `production` update channel, which keeps
     // them apart from earlier preview builds (runtimes 1.0.0 to 1.0.2).
-    version: '1.0.0',
+    // 1.1.0 turns on R8 for release builds (a native change).
+    version: '1.1.0',
     orientation: 'portrait',
     icon: './assets/weif/icon.png',
     userInterfaceStyle: 'light',
@@ -98,6 +99,28 @@ export default {
       '@react-native-firebase/app',
       '@react-native-firebase/messaging',
       './plugins/withNotificationIcon',
+      [
+        // R8 shrinks and obfuscates release code (Play flagged 1.0.0's DEX
+        // as unoptimized). Resource shrinking stays off: React Native loads
+        // bundled images by name, which the resource shrinker cannot see.
+        'expo-build-properties',
+        {
+          android: {
+            enableMinifyInReleaseBuilds: true,
+            // Without these, the R8 build crashed opening a stack screen from
+            // a tab (Profile → Privacy policy): expo-blur's BlurView fell back
+            // to a destroyed RenderScript context ("Calling RS with no Context
+            // active"). Keeping the blur, screens and RN view classes as built
+            // fixed it on a Galaxy A56; the exact class was not isolated.
+            extraProguardRules: [
+              '-keep class eightbitlab.com.blurview.** { *; }',
+              '-keep class expo.modules.blur.** { *; }',
+              '-keep class com.swmansion.rnscreens.** { *; }',
+              '-keep class com.facebook.react.views.view.** { *; }',
+            ].join('\n'),
+          },
+        },
+      ],
     ],
     extra: {
       eas: {

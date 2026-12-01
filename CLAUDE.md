@@ -117,6 +117,7 @@ Who Else Is Free is an event discovery and social coordination app.
   `src/__tests__/advertisingIdentifiers.test.ts` guards them. Keep them off: the privacy policy and store
   privacy labels assume no ad IDs. Event params never carry the user's own profile data (name, email,
   gender, age); a plan's audience settings (`gender_preference`, `age_range_bucket`) are fine.
+- Android release builds run R8 from 1.1.0 (`expo-build-properties` `enableMinifyInReleaseBuilds`; resource shrinking off because React Native loads images by name). Upload each build's `mapping.txt` (an EAS build artifact) to Play; its `extraProguardRules` keep expo-blur's BlurView, react-native-screens and RN view classes, without which opening a stack screen from a tab crashed (RenderScript "no Context active"); fix release-only breakage with more keep rules, not by turning R8 off, and smoke-test a release APK on a phone.
 - Android releases: `app.config.js` also blocks camera, microphone and draw-over-apps permissions
   (weif only opens the photo library; keep the storage permissions the picker requests on Android 12
   and lower), guarded by `src/__tests__/androidPermissions.test.ts`. Production builds carry the EAS
