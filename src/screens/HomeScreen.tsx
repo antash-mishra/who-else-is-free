@@ -328,8 +328,10 @@ const HomeScreen = () => {
             {...pagerProps}
             style={styles.pager}
             isActive={isFocused}
-            // The sort is a closed menu, so the list never changes under it by swipe.
+            // The sort is a closed menu, so the list never changes under it by swipe,
+            // and a new sort fades in place rather than sliding like a tab.
             swipeEnabled={false}
+            transition="fade"
           >
             <EventListPage
               sections={upcomingSections}

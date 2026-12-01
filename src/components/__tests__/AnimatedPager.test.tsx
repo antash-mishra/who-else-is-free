@@ -46,6 +46,31 @@ describe('AnimatedPager', () => {
     expect(activePage.parent?.props.importantForAccessibility).toBe('auto');
   });
 
+  it('crossfades in place in fade mode instead of sliding', () => {
+    const withTimingSpy = jest.spyOn(Reanimated, 'withTiming');
+    const pages = (
+      <>
+        <Text>Upcoming</Text>
+        <Text>Newest</Text>
+      </>
+    );
+    const { rerender } = render(
+      <AnimatedPager selectedIndex={0} onPageChange={jest.fn()} transition="fade">
+        {pages.props.children}
+      </AnimatedPager>,
+    );
+    withTimingSpy.mockClear();
+
+    rerender(
+      <AnimatedPager selectedIndex={1} onPageChange={jest.fn()} transition="fade">
+        {pages.props.children}
+      </AnimatedPager>,
+    );
+
+    // One fade in, one fade out; no page is sent sideways.
+    expect(withTimingSpy.mock.calls.map(([toValue]) => toValue).sort()).toEqual([0, 1]);
+  });
+
   it('accepts a new swipe while the previous settle spring is still running', () => {
     const withSpringSpy = jest
       .spyOn(Reanimated, 'withSpring')
