@@ -11,6 +11,7 @@ import Animated, {
   cancelAnimation,
   runOnJS,
   Easing,
+  useReducedMotion,
   type SharedValue,
 } from 'react-native-reanimated';
 
@@ -30,6 +31,8 @@ const COMMIT_SPRING = {
   damping: 30,
   overshootClamping: true,
 } as const;
+// Fade-mode page change: a short crossfade in place, no sideways travel.
+const FADE_TIMING = { duration: 180, easing: Easing.out(Easing.cubic) } as const;
 
 type AnimatedPagerProps = {
   selectedIndex: number;
@@ -40,6 +43,12 @@ type AnimatedPagerProps = {
   style?: ViewStyle;
   swipeEnabled?: boolean;
   isActive?: boolean;
+  /**
+   * How a page change from `selectedIndex` looks. `slide` (default) moves the
+   * pages sideways like tabs; `fade` crossfades in place, for pages picked from
+   * a menu rather than tabs (Discover's sort). Swipes always slide.
+   */
+  transition?: 'slide' | 'fade';
 };
 
 // Supports up to 4 pages. Shared values must be created unconditionally.
@@ -52,7 +61,9 @@ const AnimatedPager = ({
   style,
   swipeEnabled = true,
   isActive = true,
+  transition = 'slide',
 }: AnimatedPagerProps) => {
+  const reducedMotion = useReducedMotion();
   const { width } = useWindowDimensions();
   const childArray = React.Children.toArray(children);
   const pageCount = childArray.length;
@@ -77,6 +88,11 @@ const AnimatedPager = ({
   const slide2 = useSharedValue(2 === selectedIndex ? 0 : 2 < selectedIndex ? -width : width);
   const slide3 = useSharedValue(3 === selectedIndex ? 0 : 3 < selectedIndex ? -width : width);
   const slides = [slide0, slide1, slide2, slide3];
+  const fade0 = useSharedValue(1);
+  const fade1 = useSharedValue(1);
+  const fade2 = useSharedValue(1);
+  const fade3 = useSharedValue(1);
+  const fades = [fade0, fade1, fade2, fade3];
 
   const selectedIndexSV = useSharedValue(selectedIndex);
   const widthSV = useSharedValue(width);
@@ -223,6 +239,35 @@ const AnimatedPager = ({
 
     cancelAnimation(slides[to]);
     cancelAnimation(slides[from]);
+    cancelAnimation(fades[to]);
+    cancelAnimation(fades[from]);
+    const fromOffscreen = toIsRight ? -width : width;
+
+    if (transition === 'fade') {
+      if (pageOffsetSV) {
+        pageOffsetSV.value = to;
+      }
+      // Both pages sit in place and crossfade; the old one then moves off
+      // screen at full opacity, ready for the next change.
+      slides[to].value = 0;
+      if (reducedMotion) {
+        fades[to].value = 1;
+        slides[from].value = fromOffscreen;
+        fades[from].value = 1;
+        return;
+      }
+      fades[to].value = 0;
+      fades[to].value = withTiming(1, FADE_TIMING);
+      fades[from].value = withTiming(0, FADE_TIMING, (finished) => {
+        if (finished) {
+          slides[from].value = fromOffscreen;
+          fades[from].value = 1;
+        }
+      });
+      return;
+    }
+    fades[to].value = 1;
+    fades[from].value = 1;
 
     // Filter snaps instantly on tap — only tracks smoothly during swipes
     if (pageOffsetSV) {
@@ -238,12 +283,24 @@ const AnimatedPager = ({
       }
     });
     slides[from].value = withTiming(toIsRight ? -width : width, TAP_TIMING);
-  }, [selectedIndex, width]);
+  }, [selectedIndex, width, transition, reducedMotion]);
 
-  const animStyle0 = useAnimatedStyle(() => ({ transform: [{ translateX: slide0.value }] }));
-  const animStyle1 = useAnimatedStyle(() => ({ transform: [{ translateX: slide1.value }] }));
-  const animStyle2 = useAnimatedStyle(() => ({ transform: [{ translateX: slide2.value }] }));
-  const animStyle3 = useAnimatedStyle(() => ({ transform: [{ translateX: slide3.value }] }));
+  const animStyle0 = useAnimatedStyle(() => ({
+    opacity: fade0.value,
+    transform: [{ translateX: slide0.value }],
+  }));
+  const animStyle1 = useAnimatedStyle(() => ({
+    opacity: fade1.value,
+    transform: [{ translateX: slide1.value }],
+  }));
+  const animStyle2 = useAnimatedStyle(() => ({
+    opacity: fade2.value,
+    transform: [{ translateX: slide2.value }],
+  }));
+  const animStyle3 = useAnimatedStyle(() => ({
+    opacity: fade3.value,
+    transform: [{ translateX: slide3.value }],
+  }));
   const animStyles = [animStyle0, animStyle1, animStyle2, animStyle3];
 
   return (
