@@ -17,7 +17,8 @@ const styles = StyleSheet.create({
     // Title to description, matching EmptyState's text block.
     gap: 6,
     // Room under the sheet's rounded top, which otherwise sits close above the title.
-    paddingTop: spacing.sm,
+    // 6 on top of the sheet's own 16, for 22 above the title.
+    paddingTop: 6,
   },
   inputViewport: {
     flexShrink: 1,
