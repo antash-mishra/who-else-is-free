@@ -184,9 +184,36 @@ Release settings:
   approved update waits until someone presses Publish. The `production` submit
   profile also uploads as a draft.
 - Version: the store line starts at 1.0.0, as the release-info doc lists.
+  1.1.0 turns on R8 (see Code shrinking below).
   Earlier preview builds used 1.0.0 to 1.0.2 without an update channel, and the
   one update published for runtime 1.0.0 sits on the `master` branch, which the
   `production` channel does not serve.
+
+## Code Shrinking (R8)
+
+Release builds run R8 from 1.1.0 (`expo-build-properties`,
+`android.enableMinifyInReleaseBuilds` in `app.config.js`). 1.0.0 shipped without
+it, and Play flagged its DEX as unoptimized with 1% obfuscation. Resource
+shrinking stays off, because React Native loads bundled images by name.
+
+R8 renames classes, so Play needs each build's mapping file to show readable
+crash stack traces. The `production` profile keeps
+`android/app/build/outputs/mapping/release/mapping.txt` as a build artifact:
+download it from the build page on expo.dev and upload it in Play Console →
+the release's App bundle explorer → Downloads → ReTrace mapping file. EAS
+Submit does not upload it.
+
+The first R8 build crashed whenever a stack screen opened from a tab
+(Profile → Privacy policy): expo-blur's BlurView fell back to a destroyed
+RenderScript context ("Calling RS with no Context active"). The same build
+without R8 did not. Keep rules for the blur library, expo-blur, react-native-screens
+and React Native's view classes (`extraProguardRules`) fixed it on a Galaxy A56;
+which class matters was not isolated. `androidReleaseShrinking.test.ts` guards
+them.
+
+If a library breaks in a release build only, add a keep rule through
+`extraProguardRules` rather than turning R8 off, and smoke-test a release APK on
+a phone: tab screens, stack screens opened from tabs, sheets and Create plan.
 
 ## Gaps Before Production Review
 
