@@ -48,7 +48,6 @@ export const LocationSheetContent = ({
       />
     </View>
     <EventActionConfirm
-      headerAlign="center"
       title={title}
       description={description}
       confirmLabel={confirmLabel}
@@ -82,7 +81,9 @@ const LocationPermissionSheet = ({
 
 const styles = StyleSheet.create({
   content: {
-    gap: spacing.md,
+    // The title block adds its own 8pt on top (promptHeader), so map to title
+    // stays 16 as before.
+    gap: spacing.sm,
   },
   illustration: {
     alignItems: 'center',
