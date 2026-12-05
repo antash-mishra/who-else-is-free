@@ -58,6 +58,7 @@ func setupRouter(eventHandler *EventHandler, authHandler *AuthHandler, profileHa
 	r := newEngine()
 	r.Use(requestLogger(gin.DefaultWriter), gin.Recovery())
 	collector := newAnalyticsCollector()
+	opsCollector := newOpsMetricsCollector(eventHandler.repo.db)
 
 	r.Use(cors.New(cors.Config{
 		AllowOrigins:  []string{"*"},
@@ -67,10 +68,12 @@ func setupRouter(eventHandler *EventHandler, authHandler *AuthHandler, profileHa
 		MaxAge:        12 * time.Hour,
 	}))
 	r.Use(collector.middleware())
+	r.Use(opsCollector.middleware())
 
 	r.GET("/health", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
 	})
+	registerOpsMetricsRoute(r, eventHandler.repo, opsCollector)
 
 	api := r.Group("/api")
 	authHandler.RegisterRoutes(api)
