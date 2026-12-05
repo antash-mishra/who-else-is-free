@@ -98,6 +98,13 @@ export default {
       ],
       '@react-native-firebase/app',
       '@react-native-firebase/messaging',
+      [
+        '@sentry/react-native/expo',
+        {
+          organization: 'corrodedlabs',
+          project: 'weif-app',
+        },
+      ],
       './plugins/withNotificationIcon',
       [
         // R8 shrinks and obfuscates release code (Play flagged 1.0.0's DEX

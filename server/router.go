@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/getsentry/sentry-go/gin"
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 )
@@ -56,7 +57,7 @@ func newEngine() *gin.Engine {
 
 func setupRouter(eventHandler *EventHandler, authHandler *AuthHandler, profileHandler *ProfileHandler, chatHub *ChatHub, pushHandler *PushHandler, signer *tokenSigner) *gin.Engine {
 	r := newEngine()
-	r.Use(requestLogger(gin.DefaultWriter), gin.Recovery())
+	r.Use(requestLogger(gin.DefaultWriter), gin.Recovery(), sentrygin.New(sentrygin.Options{Repanic: true}))
 	collector := newAnalyticsCollector()
 	opsCollector := newOpsMetricsCollector(eventHandler.repo.db)
 

@@ -31,6 +31,10 @@ func main() {
 	// Load optional server/.env so local dev can configure secrets easily.
 	loadServerEnv()
 
+	if flushSentry := initSentry(); flushSentry != nil {
+		defer flushSentry()
+	}
+
 	repo := NewEventRepository(database)
 
 	signer, err := newTokenSignerFromEnv()

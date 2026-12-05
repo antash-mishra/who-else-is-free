@@ -27,6 +27,9 @@ import { PushProvider } from '@context/PushContext';
 import { NotificationsProvider } from '@context/NotificationsContext';
 import { CoversProvider } from '@context/CoversContext';
 import { initializeAnalytics } from '@services/analytics';
+import { initSentry, wrapWithSentry } from '@services/sentry';
+
+initSentry();
 
 // Prevent native splash from auto-hiding before fonts load
 SplashScreen.preventAutoHideAsync();
@@ -90,4 +93,4 @@ const styles = StyleSheet.create({
   },
 });
 
-export default App;
+export default wrapWithSentry(App);
