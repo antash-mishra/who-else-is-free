@@ -252,7 +252,7 @@ func registerOpsMetricsRoute(r *gin.Engine, repo *EventRepository, ops *opsMetri
 		// Counts only — support/safety text and PII never leave the server (see CLAUDE.md).
 		if pendingSafety > 0 {
 			issues = append(issues, gin.H{
-				"id":       fmt.Sprintf("weif-safety-pending-%s", now.Format("2006-01-02")),
+				"id":       "weif-safety-pending",
 				"severity": "high",
 				"platform": "backend",
 				"title":    fmt.Sprintf("%d pending safety report(s) awaiting review", pendingSafety),
@@ -266,7 +266,7 @@ func registerOpsMetricsRoute(r *gin.Engine, repo *EventRepository, ops *opsMetri
 				sev = "high"
 			}
 			issues = append(issues, gin.H{
-				"id":       fmt.Sprintf("weif-help-new-%s", now.Format("2006-01-02")),
+				"id":       "weif-help-new",
 				"severity": sev,
 				"platform": "backend",
 				"title":    fmt.Sprintf("%d new help submission(s) (%d urgent)", newHelp, urgentHelp),
@@ -277,7 +277,7 @@ func registerOpsMetricsRoute(r *gin.Engine, repo *EventRepository, ops *opsMetri
 		if totalReq >= 20 && float64(err5xx)/float64(totalReq) > 0.02 {
 			pct := math.Round((float64(err5xx)/float64(totalReq))*10000) / 100
 			issues = append(issues, gin.H{
-				"id":       fmt.Sprintf("weif-api-5xx-%s", now.Format("2006-01-02")),
+				"id":       "weif-api-5xx",
 				"severity": "critical",
 				"platform": "backend",
 				"title":    fmt.Sprintf("Backend 5xx error rate elevated (%.2f%%)", pct),
