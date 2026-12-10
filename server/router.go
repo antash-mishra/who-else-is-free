@@ -80,6 +80,8 @@ func setupRouter(eventHandler *EventHandler, authHandler *AuthHandler, profileHa
 	authHandler.RegisterRoutes(api)
 	eventHandler.RegisterRoutes(api)
 	NewHelpHandler(eventHandler.repo, signer).RegisterRoutes(api)
+	NewShareHandler(eventHandler.repo).RegisterRoutes(api)
+	NewShareWebHandler(eventHandler.repo).RegisterRoutes(r)
 	r.Static("/assets/covers", coverAssetsDir())
 	coverHandler := newEventCoverHandler(eventHandler.repo)
 	api.GET("/event-covers/:id", coverHandler.serve)

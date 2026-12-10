@@ -58,6 +58,15 @@ type AnalyticsMessagesSummary struct {
 	AveragePerEvent    float64 `json:"average_per_event"`
 }
 
+// AnalyticsSharesSummary counts shared plan links: anonymous page views and
+// store taps on the web page, and join requests sent with source=share.
+type AnalyticsSharesSummary struct {
+	PageViews         int64         `json:"page_views"`
+	StoreClicks       int64         `json:"store_clicks"`
+	StoreClicksByOS   []CountBucket `json:"store_clicks_by_platform"`
+	JoinRequestsShare int64         `json:"join_requests_from_share"`
+}
+
 type AnalyticsConversionTimingSummary struct {
 	AverageSignupToFirstEventHours        *float64 `json:"average_signup_to_first_event_hours"`
 	AverageSignupToFirstApprovedJoinHours *float64 `json:"average_signup_to_first_approved_join_hours"`
@@ -69,6 +78,7 @@ type BackendAnalyticsSummary struct {
 	Events             AnalyticsEventsSummary           `json:"events"`
 	Joins              AnalyticsJoinsSummary            `json:"joins"`
 	Messages           AnalyticsMessagesSummary         `json:"messages"`
+	Shares             AnalyticsSharesSummary           `json:"shares"`
 	ConversionTiming   AnalyticsConversionTimingSummary `json:"conversion_timing"`
 	APIRequestFailures []APIRequestFailureStat          `json:"api_request_failures"`
 	Notes              []string                         `json:"notes,omitempty"`
@@ -219,6 +229,32 @@ func (r *EventRepository) BackendAnalyticsSummary(ctx context.Context, window an
 	}
 	if summary.Events.Created > 0 {
 		summary.Messages.AveragePerEvent = roundFloat(float64(summary.Messages.TotalMessages)/float64(summary.Events.Created), 2)
+	}
+
+	if err = r.db.QueryRowContext(ctx, `
+		SELECT
+			COALESCE(SUM(CASE WHEN kind = 'page_view' THEN 1 ELSE 0 END), 0),
+			COALESCE(SUM(CASE WHEN kind = 'store_click' THEN 1 ELSE 0 END), 0)
+		FROM share_link_events
+		WHERE datetime(created_at) >= datetime(?) AND datetime(created_at) < datetime(?);
+	`, params...).Scan(&summary.Shares.PageViews, &summary.Shares.StoreClicks); err != nil {
+		return nil, fmt.Errorf("count share link events: %w", err)
+	}
+	if summary.Shares.StoreClicksByOS, err = r.countBuckets(ctx, `
+		SELECT COALESCE(platform, 'unknown') AS key, COUNT(1)
+		FROM share_link_events
+		WHERE kind = 'store_click' AND datetime(created_at) >= datetime(?) AND datetime(created_at) < datetime(?)
+		GROUP BY key
+		ORDER BY key ASC;
+	`, params...); err != nil {
+		return nil, fmt.Errorf("count share store clicks by platform: %w", err)
+	}
+	if err = r.db.QueryRowContext(ctx, `
+		SELECT COUNT(1)
+		FROM conversation_join_requests
+		WHERE source = 'share' AND datetime(created_at) >= datetime(?) AND datetime(created_at) < datetime(?);
+	`, params...).Scan(&summary.Shares.JoinRequestsShare); err != nil {
+		return nil, fmt.Errorf("count share join requests: %w", err)
 	}
 
 	if summary.ConversionTiming.AverageSignupToFirstEventHours, err = r.averageHours(ctx, `

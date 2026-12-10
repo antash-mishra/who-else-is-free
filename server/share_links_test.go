@@ -1,0 +1,653 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"image/png"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"testing"
+	"time"
+)
+
+const (
+	testIPhoneUA  = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"
+	testAndroidUA = "Mozilla/5.0 (Linux; Android 14; SM-A556E) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+	testDesktopUA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+	testCrawlerUA = "WhatsApp/2.24.1 A"
+)
+
+type shareResponse struct {
+	Code  string                     `json:"code"`
+	URL   string                     `json:"url"`
+	State string                     `json:"state"`
+	Event map[string]json.RawMessage `json:"event"`
+}
+
+func setupShareTestEnv(t *testing.T) *apiTestEnv {
+	t.Helper()
+	t.Setenv("PUBLIC_WEB_BASE_URL", "")
+	t.Setenv("APP_STORE_ID", "")
+	t.Setenv("APPLE_TEAM_ID", "")
+	t.Setenv("ANDROID_CERT_SHA256", "")
+	t.Setenv("SHARE_CARDS_DIR", t.TempDir())
+	t.Setenv("EVENT_COVERS_DIR", t.TempDir())
+	return setupAPITestEnv(t)
+}
+
+func createShareTestEvent(t *testing.T, env *apiTestEnv, token string, params CreateEventParams) int64 {
+	t.Helper()
+	if params.Title == "" {
+		params.Title = "Sunday walk and talk"
+	}
+	if params.Location == "" {
+		params.Location = "Cubbon Park, Kasturba Rd, Bengaluru"
+	}
+	if params.Time == "" {
+		params.Time = "07:00"
+	}
+	if params.EventDate == "" {
+		params.EventDate = time.Now().AddDate(0, 0, 3).Format("2006-01-02")
+	}
+	if params.Gender == "" {
+		params.Gender = "Any"
+	}
+	if params.MinAge == 0 {
+		params.MinAge, params.MaxAge = 18, 99
+		params.AgeSelectionMode = "range"
+	}
+	if params.GroupType == "" {
+		params.GroupType = "Group"
+	}
+	resp := env.doRequest(t, http.MethodPost, "/api/events", token, params)
+	if resp.StatusCode != http.StatusCreated {
+		body, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		t.Fatalf("create event: %d %s", resp.StatusCode, body)
+	}
+	return decodeJSON[createEventResponse](t, resp).ID
+}
+
+func shareEvent(t *testing.T, env *apiTestEnv, eventID int64, token string) shareResponse {
+	t.Helper()
+	resp := env.doRequest(t, http.MethodPost, fmt.Sprintf("/api/events/%d/share", eventID), token, nil)
+	if resp.StatusCode != http.StatusOK {
+		resp.Body.Close()
+		t.Fatalf("share event: status %d", resp.StatusCode)
+	}
+	return decodeJSON[shareResponse](t, resp)
+}
+
+func getWithUA(t *testing.T, env *apiTestEnv, path, userAgent string) (*http.Response, string) {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodGet, env.server.URL+path, nil)
+	if err != nil {
+		t.Fatalf("new request: %v", err)
+	}
+	if userAgent != "" {
+		req.Header.Set("User-Agent", userAgent)
+	}
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatalf("get %s: %v", path, err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	return resp, string(body)
+}
+
+func TestGenerateShareCode(t *testing.T) {
+	seen := map[string]bool{}
+	for i := 0; i < 2000; i++ {
+		code, err := generateShareCode()
+		if err != nil {
+			t.Fatalf("generate: %v", err)
+		}
+		if !isValidShareCode(code) {
+			t.Fatalf("invalid code %q", code)
+		}
+		if seen[code] {
+			t.Fatalf("duplicate code %q", code)
+		}
+		seen[code] = true
+	}
+	for _, bad := range []string{"", "short", "x7Kq2m9P1", "x7Kq-m9P", "x7Kq2m9É"} {
+		if isValidShareCode(bad) {
+			t.Fatalf("expected %q to be invalid", bad)
+		}
+	}
+}
+
+func TestShareSlug(t *testing.T) {
+	cases := map[string]string{
+		"Sunday walk and talk":     "sunday-walk-and-talk",
+		"  Board games night!!  ":  "board-games-night",
+		"Café & Chai @ 7pm":        "caf-chai-7pm",
+		"भारत":                     "",
+		"🎉 Party 🎉":                "party",
+		strings.Repeat("ab ", 40):  strings.TrimRight(strings.Repeat("ab-", 20), "-"),
+		"UPPER--case__mixed  1:1 ": "upper-case-mixed-1-1",
+	}
+	for title, want := range cases {
+		if got := shareSlug(title); got != want {
+			t.Errorf("shareSlug(%q) = %q, want %q", title, got, want)
+		}
+		if got := shareSlug(title); len(got) > maxShareSlugLength {
+			t.Errorf("slug too long: %q", got)
+		}
+	}
+}
+
+func TestShareLinkCreateIsPublicAndIdempotent(t *testing.T) {
+	env := setupShareTestEnv(t)
+	avaToken := env.issueTokenForEmail(t, "ava@example.com")
+	noahToken := env.issueTokenForEmail(t, "noah@example.com")
+	eventID := createShareTestEvent(t, env, avaToken, CreateEventParams{})
+
+	first := shareEvent(t, env, eventID, "")
+	if !isValidShareCode(first.Code) {
+		t.Fatalf("invalid code %q", first.Code)
+	}
+	if want := "https://weifapp.com/p/" + first.Code + "/sunday-walk-and-talk"; first.URL != want {
+		t.Fatalf("url = %q, want %q", first.URL, want)
+	}
+	for _, token := range []string{avaToken, noahToken, ""} {
+		if again := shareEvent(t, env, eventID, token); again.Code != first.Code {
+			t.Fatalf("share code changed: %q -> %q", first.Code, again.Code)
+		}
+	}
+
+	t.Setenv("PUBLIC_WEB_BASE_URL", "https://staging.example.com/")
+	if got := shareEvent(t, env, eventID, ""); got.URL != "https://staging.example.com/p/"+first.Code+"/sunday-walk-and-talk" {
+		t.Fatalf("base url not applied: %q", got.URL)
+	}
+
+	resp := env.doRequest(t, http.MethodPost, "/api/events/999999/share", "", nil)
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("unknown event: status %d", resp.StatusCode)
+	}
+	if body := decodeJSON[map[string]string](t, resp); body["code"] != "event_not_found" {
+		t.Fatalf("unknown event code = %q", body["code"])
+	}
+}
+
+func TestShareCodeRetriesOnCollision(t *testing.T) {
+	env := setupShareTestEnv(t)
+	avaToken := env.issueTokenForEmail(t, "ava@example.com")
+	firstID := createShareTestEvent(t, env, avaToken, CreateEventParams{Title: "First"})
+	secondID := createShareTestEvent(t, env, avaToken, CreateEventParams{Title: "Second"})
+
+	codes := []string{"AAAAAAAA", "AAAAAAAA", "BBBBBBBB"}
+	original := newShareCode
+	newShareCode = func() (string, error) {
+		code := codes[0]
+		codes = codes[1:]
+		return code, nil
+	}
+	t.Cleanup(func() { newShareCode = original })
+
+	if got := shareEvent(t, env, firstID, ""); got.Code != "AAAAAAAA" {
+		t.Fatalf("first code = %q", got.Code)
+	}
+	if got := shareEvent(t, env, secondID, ""); got.Code != "BBBBBBBB" {
+		t.Fatalf("second code after collision = %q", got.Code)
+	}
+}
+
+func TestSharedPlanJSON(t *testing.T) {
+	env := setupShareTestEnv(t)
+	avaToken := env.issueTokenForEmail(t, "ava@example.com")
+	noahToken := env.issueTokenForEmail(t, "noah@example.com")
+	liamToken := env.issueTokenForEmail(t, "liam@example.com")
+	eventID := createShareTestEvent(t, env, avaToken, CreateEventParams{Description: "Easy 5 km loop"})
+	code := shareEvent(t, env, eventID, avaToken).Code
+
+	// A member, a pending request and chat traffic must never reach the share view.
+	resp := env.doRequest(t, http.MethodPost, fmt.Sprintf("/api/events/%d/chat/requests", eventID), noahToken, map[string]string{"message": "secret intro from noah"})
+	resp.Body.Close()
+	noah, _ := env.repo.GetUserByEmail(context.Background(), "noah@example.com")
+	resp = env.doRequest(t, http.MethodPost, fmt.Sprintf("/api/events/%d/chat/requests/%d/approve", eventID, noah.ID), avaToken, nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("approve: %d", resp.StatusCode)
+	}
+	resp.Body.Close()
+	resp = env.doRequest(t, http.MethodPost, fmt.Sprintf("/api/events/%d/chat/requests", eventID), liamToken, map[string]string{"message": "pending intro from liam"})
+	resp.Body.Close()
+
+	resp, body := getWithUA(t, env, "/api/share/"+code, "")
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("get share: %d %s", resp.StatusCode, body)
+	}
+	for _, leaked := range []string{"Noah", "Smith", "Liam", "secret intro", "pending intro", "joined the plan", "noah@example.com", "member", "request"} {
+		if strings.Contains(body, leaked) {
+			t.Fatalf("share view leaks %q: %s", leaked, body)
+		}
+	}
+	var share shareResponse
+	if err := json.Unmarshal([]byte(body), &share); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if share.Code != code || share.State != "live" || !strings.HasSuffix(share.URL, "/p/"+code+"/sunday-walk-and-talk") {
+		t.Fatalf("unexpected envelope: %+v", share)
+	}
+	var location, firstName, avatar string
+	_ = json.Unmarshal(share.Event["location"], &location)
+	_ = json.Unmarshal(share.Event["host_first_name"], &firstName)
+	_ = json.Unmarshal(share.Event["host_avatar_url"], &avatar)
+	if location != "Cubbon Park, Kasturba Rd, Bengaluru" {
+		t.Fatalf("full address expected, got %q", location)
+	}
+	if firstName != "Ava" {
+		t.Fatalf("host_first_name = %q", firstName)
+	}
+	if _, ok := share.Event["host_avatar_url"]; !ok {
+		t.Fatalf("host_avatar_url missing")
+	}
+
+	// Same keys as one item of the public list, plus the two host fields.
+	listResp := env.doRequest(t, http.MethodGet, "/api/events", "", nil)
+	list := decodeJSON[struct {
+		Data []map[string]json.RawMessage `json:"data"`
+	}](t, listResp)
+	var listItem map[string]json.RawMessage
+	for _, item := range list.Data {
+		if string(item["id"]) == fmt.Sprint(eventID) {
+			listItem = item
+		}
+	}
+	if listItem == nil {
+		t.Fatalf("event missing from public list")
+	}
+	wantKeys := []string{"host_first_name", "host_avatar_url"}
+	for key := range listItem {
+		wantKeys = append(wantKeys, key)
+	}
+	gotKeys := []string{}
+	for key := range share.Event {
+		gotKeys = append(gotKeys, key)
+	}
+	sort.Strings(wantKeys)
+	sort.Strings(gotKeys)
+	if strings.Join(wantKeys, ",") != strings.Join(gotKeys, ",") {
+		t.Fatalf("event keys differ from list item:\n got %v\nwant %v", gotKeys, wantKeys)
+	}
+	for key, value := range listItem {
+		if key == "date_label" {
+			continue
+		}
+		if string(share.Event[key]) != string(value) {
+			t.Fatalf("event[%s] = %s, list has %s", key, share.Event[key], value)
+		}
+	}
+
+	// Deleting the plan makes the link reveal nothing.
+	resp = env.doRequest(t, http.MethodDelete, fmt.Sprintf("/api/events/%d", eventID), avaToken, nil)
+	resp.Body.Close()
+	resp, body = getWithUA(t, env, "/api/share/"+code, "")
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("deleted plan: status %d", resp.StatusCode)
+	}
+	if strings.Contains(body, "Sunday") || strings.Contains(body, "Cubbon") || strings.Contains(body, "Ava") {
+		t.Fatalf("deleted plan leaks data: %s", body)
+	}
+	var notFound map[string]string
+	_ = json.Unmarshal([]byte(body), &notFound)
+	if notFound["code"] != "share_unavailable" {
+		t.Fatalf("deleted plan code = %q", notFound["code"])
+	}
+	if resp, _ := getWithUA(t, env, "/api/share/zzzzzzzz", ""); resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("unknown code: status %d", resp.StatusCode)
+	}
+}
+
+func TestSharedPlanEndedState(t *testing.T) {
+	env := setupShareTestEnv(t)
+	avaToken := env.issueTokenForEmail(t, "ava@example.com")
+	past := time.Now().Add(-3 * time.Hour).UTC()
+	eventID := createShareTestEvent(t, env, avaToken, CreateEventParams{
+		Title:       "Yesterday's run",
+		EventDate:   past.Format("2006-01-02"),
+		Time:        past.Format("15:04"),
+		ScheduledAt: past.Format(time.RFC3339),
+	})
+	code := shareEvent(t, env, eventID, "").Code
+
+	resp, body := getWithUA(t, env, "/api/share/"+code, "")
+	if resp.StatusCode != http.StatusOK || !strings.Contains(body, `"state":"ended"`) {
+		t.Fatalf("expected ended state: %d %s", resp.StatusCode, body)
+	}
+	resp, page := getWithUA(t, env, "/p/"+code, testIPhoneUA)
+	if resp.StatusCode != http.StatusOK || !strings.Contains(page, "This plan has ended") || !strings.Contains(page, "See what") {
+		t.Fatalf("ended page: %d %s", resp.StatusCode, page)
+	}
+	if strings.Contains(page, ">Request to join<") {
+		t.Fatalf("ended page still offers Request to join")
+	}
+}
+
+func TestSharePageLiveTagsAndStates(t *testing.T) {
+	env := setupShareTestEnv(t)
+	avaToken := env.issueTokenForEmail(t, "ava@example.com")
+	eventID := createShareTestEvent(t, env, avaToken, CreateEventParams{
+		EventDate:        "2030-12-15",
+		Time:             "07:00",
+		Description:      "Easy 5 km loop, then filter coffee.",
+		Gender:           "Female",
+		MinAge:           20,
+		MaxAge:           35,
+		AgeSelectionMode: "range",
+	})
+	code := shareEvent(t, env, eventID, "").Code
+
+	resp, page := getWithUA(t, env, "/p/"+code+"/sunday-walk-and-talk", testIPhoneUA)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("page status %d", resp.StatusCode)
+	}
+	if ct := resp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "text/html") {
+		t.Fatalf("content type %q", ct)
+	}
+	event, err := env.repo.GetEventByID(context.Background(), eventID)
+	if err != nil {
+		t.Fatalf("get event: %v", err)
+	}
+	for _, want := range []string{
+		`<meta property="og:title" content="Sunday walk and talk · weif">`,
+		`<meta property="og:description" content="Sun 15 Dec, 7 AM · Cubbon Park · Group · Female · 20 - 35. Hosted by Ava.">`,
+		`<meta property="og:image" content="https://weifapp.com/p/` + code + `/card.png?v=` + shareCardVersion(event) + `">`,
+		`<meta property="og:image:width" content="1200">`,
+		`<meta property="og:image:height" content="630">`,
+		`<meta property="og:url" content="https://weifapp.com/p/` + code + `/sunday-walk-and-talk">`,
+		`<meta name="twitter:card" content="summary_large_image">`,
+		`Sunday walk and talk</h1>`,
+		`Hosted by <b>Ava</b>`,
+		`Sun, 15 Dec · 7:00 AM`,
+		`Cubbon Park, Kasturba Rd, Bengaluru`,
+		`Group · Female · 20 - 35`,
+		`This plan is for women aged 20–35`,
+		`Easy 5 km loop, then filter coffee.`,
+		`>Request to join</a>`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("page missing %q", want)
+		}
+	}
+	if strings.Contains(page, "apple-itunes-app") {
+		t.Errorf("smart banner must be omitted without APP_STORE_ID")
+	}
+	if strings.Contains(page, "Johnson") {
+		t.Errorf("page shows the host's full name")
+	}
+
+	t.Setenv("APP_STORE_ID", "6700000000")
+	_, page = getWithUA(t, env, "/p/"+code, testIPhoneUA)
+	if want := `<meta name="apple-itunes-app" content="app-id=6700000000, app-argument=https://weifapp.com/p/` + code + `/sunday-walk-and-talk">`; !strings.Contains(page, want) {
+		t.Errorf("smart banner missing: want %s", want)
+	}
+
+	resp, page = getWithUA(t, env, "/p/zzzzzzzz", testIPhoneUA)
+	if resp.StatusCode != http.StatusNotFound || !strings.Contains(page, "available anymore") {
+		t.Fatalf("unavailable page: %d", resp.StatusCode)
+	}
+	if !strings.Contains(page, `href="https://apps.apple.com/app/id6700000000"`) {
+		t.Errorf("unavailable page should still offer the app")
+	}
+	for _, leaked := range []string{"Sunday", "Cubbon", "Ava", "og:image\""} {
+		if strings.Contains(page, leaked) {
+			t.Errorf("unavailable page leaks %q", leaked)
+		}
+	}
+}
+
+func TestSharePagePlatformCTA(t *testing.T) {
+	env := setupShareTestEnv(t)
+	avaToken := env.issueTokenForEmail(t, "ava@example.com")
+	eventID := createShareTestEvent(t, env, avaToken, CreateEventParams{})
+	code := shareEvent(t, env, eventID, "").Code
+
+	_, ios := getWithUA(t, env, "/p/"+code, testIPhoneUA)
+	if !strings.Contains(ios, `<a class="cta" href="/p/`+code+`/get?platform=ios">Request to join</a>`) {
+		t.Errorf("iOS CTA missing")
+	}
+
+	_, android := getWithUA(t, env, "/p/"+code, testAndroidUA)
+	intent := "intent://weifapp.com/p/" + code + "#Intent;scheme=https;package=com.whoelseisfree.app;S.browser_fallback_url=https%3A%2F%2Fweifapp.com%2Fp%2F" + code + "%2Fget%3Fplatform%3Dandroid;end"
+	if !strings.Contains(android, `<a class="cta" href="`+intent+`">Request to join</a>`) {
+		t.Errorf("Android intent CTA missing; want %s", intent)
+	}
+
+	_, desktop := getWithUA(t, env, "/p/"+code, testDesktopUA)
+	if strings.Contains(desktop, `class="cta"`) {
+		t.Errorf("desktop should show store buttons, not the phone CTA")
+	}
+	for _, want := range []string{`href="/p/` + code + `/get?platform=ios">App Store`, `href="/p/` + code + `/get?platform=android">Google Play`} {
+		if !strings.Contains(desktop, want) {
+			t.Errorf("desktop missing %q", want)
+		}
+	}
+}
+
+func TestShareStoreRedirectAndCounts(t *testing.T) {
+	env := setupShareTestEnv(t)
+	avaToken := env.issueTokenForEmail(t, "ava@example.com")
+	eventID := createShareTestEvent(t, env, avaToken, CreateEventParams{})
+	code := shareEvent(t, env, eventID, "").Code
+	t.Setenv("APP_STORE_ID", "6700000000")
+
+	getWithUA(t, env, "/p/"+code, testIPhoneUA)
+	getWithUA(t, env, "/p/"+code, testCrawlerUA)
+	getWithUA(t, env, "/p/"+code, "facebookexternalhit/1.1")
+
+	resp, _ := getWithUA(t, env, "/p/"+code+"/get?platform=ios", testIPhoneUA)
+	if resp.StatusCode != http.StatusFound || resp.Header.Get("Location") != "https://apps.apple.com/app/id6700000000" {
+		t.Fatalf("ios redirect: %d %q", resp.StatusCode, resp.Header.Get("Location"))
+	}
+	resp, _ = getWithUA(t, env, "/p/"+code+"/get?platform=android", testAndroidUA)
+	wantPlay := "https://play.google.com/store/apps/details?id=com.whoelseisfree.app&referrer=plan%3D" + code
+	if resp.StatusCode != http.StatusFound || resp.Header.Get("Location") != wantPlay {
+		t.Fatalf("android redirect: %d %q want %q", resp.StatusCode, resp.Header.Get("Location"), wantPlay)
+	}
+	resp, _ = getWithUA(t, env, "/p/zzzzzzzz/get?platform=android", testAndroidUA)
+	if resp.Header.Get("Location") != "https://play.google.com/store/apps/details?id=com.whoelseisfree.app" {
+		t.Fatalf("unknown code redirect: %q", resp.Header.Get("Location"))
+	}
+
+	if got := queryCount(t, env.db, `SELECT COUNT(1) FROM share_link_events WHERE code = ? AND kind = 'page_view'`, code); got != 1 {
+		t.Fatalf("page views = %d, want 1 (crawlers excluded)", got)
+	}
+	if got := queryCount(t, env.db, `SELECT COUNT(1) FROM share_link_events WHERE kind = 'store_click'`); got != 2 {
+		t.Fatalf("store clicks = %d, want 2", got)
+	}
+	if got := queryCount(t, env.db, `SELECT COUNT(1) FROM share_link_events WHERE code = ? AND kind = 'store_click' AND platform = 'android'`, code); got != 1 {
+		t.Fatalf("android store clicks = %d", got)
+	}
+
+	// The admin analytics summary reports the funnel.
+	noahToken := env.issueTokenForEmail(t, "noah@example.com")
+	resp = env.doRequest(t, http.MethodPost, fmt.Sprintf("/api/events/%d/chat/requests", eventID), noahToken, map[string]string{"message": "hi", "source": "share"})
+	resp.Body.Close()
+	window := analyticsQueryWindow{from: time.Now().UTC().AddDate(0, 0, -1), to: time.Now().UTC().AddDate(0, 0, 1)}
+	summary, err := env.repo.BackendAnalyticsSummary(context.Background(), window, nil)
+	if err != nil {
+		t.Fatalf("summary: %v", err)
+	}
+	if summary.Shares.PageViews != 1 || summary.Shares.StoreClicks != 2 || summary.Shares.JoinRequestsShare != 1 {
+		t.Fatalf("share summary = %+v", summary.Shares)
+	}
+}
+
+func TestJoinRequestSourceStorage(t *testing.T) {
+	env := setupShareTestEnv(t)
+	avaToken := env.issueTokenForEmail(t, "ava@example.com")
+	cases := []struct {
+		email string
+		body  map[string]any
+		want  string
+	}{
+		{"noah@example.com", map[string]any{"message": "hi", "source": "share"}, "share"},
+		{"liam@example.com", map[string]any{"message": "hi", "source": "instagram"}, ""},
+		{"sophia@example.com", map[string]any{"message": "hi", "source": 7}, ""},
+	}
+	for _, tc := range cases {
+		eventID := createShareTestEvent(t, env, avaToken, CreateEventParams{Title: "Source " + tc.email})
+		token := env.issueTokenForEmail(t, tc.email)
+		resp := env.doRequest(t, http.MethodPost, fmt.Sprintf("/api/events/%d/chat/requests", eventID), token, tc.body)
+		if resp.StatusCode != http.StatusCreated && resp.StatusCode != http.StatusOK {
+			t.Fatalf("%s: join request status %d", tc.email, resp.StatusCode)
+		}
+		resp.Body.Close()
+		var source *string
+		if err := env.db.QueryRow(`SELECT source FROM conversation_join_requests WHERE event_id = ?`, eventID).Scan(&source); err != nil {
+			t.Fatalf("read source: %v", err)
+		}
+		got := ""
+		if source != nil {
+			got = *source
+		}
+		if got != tc.want {
+			t.Fatalf("%s: source = %q, want %q", tc.email, got, tc.want)
+		}
+	}
+	// Requests without a source keep working.
+	eventID := createShareTestEvent(t, env, avaToken, CreateEventParams{Title: "No source"})
+	resp := env.doRequest(t, http.MethodPost, fmt.Sprintf("/api/events/%d/chat/requests", eventID), env.issueTokenForEmail(t, "noah@example.com"), map[string]string{"message": "hi"})
+	if resp.StatusCode != http.StatusCreated && resp.StatusCode != http.StatusOK {
+		t.Fatalf("no-source join request status %d", resp.StatusCode)
+	}
+	resp.Body.Close()
+}
+
+func TestShareCardPNG(t *testing.T) {
+	env := setupShareTestEnv(t)
+	avaToken := env.issueTokenForEmail(t, "ava@example.com")
+	eventID := createShareTestEvent(t, env, avaToken, CreateEventParams{
+		Title: "A really long plan title that has to wrap across several lines on the preview card 🎉",
+	})
+	code := shareEvent(t, env, eventID, "").Code
+
+	for i := 0; i < 2; i++ { // second request is served from the disk cache
+		resp, body := getWithUA(t, env, "/p/"+code+"/card.png?v=1", testCrawlerUA)
+		if resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Type") != "image/png" {
+			t.Fatalf("card: %d %q", resp.StatusCode, resp.Header.Get("Content-Type"))
+		}
+		if !strings.Contains(resp.Header.Get("Cache-Control"), "max-age") {
+			t.Fatalf("card cache-control: %q", resp.Header.Get("Cache-Control"))
+		}
+		cfg, err := png.DecodeConfig(bytes.NewReader([]byte(body)))
+		if err != nil || cfg.Width != 1200 || cfg.Height != 630 {
+			t.Fatalf("card size: %v %dx%d", err, cfg.Width, cfg.Height)
+		}
+	}
+	cached, _ := filepath.Glob(filepath.Join(os.Getenv("SHARE_CARDS_DIR"), code+"-*.png"))
+	if len(cached) != 1 {
+		t.Fatalf("expected one cached card, got %v", cached)
+	}
+	if resp, _ := getWithUA(t, env, "/p/zzzzzzzz/card.png", testCrawlerUA); resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("unknown card: %d", resp.StatusCode)
+	}
+}
+
+func TestShareWellKnownFiles(t *testing.T) {
+	env := setupShareTestEnv(t)
+
+	if resp, _ := getWithUA(t, env, "/.well-known/apple-app-site-association", ""); resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("AASA without team id: %d", resp.StatusCode)
+	}
+	if resp, _ := getWithUA(t, env, "/.well-known/assetlinks.json", ""); resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("assetlinks without fingerprints: %d", resp.StatusCode)
+	}
+
+	t.Setenv("APPLE_TEAM_ID", "ABCDE12345")
+	fp1 := strings.TrimSuffix(strings.Repeat("AB:", 32), ":")
+	fp2 := strings.TrimSuffix(strings.Repeat("0f:", 32), ":")
+	t.Setenv("ANDROID_CERT_SHA256", fp1+", "+fp2+",not-a-fingerprint")
+
+	resp, body := getWithUA(t, env, "/.well-known/apple-app-site-association", "")
+	if resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Type") != "application/json" {
+		t.Fatalf("AASA: %d %q", resp.StatusCode, resp.Header.Get("Content-Type"))
+	}
+	var aasa struct {
+		Applinks struct {
+			Details []struct {
+				AppIDs     []string            `json:"appIDs"`
+				Components []map[string]string `json:"components"`
+			} `json:"details"`
+		} `json:"applinks"`
+	}
+	if err := json.Unmarshal([]byte(body), &aasa); err != nil {
+		t.Fatalf("AASA json: %v", err)
+	}
+	if len(aasa.Applinks.Details) != 1 || aasa.Applinks.Details[0].AppIDs[0] != "ABCDE12345.com.whoelseisfree.app" || aasa.Applinks.Details[0].Components[0]["/"] != "/p/*" {
+		t.Fatalf("AASA content: %s", body)
+	}
+
+	resp, body = getWithUA(t, env, "/.well-known/assetlinks.json", "")
+	if resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Type") != "application/json" {
+		t.Fatalf("assetlinks: %d", resp.StatusCode)
+	}
+	var links []struct {
+		Relation []string `json:"relation"`
+		Target   struct {
+			Namespace    string   `json:"namespace"`
+			PackageName  string   `json:"package_name"`
+			Fingerprints []string `json:"sha256_cert_fingerprints"`
+		} `json:"target"`
+	}
+	if err := json.Unmarshal([]byte(body), &links); err != nil {
+		t.Fatalf("assetlinks json: %v", err)
+	}
+	if len(links) != 1 || links[0].Target.PackageName != "com.whoelseisfree.app" || links[0].Target.Namespace != "android_app" ||
+		len(links[0].Target.Fingerprints) != 2 || links[0].Target.Fingerprints[1] != strings.ToUpper(fp2) ||
+		links[0].Relation[0] != "delegate_permission/common.handle_all_urls" {
+		t.Fatalf("assetlinks content: %s", body)
+	}
+}
+
+func TestShareDisplayFormatting(t *testing.T) {
+	legacy := &Event{GroupType: "Single", Gender: "Male", MinAge: 18, MaxAge: 60, EventDate: "2026-12-14", Time: "19:30"}
+	if got := shareAudienceDetailLine(legacy); got != "1:1 · Male · All ages" {
+		t.Errorf("legacy detail = %q", got)
+	}
+	if got := shareAudienceCardLine(legacy); got != "1:1 · Male" {
+		t.Errorf("legacy card = %q", got)
+	}
+	if got := shareAudienceStatement(legacy); got != "This plan is for men" {
+		t.Errorf("legacy statement = %q", got)
+	}
+	s := parseShareSchedule(legacy)
+	if s.pageDateTime() != "Mon, 14 Dec · 7:30 PM" || s.previewDateTime() != "Mon 14 Dec, 7:30 PM" {
+		t.Errorf("schedule = %q / %q", s.pageDateTime(), s.previewDateTime())
+	}
+
+	groups := &Event{GroupType: "Group", Gender: "Any", MinAge: 20, MaxAge: 35, AgeGroupIDs: AgeGroupIDs{"20-25", "30-35"}}
+	if got := shareAudienceDetailLine(groups); got != "Group · All genders · 20 to 25 years, 30 to 35 years" {
+		t.Errorf("groups detail = %q", got)
+	}
+	if got := shareAudienceCardLine(groups); got != "Group · 20-25, 30-35" {
+		t.Errorf("groups card = %q", got)
+	}
+	if got := shareAudienceStatement(groups); got != "This plan is for people aged 20–25, 30–35" {
+		t.Errorf("groups statement = %q", got)
+	}
+
+	openTop := &Event{GroupType: "Group", Gender: "any", MinAge: 25, MaxAge: 99, AgeSelectionMode: "range", Time: "12:00am", EventDate: "bad"}
+	if got := shareAudienceDetailLine(openTop); got != "Group · All genders · 25+" {
+		t.Errorf("open top detail = %q", got)
+	}
+	if got := shareAudienceStatement(openTop); got != "This plan is for people aged 25+" {
+		t.Errorf("open top statement = %q", got)
+	}
+	everyone := &Event{GroupType: "Group", Gender: "Any", MinAge: 18, MaxAge: 99, AgeSelectionMode: "range"}
+	if shareAudienceStatement(everyone) != "" || shareAudienceCardLine(everyone) != "Group" || shareAudienceDetailLine(everyone) != "Group · All genders · All ages" {
+		t.Errorf("unrestricted audience: %q / %q", shareAudienceCardLine(everyone), shareAudienceDetailLine(everyone))
+	}
+	if s := parseShareSchedule(openTop); s.pageDateTime() != "bad · 12:00 AM" {
+		t.Errorf("fallback schedule = %q", s.pageDateTime())
+	}
+}
