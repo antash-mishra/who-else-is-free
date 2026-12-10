@@ -94,6 +94,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     zIndex: 10,
   },
+  // Applied over `menuButton`: the share button sits left of More actions,
+  // past its 40pt width plus an 8pt gap.
+  shareButtonOffset: {
+    right: 64,
+  },
   menuButton: {
     position: 'absolute',
     top: 10,

@@ -298,6 +298,10 @@ jest.mock('@components/EventActionBadge', () => {
 });
 
 // Import screen after mocks are set up
+import { Share } from 'react-native';
+
+import { resetPlanShareLinkCache } from '@hooks/useSharePlan';
+
 import EventDetailsScreen from '../EventDetailsScreen';
 
 const BASE_URL = 'http://localhost:8080';
@@ -487,12 +491,7 @@ describe('EventDetailsScreen Rendering Tests', () => {
       // Menu should not be visible initially
       expect(queryByTestId('menu-overlay')).toBeNull();
 
-      // Find and press menu button (more-horizontal icon)
-      const menuButtons = screen.getAllByRole('button');
-      const menuButton = menuButtons.find((btn) => btn.props.accessibilityRole === 'button');
-
-      // Press on the second pressable which should be the menu button
-      fireEvent.press(menuButtons[1]);
+      fireEvent.press(screen.getByLabelText('More actions'));
 
       await waitFor(() => {
         expect(getByTestId('menu-overlay')).toBeTruthy();
@@ -500,11 +499,10 @@ describe('EventDetailsScreen Rendering Tests', () => {
     });
 
     it('shows Edit plan and Delete plan menu items for host', async () => {
-      const { getByTestId, getAllByRole, getByText } = render(<EventDetailsScreen />);
+      const { getByTestId } = render(<EventDetailsScreen />);
 
       // Open menu
-      const buttons = getAllByRole('button');
-      fireEvent.press(buttons[1]); // Menu button
+      fireEvent.press(screen.getByLabelText('More actions'));
 
       await waitFor(() => {
         expect(getByTestId('menu-item-edit-plan')).toBeTruthy();
@@ -591,10 +589,10 @@ describe('EventDetailsScreen Rendering Tests', () => {
     });
 
     it('navigates to edit screen when Edit plan is pressed', async () => {
-      const { getByTestId, getAllByRole } = render(<EventDetailsScreen />);
+      const { getByTestId } = render(<EventDetailsScreen />);
 
       // Open menu
-      fireEvent.press(getAllByRole('button')[1]);
+      fireEvent.press(screen.getByLabelText('More actions'));
 
       await waitFor(() => {
         const editButton = getByTestId('menu-item-edit-plan');
@@ -616,10 +614,10 @@ describe('EventDetailsScreen Rendering Tests', () => {
     });
 
     it('shows delete confirmation when Delete plan is pressed', async () => {
-      const { getByTestId, getAllByRole, queryByTestId } = render(<EventDetailsScreen />);
+      const { getByTestId } = render(<EventDetailsScreen />);
 
       // Open menu
-      fireEvent.press(getAllByRole('button')[1]);
+      fireEvent.press(screen.getByLabelText('More actions'));
 
       await waitFor(() => {
         const deleteButton = getByTestId('menu-item-delete-plan');
@@ -633,10 +631,10 @@ describe('EventDetailsScreen Rendering Tests', () => {
     });
 
     it('deletes event when confirmed', async () => {
-      const { getByTestId, getAllByRole } = render(<EventDetailsScreen />);
+      const { getByTestId } = render(<EventDetailsScreen />);
 
       // Open menu and click delete
-      fireEvent.press(getAllByRole('button')[1]);
+      fireEvent.press(screen.getByLabelText('More actions'));
 
       await waitFor(() => {
         fireEvent.press(getByTestId('menu-item-delete-plan'));
@@ -826,10 +824,10 @@ describe('EventDetailsScreen Rendering Tests', () => {
     });
 
     it('shows Report plan option in menu for non-member', async () => {
-      const { getByTestId, getAllByRole } = render(<EventDetailsScreen />);
+      const { getByTestId } = render(<EventDetailsScreen />);
 
       // Open menu
-      fireEvent.press(getAllByRole('button')[1]);
+      fireEvent.press(screen.getByLabelText('More actions'));
 
       await waitFor(() => {
         expect(getByTestId('menu-item-report-plan')).toBeTruthy();
@@ -923,10 +921,10 @@ describe('EventDetailsScreen Rendering Tests', () => {
     });
 
     it('shows Leave plan option in menu for members', async () => {
-      const { getByTestId, getAllByRole } = render(<EventDetailsScreen />);
+      const { getByTestId } = render(<EventDetailsScreen />);
 
       // Open menu
-      fireEvent.press(getAllByRole('button')[1]);
+      fireEvent.press(screen.getByLabelText('More actions'));
 
       await waitFor(() => {
         expect(getByTestId('menu-item-leave-plan')).toBeTruthy();
@@ -934,10 +932,10 @@ describe('EventDetailsScreen Rendering Tests', () => {
     });
 
     it('shows Report plan option in menu for members', async () => {
-      const { getByTestId, getAllByRole } = render(<EventDetailsScreen />);
+      const { getByTestId } = render(<EventDetailsScreen />);
 
       // Open menu
-      fireEvent.press(getAllByRole('button')[1]);
+      fireEvent.press(screen.getByLabelText('More actions'));
 
       await waitFor(() => {
         expect(getByTestId('menu-item-report-plan')).toBeTruthy();
@@ -945,10 +943,10 @@ describe('EventDetailsScreen Rendering Tests', () => {
     });
 
     it('shows View intro message option in menu for members', async () => {
-      const { getByTestId, getAllByRole } = render(<EventDetailsScreen />);
+      const { getByTestId } = render(<EventDetailsScreen />);
 
       // Open menu
-      fireEvent.press(getAllByRole('button')[1]);
+      fireEvent.press(screen.getByLabelText('More actions'));
 
       await waitFor(() => {
         expect(getByTestId('menu-item-view-intro-message')).toBeTruthy();
@@ -956,10 +954,10 @@ describe('EventDetailsScreen Rendering Tests', () => {
     });
 
     it('shows leave confirmation when Leave plan is pressed', async () => {
-      const { getByTestId, getAllByRole, getByText } = render(<EventDetailsScreen />);
+      const { getByTestId, getByText } = render(<EventDetailsScreen />);
 
       // Open menu
-      fireEvent.press(getAllByRole('button')[1]);
+      fireEvent.press(screen.getByLabelText('More actions'));
 
       await waitFor(() => {
         fireEvent.press(getByTestId('menu-item-leave-plan'));
@@ -975,10 +973,10 @@ describe('EventDetailsScreen Rendering Tests', () => {
     it('leaves event when confirmed', async () => {
       fetchMock.mockResponseOnce('', { status: 200 });
 
-      const { getByTestId, getAllByRole } = render(<EventDetailsScreen />);
+      const { getByTestId } = render(<EventDetailsScreen />);
 
       // Open menu and click leave
-      fireEvent.press(getAllByRole('button')[1]);
+      fireEvent.press(screen.getByLabelText('More actions'));
 
       await waitFor(() => {
         fireEvent.press(getByTestId('menu-item-leave-plan'));
@@ -1050,10 +1048,10 @@ describe('EventDetailsScreen Rendering Tests', () => {
     });
 
     it('shows Cancel request option in menu for pending state', async () => {
-      const { getByTestId, getAllByRole } = render(<EventDetailsScreen />);
+      const { getByTestId } = render(<EventDetailsScreen />);
 
       // Open menu
-      fireEvent.press(getAllByRole('button')[1]);
+      fireEvent.press(screen.getByLabelText('More actions'));
 
       await waitFor(() => {
         expect(getByTestId('menu-item-cancel-request')).toBeTruthy();
@@ -1063,10 +1061,10 @@ describe('EventDetailsScreen Rendering Tests', () => {
     it('cancels request when Cancel request is pressed', async () => {
       fetchMock.mockResponseOnce('', { status: 200 });
 
-      const { getByTestId, getAllByRole } = render(<EventDetailsScreen />);
+      const { getByTestId } = render(<EventDetailsScreen />);
 
       // Open menu
-      fireEvent.press(getAllByRole('button')[1]);
+      fireEvent.press(screen.getByLabelText('More actions'));
 
       await waitFor(() => {
         fireEvent.press(getByTestId('menu-item-cancel-request'));
@@ -1199,10 +1197,10 @@ describe('EventDetailsScreen Rendering Tests', () => {
     });
 
     it('opens report overlay when Report plan is selected', async () => {
-      const { getByTestId, getAllByRole } = render(<EventDetailsScreen />);
+      const { getByTestId } = render(<EventDetailsScreen />);
 
       // Open menu
-      fireEvent.press(getAllByRole('button')[1]);
+      fireEvent.press(screen.getByLabelText('More actions'));
 
       await waitFor(() => {
         fireEvent.press(getByTestId('menu-item-report-plan'));
@@ -1214,10 +1212,10 @@ describe('EventDetailsScreen Rendering Tests', () => {
     });
 
     it('shows error when report reason is empty', async () => {
-      const { getByTestId, getAllByRole } = render(<EventDetailsScreen />);
+      const { getByTestId } = render(<EventDetailsScreen />);
 
       // Open menu and report
-      fireEvent.press(getAllByRole('button')[1]);
+      fireEvent.press(screen.getByLabelText('More actions'));
 
       await waitFor(() => {
         fireEvent.press(getByTestId('menu-item-report-plan'));
@@ -1235,10 +1233,10 @@ describe('EventDetailsScreen Rendering Tests', () => {
     it('submits report successfully', async () => {
       fetchMock.mockResponseOnce('', { status: 200 });
 
-      const { getByTestId, getAllByRole } = render(<EventDetailsScreen />);
+      const { getByTestId } = render(<EventDetailsScreen />);
 
       // Open menu and report
-      fireEvent.press(getAllByRole('button')[1]);
+      fireEvent.press(screen.getByLabelText('More actions'));
 
       await waitFor(() => {
         fireEvent.press(getByTestId('menu-item-report-plan'));
@@ -1271,10 +1269,10 @@ describe('EventDetailsScreen Rendering Tests', () => {
     it('shows generic report error when submit fails', async () => {
       fetchMock.mockResponseOnce('', { status: 500 });
 
-      const { getByTestId, getAllByRole } = render(<EventDetailsScreen />);
+      const { getByTestId } = render(<EventDetailsScreen />);
 
       // Open menu and report
-      fireEvent.press(getAllByRole('button')[1]);
+      fireEvent.press(screen.getByLabelText('More actions'));
 
       await waitFor(() => {
         expect(getByTestId('menu-item-report-plan')).toBeTruthy();
@@ -1420,10 +1418,10 @@ describe('EventDetailsScreen Rendering Tests', () => {
     it('resets navigation after delete success', async () => {
       mockEventsState.events = [mockOwnedEvent];
 
-      const { getByTestId, getAllByRole } = render(<EventDetailsScreen />);
+      const { getByTestId } = render(<EventDetailsScreen />);
 
       // Open menu and delete
-      fireEvent.press(getAllByRole('button')[1]);
+      fireEvent.press(screen.getByLabelText('More actions'));
 
       await waitFor(() => {
         expect(getByTestId('menu-item-delete-plan')).toBeTruthy();
@@ -1494,10 +1492,10 @@ describe('EventDetailsScreen Rendering Tests', () => {
     it('handles delete failure gracefully', async () => {
       mockEventsState.deleteUserEvent = jest.fn().mockRejectedValue(new Error('Delete failed'));
 
-      const { getByTestId, getAllByRole } = render(<EventDetailsScreen />);
+      const { getByTestId } = render(<EventDetailsScreen />);
 
       // Open menu and try to delete
-      fireEvent.press(getAllByRole('button')[1]);
+      fireEvent.press(screen.getByLabelText('More actions'));
 
       await waitFor(() => {
         expect(getByTestId('menu-item-delete-plan')).toBeTruthy();
@@ -1530,10 +1528,10 @@ describe('EventDetailsScreen Rendering Tests', () => {
         },
       ];
 
-      const { getByTestId, getAllByRole } = render(<EventDetailsScreen />);
+      const { getByTestId } = render(<EventDetailsScreen />);
 
       // Open menu and try to leave
-      fireEvent.press(getAllByRole('button')[1]);
+      fireEvent.press(screen.getByLabelText('More actions'));
 
       await waitFor(() => {
         expect(getByTestId('menu-item-leave-plan')).toBeTruthy();
@@ -1684,10 +1682,9 @@ describe('EventDetailsScreen Rendering Tests', () => {
     });
 
     it('has accessible menu button', () => {
-      const { getAllByRole } = render(<EventDetailsScreen />);
+      const { getByLabelText } = render(<EventDetailsScreen />);
 
-      const buttons = getAllByRole('button');
-      expect(buttons[1]).toBeTruthy();
+      expect(getByLabelText('More actions')).toBeTruthy();
     });
 
     it('has accessible CTA button', () => {
@@ -2154,6 +2151,152 @@ describe('EventDetailsScreen Rendering Tests', () => {
       expect(view.getByText('Host')).toBeTruthy();
       expect(view.getByLabelText(`Open actions for ${mockOtherUser.name}`)).toBeTruthy();
       expect(view.queryByLabelText(`Open actions for ${mockUser.name}`)).toBeNull();
+    });
+  });
+
+  describe('Sharing', () => {
+    const shareUrl = 'https://weifapp.com/p/x7Kq2m9P/coffee-meetup';
+    const menuLabels = () =>
+      screen.getAllByTestId(/^menu-item-/).map((node) => node.props.testID as string);
+    let shareSpy: jest.SpyInstance;
+    let routeSpy: jest.SpyInstance | undefined;
+
+    beforeEach(() => {
+      resetPlanShareLinkCache();
+      shareSpy = jest
+        .spyOn(Share, 'share')
+        .mockResolvedValue({ action: Share.sharedAction, activityType: null });
+    });
+
+    afterEach(() => {
+      shareSpy.mockRestore();
+      routeSpy?.mockRestore();
+      routeSpy = undefined;
+    });
+
+    it('shows the header share button for the host and lists Share plan first', async () => {
+      mockEventsState.events = [mockOwnedEvent];
+      render(<EventDetailsScreen />);
+
+      expect(screen.getByLabelText('Share plan')).toBeTruthy();
+      fireEvent.press(screen.getByLabelText('More actions'));
+      await waitFor(() => expect(screen.getByTestId('menu-overlay')).toBeTruthy());
+      expect(menuLabels()).toEqual([
+        'menu-item-share-plan',
+        'menu-item-edit-plan',
+        'menu-item-delete-plan',
+      ]);
+    });
+
+    it('shows the share button and first menu item for members', async () => {
+      mockEventsState.events = [mockNonOwnedEvent];
+      mockChatState.conversations = [
+        {
+          ...mockEventConversation,
+          eventId: Number(mockNonOwnedEvent.id),
+          memberIds: [mockUser.id, 999],
+        },
+      ];
+      render(<EventDetailsScreen />);
+
+      expect(screen.getByLabelText('Share plan')).toBeTruthy();
+      fireEvent.press(screen.getByLabelText('More actions'));
+      await waitFor(() => expect(screen.getByTestId('menu-overlay')).toBeTruthy());
+      expect(menuLabels()[0]).toBe('menu-item-share-plan');
+    });
+
+    it('shows the share button for signed-out Discover viewers', async () => {
+      mockAuthState.user = null;
+      mockAuthState.token = null;
+      mockEventsState.events = [mockNonOwnedEvent];
+      mockChatState.conversations = [];
+      render(<EventDetailsScreen />);
+
+      expect(screen.getByLabelText('Share plan')).toBeTruthy();
+      fireEvent.press(screen.getByLabelText('More actions'));
+      await waitFor(() => expect(screen.getByTestId('menu-overlay')).toBeTruthy());
+      expect(menuLabels()).toEqual(['menu-item-share-plan', 'menu-item-report-plan']);
+    });
+
+    it('hides sharing for ended plans', async () => {
+      mockEventsState.events = [
+        {
+          ...mockNonOwnedEvent,
+          eventDate: '2020-01-01',
+          scheduledAt: '2020-01-01T10:00:00.000Z',
+        },
+      ];
+      mockChatState.conversations = [];
+      render(<EventDetailsScreen />);
+
+      expect(screen.queryByLabelText('Share plan')).toBeNull();
+      fireEvent.press(screen.getByLabelText('More actions'));
+      await waitFor(() => expect(screen.getByTestId('menu-overlay')).toBeTruthy());
+      expect(menuLabels()).not.toContain('menu-item-share-plan');
+    });
+
+    it('hides the share button on read-only routes', () => {
+      mockAuthState.token = null;
+      mockAuthState.authFetch = jest.fn();
+      mockEventsState.events = [mockOwnedEvent];
+      mockChatState.conversations = [];
+      routeSpy = jest
+        .spyOn(require('@react-navigation/native'), 'useRoute')
+        .mockReturnValue(
+          createMockRoute(mockOwnedEvent.id, undefined, undefined, 'EventDetails', true),
+        );
+      render(<EventDetailsScreen />);
+
+      expect(screen.getByLabelText('Go back')).toBeTruthy();
+      expect(screen.queryByLabelText('Share plan')).toBeNull();
+    });
+
+    it('shares the host invite with the link inside the message', async () => {
+      mockEventsState.events = [mockOwnedEvent];
+      fetchMock.mockResponseOnce(JSON.stringify({ code: 'x7Kq2m9P', url: shareUrl }));
+      render(<EventDetailsScreen />);
+
+      fireEvent.press(screen.getByLabelText('Share plan'));
+
+      await waitFor(() => expect(shareSpy).toHaveBeenCalledTimes(1));
+      expect(fetchMock.mock.calls[0][0]).toMatch(
+        new RegExp(`/api/events/${mockOwnedEvent.id}/share$`),
+      );
+      expect(fetchMock.mock.calls[0][1]?.method).toBe('POST');
+      const [content] = shareSpy.mock.calls[0];
+      expect(Object.keys(content)).toEqual(['message']);
+      expect(content.message).toMatch(new RegExp(`^Join me for ${mockOwnedEvent.title} on `));
+      expect(content.message.endsWith(`\n${shareUrl}`)).toBe(true);
+    });
+
+    it('shares from the menu once the menu sheet has closed', async () => {
+      mockEventsState.events = [mockNonOwnedEvent];
+      mockChatState.conversations = [];
+      fetchMock.mockResponseOnce(JSON.stringify({ code: 'x7Kq2m9P', url: shareUrl }));
+      render(<EventDetailsScreen />);
+
+      fireEvent.press(screen.getByLabelText('More actions'));
+      await waitFor(() => expect(screen.getByTestId('menu-item-share-plan')).toBeTruthy());
+      fireEvent.press(screen.getByTestId('menu-item-share-plan'));
+
+      await waitFor(() => expect(screen.queryByTestId('menu-overlay')).toBeNull());
+      // The mocked sheet never reports onClosed, so the exit fallback releases it.
+      await waitFor(() => expect(shareSpy).toHaveBeenCalledTimes(1), { timeout: 2000 });
+      expect(shareSpy.mock.calls[0][0].message).toMatch(/^Check out .* on weif\n/);
+    });
+
+    it('shows a toast without raw error text when the link request fails', async () => {
+      mockEventsState.events = [mockOwnedEvent];
+      fetchMock.mockResponseOnce(JSON.stringify({ error: 'database is locked' }), { status: 500 });
+      render(<EventDetailsScreen />);
+
+      fireEvent.press(screen.getByLabelText('Share plan'));
+
+      await waitFor(() =>
+        expect(screen.getByText("Couldn't share this plan. Please try again.")).toBeTruthy(),
+      );
+      expect(screen.queryByText(/database is locked/)).toBeNull();
+      expect(shareSpy).not.toHaveBeenCalled();
     });
   });
 });
