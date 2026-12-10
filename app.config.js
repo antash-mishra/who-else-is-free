@@ -6,8 +6,14 @@ export default {
     // builds start at 1.0.0 on the `production` update channel, which keeps
     // them apart from earlier preview builds (runtimes 1.0.0 to 1.0.2).
     // 1.1.0 turns on R8 for release builds (a native change).
-    version: '1.1.0',
+    // 1.2.0 adds plan links (scheme, associated domains, app-link intent
+    // filter) and the install-referrer module.
+    version: '1.2.0',
     orientation: 'portrait',
+    // Custom scheme for plan links (weif://p/{code}). The https links on
+    // weifapp.com/p/* are the shared form; see associatedDomains and the
+    // Android intent filter below. All three are native and need a store build.
+    scheme: 'weif',
     icon: './assets/weif/icon.png',
     userInterfaceStyle: 'light',
     newArchEnabled: true,
@@ -21,6 +27,9 @@ export default {
       bundleIdentifier: 'com.whoelseisfree.app',
       googleServicesFile: process.env.GOOGLE_SERVICE_INFO_PLIST || './GoogleService-Info.plist',
       usesAppleSignIn: true,
+      // Universal links: weifapp.com serves the apple-app-site-association file
+      // that hands /p/* plan links to the app.
+      associatedDomains: ['applinks:weifapp.com'],
       entitlements: {
         'aps-environment': 'development',
       },
@@ -41,6 +50,16 @@ export default {
       predictiveBackGestureEnabled: false,
       softwareKeyboardLayoutMode: 'pan',
       permissions: ['ACCESS_COARSE_LOCATION', 'ACCESS_FINE_LOCATION'],
+      // Verified app links for shared plans (weifapp.com/p/{code}); the site
+      // serves /.well-known/assetlinks.json with the release signing key.
+      intentFilters: [
+        {
+          action: 'VIEW',
+          autoVerify: true,
+          data: [{ scheme: 'https', host: 'weifapp.com', pathPrefix: '/p/' }],
+          category: ['BROWSABLE', 'DEFAULT'],
+        },
+      ],
       // Firebase Analytics merges the advertising-ID permission and the Privacy
       // Sandbox ad ID/attribution permissions into the manifest; weif shows no
       // ads, so strip them (see firebase.json).
@@ -124,6 +143,10 @@ export default {
               '-keep class expo.modules.blur.** { *; }',
               '-keep class com.swmansion.rnscreens.** { *; }',
               '-keep class com.facebook.react.views.view.** { *; }',
+              // Play Install Referrer binds to the Play Store's AIDL service
+              // (modules/install-referrer); keep it intact under R8.
+              '-keep class com.android.installreferrer.** { *; }',
+              '-keep class com.google.android.finsky.externalreferrer.** { *; }',
             ].join('\n'),
           },
         },
