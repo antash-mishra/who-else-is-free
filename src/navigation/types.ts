@@ -55,6 +55,8 @@ export type RootTabParamList = {
   MyEvents:
     | {
         showEventCreatedBadge?: boolean;
+        /** The plan just created, offered for sharing from the created toast. */
+        createdEventId?: string;
         showEventDeletedBadge?: boolean;
       }
     | undefined;

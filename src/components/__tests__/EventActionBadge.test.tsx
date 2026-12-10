@@ -2,7 +2,7 @@ import React from 'react';
 
 import { Platform, processColor, StyleSheet } from 'react-native';
 
-import { act, render } from '@testing-library/react-native';
+import { act, fireEvent, render } from '@testing-library/react-native';
 import { BlurView } from 'expo-blur';
 import * as Reanimated from 'react-native-reanimated';
 
@@ -112,6 +112,59 @@ describe('EventActionBadge', () => {
     const afterUnmount = jest.getTimerCount();
     act(() => entered?.(true));
     expect(jest.getTimerCount()).toBe(afterUnmount);
+    jest.useRealTimers();
+  });
+
+  it.each(['ios', 'android'] as const)(
+    'keeps the detail and action inside the toast surface on %s',
+    (os) => {
+      Platform.OS = os;
+      holdBadgeOpen();
+      const onPress = jest.fn();
+      const { getByTestId, getByText } = render(
+        <EventActionBadge
+          visible
+          label="Plan created"
+          detail="Invite friends who might want to come."
+          action={{ label: 'Share with friends', onPress, testID: 'toast-action' }}
+        />,
+      );
+      const surface = getByTestId('action-toast-surface');
+      expect(
+        surface.findAllByProps({ children: 'Invite friends who might want to come.' }),
+      ).toContain(getByText('Invite friends who might want to come.'));
+      expect(surface.findAllByProps({ testID: 'toast-action' }).length).toBeGreaterThan(0);
+      fireEvent.press(getByTestId('toast-action'));
+      expect(onPress).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('omits the detail line when there is no action', () => {
+    holdBadgeOpen();
+    const { queryByText } = render(
+      <EventActionBadge visible label="Plan created" detail="Invite friends" />,
+    );
+    expect(queryByText('Invite friends')).toBeNull();
+  });
+
+  it('holds longer while it offers an action', () => {
+    jest.useFakeTimers();
+    let entered: ((finished?: boolean) => void) | undefined;
+    jest.spyOn(Reanimated, 'withSpring').mockImplementation((value, _config, callback) => {
+      entered = callback;
+      return value as never;
+    });
+    holdBadgeOpen();
+    const timeout = jest.spyOn(globalThis, 'setTimeout');
+    render(
+      <EventActionBadge
+        visible
+        label="Plan created"
+        action={{ label: 'Share with friends', onPress: jest.fn() }}
+      />,
+    );
+    act(() => entered?.(true));
+    expect(timeout).toHaveBeenLastCalledWith(expect.any(Function), 6000);
     jest.useRealTimers();
   });
 });
