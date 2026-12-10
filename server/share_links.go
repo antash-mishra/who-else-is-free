@@ -285,6 +285,22 @@ func (h *ShareHandler) createShare(c *gin.Context) {
 	ctx, cancel := context.WithTimeout(c.Request.Context(), requestTimeout)
 	defer cancel()
 
+	// Only upcoming plans get links: the endpoint is public and takes plan IDs,
+	// so issuing codes for ended plans would let anyone list past plans.
+	event, err := h.repo.GetEventByID(ctx, eventID)
+	if err != nil {
+		if errors.Is(err, ErrEventNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "event not found", "code": "event_not_found"})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create share link"})
+		return
+	}
+	if isEventPast(event, h.now()) {
+		c.JSON(http.StatusNotFound, gin.H{"error": "event has ended", "code": "event_ended"})
+		return
+	}
+
 	code, title, err := h.repo.EnsureEventShareCode(ctx, eventID)
 	if err != nil {
 		if errors.Is(err, ErrEventNotFound) {

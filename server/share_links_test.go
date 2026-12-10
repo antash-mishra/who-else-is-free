@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"image/png"
@@ -317,7 +318,23 @@ func TestSharedPlanEndedState(t *testing.T) {
 		Time:        past.Format("15:04"),
 		ScheduledAt: past.Format(time.RFC3339),
 	})
-	code := shareEvent(t, env, eventID, "").Code
+	// Ended plans get no new link: the endpoint is public and takes plan IDs.
+	resp := env.doRequest(t, http.MethodPost, fmt.Sprintf("/api/events/%d/share", eventID), "", nil)
+	rejected, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound || !strings.Contains(string(rejected), `"code":"event_ended"`) {
+		t.Fatalf("share ended plan: %d %s", resp.StatusCode, rejected)
+	}
+	var stored sql.NullString
+	if err := env.db.QueryRow(`SELECT share_code FROM events WHERE id = ?;`, eventID).Scan(&stored); err != nil || stored.Valid {
+		t.Fatalf("ended plan was given a code: %v %v", stored, err)
+	}
+
+	// A link shared while the plan was upcoming keeps working and shows the ended state.
+	code := "endedPln"
+	if _, err := env.db.Exec(`UPDATE events SET share_code = ? WHERE id = ?;`, code, eventID); err != nil {
+		t.Fatalf("set share code: %v", err)
+	}
 
 	resp, body := getWithUA(t, env, "/api/share/"+code, "")
 	if resp.StatusCode != http.StatusOK || !strings.Contains(body, `"state":"ended"`) {

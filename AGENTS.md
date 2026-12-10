@@ -352,7 +352,7 @@ Keep aliases aligned across `tsconfig.json`, `babel.config.js`, and `jest.config
   (`eas build --auto-submit-with-profile <track>`); the Play service account key lives on EAS, never in
   this public repo. See `docs/play-store-release.md`.
 - Shareable plan links (server, `docs/share-plan-links.md`): `POST /api/events/:id/share` (public,
-  idempotent, random 8-char base62 `events.share_code`) and `GET /api/share/:code` (public; `event` is one
+  idempotent, random 8-char base62 `events.share_code`; ended plans get no new code, `404 event_ended`) and `GET /api/share/:code` (public; `event` is one
   `GET /api/events` item plus `host_first_name`/`host_avatar_url`; unknown or deleted → 404
   `share_unavailable`, never members, requests or chat). `/p/:code[/:slug]` serves the server-rendered page
   (`server/share_page.go`), `card.png` the 1200x630 preview (`server/share_card.go`, embedded OFL Inter,
