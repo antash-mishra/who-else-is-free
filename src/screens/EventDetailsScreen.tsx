@@ -22,6 +22,7 @@ import { AppButton, FrostedSurface } from '@components/ui';
 import { EVENT_DETAILS_INFO_SEPARATOR } from '@constants/display';
 import { useAuth } from '@context/AuthContext';
 import { ApiEvent, mapApiEventToUserEvent, useEvents, UserEvent } from '@context/EventsContext';
+import { getSharedPlanSnapshot } from '@navigation/planLinks';
 import { triggerHaptic } from '@services/haptics';
 import { logger } from '@services/logger';
 import { colors, spacing } from '@theme/index';
@@ -69,6 +70,8 @@ const EventDetailsScreenContent = ({
   const origin = (route.params as { origin?: string }).origin ?? 'Events';
   const showEventUpdatedBadgeParam = (route.params as { showEventUpdatedBadge?: boolean })
     .showEventUpdatedBadge;
+  const shareCode = 'shareCode' in route.params ? route.params.shareCode : undefined;
+  const openJoinSheet = 'openJoinSheet' in route.params && route.params.openJoinSheet === true;
 
   const {
     event,
@@ -161,6 +164,8 @@ const EventDetailsScreenContent = ({
     setHasPendingRequest,
     setUserIntroMessage,
     setDisableHostRequestPolling,
+    shareCode,
+    openJoinSheet,
   });
 
   const {
@@ -567,10 +572,13 @@ const EventDetailsScreen = ({ onOverlayClose }: EventDetailsScreenProps = {}) =>
     () => events.find((item) => item.id === routeEventId),
     [events, routeEventId],
   );
+  // A plan opened from a plan link may be outside the viewer's events list,
+  // and a signed-out viewer cannot fetch it by id.
+  const sharedEvent = useMemo(() => getSharedPlanSnapshot(routeEventId), [routeEventId]);
   const [lastReadyEvent, setLastReadyEvent] = useState<UserEvent | null>(rawEvent ?? null);
   const [fetchedEvent, setFetchedEvent] = useState<UserEvent | null>(null);
   const [loadStatus, setLoadStatus] = useState<EventDetailsLoadStatus>(() =>
-    rawEvent ? 'ready' : token ? 'loading' : 'notFound',
+    rawEvent || sharedEvent ? 'ready' : token ? 'loading' : 'notFound',
   );
   const [retryKey, setRetryKey] = useState(0);
 
@@ -584,7 +592,7 @@ const EventDetailsScreen = ({ onOverlayClose }: EventDetailsScreenProps = {}) =>
       return;
     }
     if (!authFetch || !token) {
-      setLoadStatus('notFound');
+      setLoadStatus(sharedEvent ? 'ready' : 'notFound');
       return;
     }
 
@@ -631,9 +639,10 @@ const EventDetailsScreen = ({ onOverlayClose }: EventDetailsScreenProps = {}) =>
     return () => {
       isCancelled = true;
     };
-  }, [authFetch, rawEvent, retryKey, routeEventId, token]);
+  }, [authFetch, rawEvent, retryKey, routeEventId, sharedEvent, token]);
 
-  const liveEventSnapshot = rawEvent ?? (fetchedEvent?.id === routeEventId ? fetchedEvent : null);
+  const liveEventSnapshot =
+    rawEvent ?? (fetchedEvent?.id === routeEventId ? fetchedEvent : null) ?? sharedEvent ?? null;
 
   useEffect(() => {
     if (liveEventSnapshot) {
