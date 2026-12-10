@@ -35,6 +35,12 @@ same-site link the app could claim; the Smart App Banner handles "Open"), Androi
 `intent://` URL that opens the app if installed and otherwise falls back to the Play redirect,
 and desktop shows both store buttons.
 
+On iOS the button also copies the canonical `https://weifapp.com/p/{code}` link to the clipboard,
+as both `text/uri-list` and `text/plain` (the app checks `UIPasteboard.hasURLs`, which a plain-text
+copy does not satisfy), inside the click handler with errors swallowed and navigation never
+waiting, so the app can offer the plan on its first launch after install. Android does not copy:
+the Play install referrer carries the code.
+
 ## Counting
 
 `share_link_events(code, kind, platform, created_at)` with `kind` in `page_view`/`store_click`.

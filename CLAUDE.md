@@ -170,6 +170,8 @@ Who Else Is Free is an event discovery and social coordination app.
   assetlinks answer 404 until `APPLE_TEAM_ID`/`ANDROID_CERT_SHA256` are set (`APP_STORE_ID`,
   `PUBLIC_WEB_BASE_URL` too). Display rules in `server/share_display.go` mirror `eventDisplay.ts`; keep
   them in step. Join requests store `source = 'share'` only; `share_link_events` keeps anonymous counts.
+  On iOS the page's store button copies the canonical `/p/{code}` link (as `text/uri-list` and
+  `text/plain`) for the app's first-launch Paste offer; Android relies on the install referrer.
 - Server request logs (`requestLogger` in `server/router.go`) drop the query string: the chat socket
   sends its session token as `?token=` and place searches carry typed text. Keep `gin.New()` with this
   logger rather than `gin.Default()`.

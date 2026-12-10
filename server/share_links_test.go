@@ -412,8 +412,14 @@ func TestSharePagePlatformCTA(t *testing.T) {
 	code := shareEvent(t, env, eventID, "").Code
 
 	_, ios := getWithUA(t, env, "/p/"+code, testIPhoneUA)
-	if !strings.Contains(ios, `<a class="cta" href="/p/`+code+`/get?platform=ios">Request to join</a>`) {
+	if !strings.Contains(ios, `<a class="cta" href="/p/`+code+`/get?platform=ios" data-copy-link="https://weifapp.com/p/`+code+`">Request to join</a>`) {
 		t.Errorf("iOS CTA missing")
+	}
+	// Tapping the iOS store button copies the plan link for the app's first launch.
+	for _, want := range []string{`navigator.clipboard`, `getAttribute("data-copy-link")`, `"text/uri-list"`, `writeText(link)`, `catch (e)`} {
+		if !strings.Contains(ios, want) {
+			t.Errorf("iOS page missing clipboard handoff %q", want)
+		}
 	}
 
 	_, android := getWithUA(t, env, "/p/"+code, testAndroidUA)
@@ -422,7 +428,14 @@ func TestSharePagePlatformCTA(t *testing.T) {
 		t.Errorf("Android intent CTA missing; want %s", intent)
 	}
 
+	if strings.Contains(android, "data-copy-link") || strings.Contains(android, "navigator.clipboard") {
+		t.Errorf("android page should not copy the link")
+	}
+
 	_, desktop := getWithUA(t, env, "/p/"+code, testDesktopUA)
+	if strings.Contains(desktop, "navigator.clipboard") {
+		t.Errorf("desktop page should not copy the link")
+	}
 	if strings.Contains(desktop, `class="cta"`) {
 		t.Errorf("desktop should show store buttons, not the phone CTA")
 	}

@@ -146,8 +146,11 @@ type sharePageData struct {
 	Notice            string
 	PrimaryLabel      string
 	PrimaryHref       template.URL
-	StoreButtons      []shareStoreButton
-	Footnote          string
+	// CopyLink is copied to the clipboard when the iOS store button is
+	// tapped, so the app can reopen the plan on first launch.
+	CopyLink     string
+	StoreButtons []shareStoreButton
+	Footnote     string
 }
 
 func (h *ShareWebHandler) page(c *gin.Context) {
@@ -230,6 +233,7 @@ func buildSharePageData(event *Event, code, platform string, now time.Time) shar
 	switch platform {
 	case sharePlatformIOS:
 		data.PrimaryHref = template.URL(sharePagePath(code) + "/get?platform=" + sharePlatformIOS)
+		data.CopyLink = publicWebBaseURL() + sharePagePath(code)
 	case sharePlatformAndroid:
 		data.PrimaryHref = template.URL(androidIntentURL(code))
 	default:
@@ -509,7 +513,40 @@ h1{font-size:26px;line-height:1.2;letter-spacing:-.4px;margin:18px 0 10px;overfl
 <p class="notice">{{.Notice}}</p>
 {{- end}}
 {{- if .PrimaryLabel}}
-<a class="cta" href="{{.PrimaryHref}}">{{.PrimaryLabel}}</a>
+<a class="cta" href="{{.PrimaryHref}}"{{if .CopyLink}} data-copy-link="{{.CopyLink}}"{{end}}>{{.PrimaryLabel}}</a>
+{{- end}}
+{{- if .CopyLink}}
+<script>
+document.querySelectorAll("a[data-copy-link]").forEach(function (a) {
+  a.addEventListener("click", function () {
+    // Write the link as a URL (text/uri-list) as well as plain text: the app
+    // checks UIPasteboard.hasURLs, which a plain-text copy does not satisfy.
+    var link = a.getAttribute("data-copy-link");
+    var c = navigator.clipboard;
+    if (!c) return;
+    var plain = function () {
+      try {
+        var q = c.writeText(link);
+        if (q && q.catch) q.catch(function () {});
+      } catch (e) {}
+    };
+    try {
+      if (window.ClipboardItem && c.write) {
+        var item = new ClipboardItem({
+          "text/uri-list": new Blob([link], { type: "text/uri-list" }),
+          "text/plain": new Blob([link], { type: "text/plain" })
+        });
+        var p = c.write([item]);
+        if (p && p.catch) p.catch(plain);
+      } else {
+        plain();
+      }
+    } catch (e) {
+      plain();
+    }
+  });
+});
+</script>
 {{- end}}
 {{- if .StoreButtons}}
 <div class="stores">{{range .StoreButtons}}<a href="{{.Href}}">{{.Label}}</a>{{end}}</div>
