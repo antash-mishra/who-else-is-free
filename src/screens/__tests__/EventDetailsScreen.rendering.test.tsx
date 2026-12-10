@@ -1094,6 +1094,23 @@ describe('EventDetailsScreen Rendering Tests', () => {
       expect(getByText("We couldn't find that plan")).toBeTruthy();
     });
 
+    it('shows a plan opened from a plan link to a signed-out viewer', () => {
+      const { resetPlanLinksForTests, routePlanLinkResult } = require('@navigation/planLinks');
+      routePlanLinkResult(
+        { via: 'link', track: false },
+        { state: 'live', code: 'abcd1234', event: { ...mockGroupEvent, id: '1' } },
+        { isReady: () => true, navigate: jest.fn(), dispatch: jest.fn() },
+      );
+      try {
+        const { getByText, queryByText } = render(<EventDetailsScreen />);
+
+        expect(queryByText("We couldn't find that plan")).toBeNull();
+        expect(getByText(mockGroupEvent.title)).toBeTruthy();
+      } finally {
+        resetPlanLinksForTests();
+      }
+    });
+
     it('shows back button on fallback screen', () => {
       const { getAllByRole } = render(<EventDetailsScreen />);
 

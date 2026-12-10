@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { InteractionManager } from 'react-native';
+
 import { StackActions } from '@react-navigation/native';
 
 import { API_BASE_URL } from '@api/config';
@@ -7,6 +9,7 @@ import { ActionMenuItem } from '@components/EventActionOverlay.prompts';
 import { useAuth } from '@context/AuthContext';
 import { ChatConversation, useChat } from '@context/ChatContext';
 import { useEvents, UserEvent } from '@context/EventsContext';
+import { queuePlanLink } from '@navigation/planLinks';
 import { AnalyticsParams, trackEvent } from '@services/analytics';
 import { triggerHaptic } from '@services/haptics';
 import { logger } from '@services/logger';
@@ -38,6 +41,10 @@ type UseEventDetailsActionsArgs = {
   setHasPendingRequest: (value: boolean) => void;
   setUserIntroMessage: (value: string | null) => void;
   setDisableHostRequestPolling: (value: boolean) => void;
+  /** Share code of the plan link that opened this plan: join requests send `source: 'share'`. */
+  shareCode?: string;
+  /** Raise the join sheet once the screen settles, unless there is nothing to ask for. */
+  openJoinSheet?: boolean;
 };
 
 /**
@@ -62,6 +69,8 @@ export const useEventDetailsActions = ({
   setHasPendingRequest,
   setUserIntroMessage,
   setDisableHostRequestPolling,
+  shareCode,
+  openJoinSheet = false,
 }: UseEventDetailsActionsArgs) => {
   const { deleteUserEvent, markEventRequested, unmarkEventRequested, markEventReported } =
     useEvents();
@@ -142,6 +151,31 @@ export const useEventDetailsActions = ({
 
   const shouldShowInvitePrompt = showInvitePrompt && !isOwner;
 
+  // Plan links raise the join sheet the CTA opens, once the push transition
+  // settles. Host, member and pending state may still be loading, so the
+  // check runs then, from refs, and the send path guards it again (#217).
+  const joinSheetBlockedRef = useRef(false);
+  const joinSheetAnalyticsRef = useRef(eventAnalyticsParams);
+  useEffect(() => {
+    joinSheetBlockedRef.current = isOwner || isConversationMember || hasPendingRequest;
+    joinSheetAnalyticsRef.current = eventAnalyticsParams;
+  });
+  const autoOpenDoneRef = useRef(false);
+  const hasEvent = event != null;
+  useEffect(() => {
+    if (!openJoinSheet || !hasEvent || autoOpenDoneRef.current) return;
+    const task = InteractionManager.runAfterInteractions(() => {
+      autoOpenDoneRef.current = true;
+      if (joinSheetBlockedRef.current) return;
+      trackEvent('join_request_started', {
+        ...joinSheetAnalyticsRef.current,
+        source: 'share_link',
+      }).catch(() => undefined);
+      setShowInvitePrompt(true);
+    });
+    return () => task.cancel();
+  }, [hasEvent, openJoinSheet]);
+
   const handleCtaPress = () => {
     // Pending state: CTA is disabled, actions handled via three-dot menu
     if (hasPendingRequest) {
@@ -218,7 +252,9 @@ export const useEventDetailsActions = ({
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ message: trimmed }),
+        body: JSON.stringify(
+          shareCode ? { message: trimmed, source: 'share' } : { message: trimmed },
+        ),
       });
       if (response.status === 409) {
         const conflict: { code?: string } = await response.json().catch(() => ({}));
@@ -316,6 +352,7 @@ export const useEventDetailsActions = ({
     markEventRequested,
     refreshConversations,
     setHasPendingRequest,
+    shareCode,
     token,
     user,
   ]);
@@ -336,6 +373,11 @@ export const useEventDetailsActions = ({
   // sent, or the plan as its host or member. New accounts finish onboarding.
   const handleSignInSuccess = (profileComplete: boolean) => {
     if (!profileComplete) {
+      if (shareCode) {
+        // Reopen this plan, join sheet and share source included, once the
+        // new account finishes onboarding and Main mounts again.
+        queuePlanLink({ code: shareCode, via: 'link', track: false });
+      }
       navigation.reset({ index: 0, routes: [{ name: 'Onboarding' }] });
     }
   };

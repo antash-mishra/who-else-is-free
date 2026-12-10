@@ -86,6 +86,27 @@ Who Else Is Free is an event discovery and social coordination app.
   `code: "already_member"` (the host, or already in the chat). The app marks a plan requested only for
   `request_exists`, and never sends a request as the plan's host: signing in from a plan's join sheet
   keeps the plan open and drops the queued request if you turn out to be its host or a member (#217).
+- Plan links (`https://weifapp.com/p/{code}[/{slug}]`, `www.` host, `weif://p/{code}`; slug ignored)
+  open the plan in the app. There is no React Navigation `linking` config: `usePlanLinkCapture`
+  (`src/hooks/usePlanLinks.ts`, mounted in `AppNavigator`) captures `Linking.getInitialURL`, `url`
+  events and, on the first Android launch only, the Play install referrer's `plan={code}`
+  (`consumeInstallReferrerPlanCode`, local `modules/install-referrer`, 3s timeout, SecureStore flag;
+  no-op on iOS) into one pending link in `src/navigation/planLinks.ts`, which starts resolving
+  `GET /api/share/:code` (`src/api/sharedPlan.ts`) at once. `usePendingPlanLinkOpener` (in
+  `MainTabs`) opens it only once Main is mounted and `BloomContext.transitionComplete`, so links that
+  arrive during the splash or a new user's onboarding wait. `live` pushes `EventDetails` with
+  `shareCode` + `openJoinSheet` (the screen falls back to the share snapshot for signed-out
+  viewers); `ended`/404 land on Discover with the `notificationNotice: 'unavailable'` notice; a
+  network failure opens Discover quietly with a logged warning. Event Details raises the CTA's
+  join sheet after the transition settles unless the viewer is the host, a member or already
+  requested, and every join request from it (including the one queued behind sign-in) sends
+  `source: "share"`; a new account that must onboard re-queues the plan (untracked). Analytics:
+  `plan_link_open` with `via` (`link`/`install_referrer`) and `state` (`live`/`ended`/`unavailable`).
+  `app.config.js` carries `scheme: 'weif'`, `ios.associatedDomains` and the Android `autoVerify`
+  intent filter (`src/__tests__/planLinkConfig.test.ts`); these and the referrer module are native,
+  so they only reach users in a new store build (1.2.0). Test on Android with
+  `adb shell am start -a android.intent.action.VIEW -d https://weifapp.com/p/CODE com.whoelseisfree.app`
+  and check verification with `adb shell pm get-app-links com.whoelseisfree.app`.
 - Chat system-message copy: new rows say `<Name> joined the plan` and `Plan details updated`;
   `backfillSystemMessageCopy` in `server/repository_schema.go` idempotently rewrites legacy
   `joined the chat` / `Updated Event Detail` bodies (system kind only) so older threads and Messages
