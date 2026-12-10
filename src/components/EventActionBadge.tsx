@@ -1,7 +1,7 @@
 /* eslint-disable react-hooks/immutability -- Reanimated badge animation mutates shared values from effects and gesture handlers. */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { PanResponder, StyleSheet, Text } from 'react-native';
+import { PanResponder, StyleSheet, Text, View } from 'react-native';
 
 import Animated, {
   cancelAnimation,
@@ -24,6 +24,8 @@ const FADE_MS = 180;
 
 export type EventActionBadgeAction = {
   label: string;
+  /** Spoken label when the visible one is shorter, e.g. "Share" → "Share with friends". */
+  accessibilityLabel?: string;
   onPress: () => void;
   testID?: string;
 };
@@ -149,29 +151,45 @@ const EventActionBadgeBody = ({
 
   return (
     <Animated.View
-      style={[styles.badge, { top: topOffset }, badgeStyle]}
+      style={[styles.badge, action ? styles.actionBadge : null, { top: topOffset }, badgeStyle]}
       {...panResponder.panHandlers}
     >
-      <ActionToastSurface style={styles.surface} testID="action-toast-surface">
+      <ActionToastSurface
+        style={[styles.surface, action ? styles.actionSurface : null]}
+        testID="action-toast-surface"
+      >
         {/* Everything stays inside the native surface so Android's backdrop
             capture excludes the whole toast (see ActionToastSurface). */}
-        <Text style={styles.badgeText}>{label}</Text>
-        {action && detail ? <Text style={styles.detailText}>{detail}</Text> : null}
         {action ? (
-          <ScalePressable
-            onPress={() => {
-              dismiss();
-              action.onPress();
-            }}
-            accessibilityRole="button"
-            accessibilityLabel={action.label}
-            pressableStyle={styles.actionPressable}
-            style={styles.actionButton}
-            testID={action.testID}
-          >
-            <Text style={styles.actionText}>{action.label}</Text>
-          </ScalePressable>
-        ) : null}
+          // Snackbar layout: message on the left, a compact action pill on the right.
+          <View style={styles.actionRow}>
+            <View style={styles.actionCopy}>
+              <Text style={styles.badgeText} numberOfLines={1}>
+                {label}
+              </Text>
+              {detail ? (
+                <Text style={styles.detailText} numberOfLines={2}>
+                  {detail}
+                </Text>
+              ) : null}
+            </View>
+            <ScalePressable
+              onPress={() => {
+                dismiss();
+                action.onPress();
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={action.accessibilityLabel ?? action.label}
+              pressableStyle={styles.actionPressable}
+              style={styles.actionButton}
+              testID={action.testID}
+            >
+              <Text style={styles.actionText}>{action.label}</Text>
+            </ScalePressable>
+          </View>
+        ) : (
+          <Text style={styles.badgeText}>{label}</Text>
+        )}
       </ActionToastSurface>
     </Animated.View>
   );
@@ -204,8 +222,27 @@ const styles = StyleSheet.create({
     letterSpacing: -0.3,
     includeFontPadding: false,
   },
+  actionBadge: {
+    width: '92%',
+    maxWidth: 420,
+  },
+  actionSurface: {
+    flex: 1,
+    paddingVertical: 12,
+    paddingLeft: 16,
+    paddingRight: 12,
+  },
+  actionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  actionCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
   detailText: {
-    marginTop: spacing.xs,
+    marginTop: 2,
     color: colors.selectedTextMutedOnDark,
     fontSize: 13,
     lineHeight: 18,
@@ -214,20 +251,20 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   actionPressable: {
-    marginTop: spacing.sm,
-    alignSelf: 'flex-start',
+    flexShrink: 0,
   },
   actionButton: {
-    minHeight: 32,
+    minHeight: 36,
     paddingHorizontal: spacing.md,
     borderRadius: radii.pill,
     backgroundColor: colors.background,
     justifyContent: 'center',
+    alignItems: 'center',
   },
   actionText: {
     color: colors.text,
-    fontSize: 14,
-    lineHeight: 18,
+    fontSize: 15,
+    lineHeight: 20,
     fontFamily: typography.fontFamilyMedium,
     letterSpacing: -0.2,
     includeFontPadding: false,

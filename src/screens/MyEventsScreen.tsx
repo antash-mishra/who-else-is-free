@@ -94,7 +94,8 @@ const MyEventsScreen = () => {
     () =>
       createdEvent
         ? {
-            label: 'Share with friends',
+            label: 'Share',
+            accessibilityLabel: 'Share with friends',
             testID: 'plan-created-share-button',
             onPress: () => {
               void sharePlan(
