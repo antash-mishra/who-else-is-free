@@ -37,7 +37,10 @@ export type AnalyticsEventName =
   | "message_sent"
   | "message_send_failed"
   | "member_reported"
-  | "event_reported";
+  | "event_reported"
+  | "plan_link_open"
+  | "plan_share_open"
+  | "plan_share_complete";
 
 type EventAnalyticsInput = {
   groupType?: string | null;

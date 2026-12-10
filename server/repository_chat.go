@@ -383,6 +383,12 @@ func (r *EventRepository) GetConversationByEventID(ctx context.Context, eventID 
 }
 
 func (r *EventRepository) CreateJoinRequest(ctx context.Context, eventID, userID int64, message string) (*ConversationJoinRequest, error) {
+	return r.CreateJoinRequestWithSource(ctx, eventID, userID, message, "")
+}
+
+// CreateJoinRequestWithSource is CreateJoinRequest with the request's origin.
+// Only joinRequestSourceShare is stored; any other value is stored as NULL.
+func (r *EventRepository) CreateJoinRequestWithSource(ctx context.Context, eventID, userID int64, message, source string) (*ConversationJoinRequest, error) {
 	event, err := r.GetEventByID(ctx, eventID)
 	if err != nil {
 		return nil, err
@@ -434,7 +440,7 @@ func (r *EventRepository) CreateJoinRequest(ctx context.Context, eventID, userID
 	}
 
 	// Create a pending join request for both Group and 1:1 events.
-	res, err := r.db.ExecContext(ctx, insertJoinRequest, eventID, userID, message)
+	res, err := r.db.ExecContext(ctx, insertJoinRequest, eventID, userID, message, normalizeJoinRequestSource(source))
 	if err != nil {
 		return nil, fmt.Errorf("insert join request: %w", err)
 	}

@@ -549,8 +549,8 @@ WHERE id = ?;
 `
 
 const insertJoinRequest = `
-INSERT INTO conversation_join_requests (event_id, user_id, message, status)
-VALUES (?, ?, ?, 'pending');
+INSERT INTO conversation_join_requests (event_id, user_id, message, status, source)
+VALUES (?, ?, ?, 'pending', ?);
 `
 
 const updateJoinRequestStatus = `
@@ -953,6 +953,9 @@ func (r *EventRepository) Init(ctx context.Context) error {
 		return fmt.Errorf("create conversation join requests table: %w", err)
 	}
 	if err := r.ensureJoinRequestMessageColumn(ctx); err != nil {
+		return err
+	}
+	if err := r.ensureShareLinkSchema(ctx); err != nil {
 		return err
 	}
 	if _, err := r.db.ExecContext(ctx, createTableEventReports); err != nil {
@@ -2072,6 +2075,51 @@ func (r *EventRepository) backfillUserBlocksFromMemberReports(ctx context.Contex
 	`
 	if _, err := r.db.ExecContext(ctx, backfillQuery); err != nil {
 		return fmt.Errorf("backfill user blocks from member reports: %w", err)
+	}
+	return nil
+}
+
+const createTableShareLinkEvents = `
+CREATE TABLE IF NOT EXISTS share_link_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    code TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK(kind IN ('page_view','store_click')),
+    platform TEXT,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+`
+
+// ensureShareLinkSchema adds shareable plan links: a nullable events.share_code
+// (unique only among assigned codes), a nullable conversation_join_requests.source
+// ('share' or NULL) and the anonymous share_link_events counter table, which
+// stores no IP, user agent or user id. Every step is idempotent.
+func (r *EventRepository) ensureShareLinkSchema(ctx context.Context) error {
+	hasShareCode, err := r.tableHasColumn(ctx, "events", "share_code")
+	if err != nil {
+		return err
+	}
+	if !hasShareCode {
+		if _, err := r.db.ExecContext(ctx, `ALTER TABLE events ADD COLUMN share_code TEXT;`); err != nil {
+			return fmt.Errorf("add share_code column to events: %w", err)
+		}
+	}
+	if _, err := r.db.ExecContext(ctx, `CREATE UNIQUE INDEX IF NOT EXISTS events_share_code_unique_idx ON events (share_code) WHERE share_code IS NOT NULL;`); err != nil {
+		return fmt.Errorf("create events share_code index: %w", err)
+	}
+	hasSource, err := r.tableHasColumn(ctx, "conversation_join_requests", "source")
+	if err != nil {
+		return err
+	}
+	if !hasSource {
+		if _, err := r.db.ExecContext(ctx, `ALTER TABLE conversation_join_requests ADD COLUMN source TEXT;`); err != nil {
+			return fmt.Errorf("add source column to join requests: %w", err)
+		}
+	}
+	if _, err := r.db.ExecContext(ctx, createTableShareLinkEvents); err != nil {
+		return fmt.Errorf("create share_link_events table: %w", err)
+	}
+	if _, err := r.db.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS share_link_events_created_idx ON share_link_events (created_at);`); err != nil {
+		return fmt.Errorf("create share_link_events index: %w", err)
 	}
 	return nil
 }

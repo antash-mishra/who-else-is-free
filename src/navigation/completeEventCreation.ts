@@ -5,14 +5,21 @@ import {
   StackActions,
 } from '@react-navigation/native';
 
-/** Select the destination behind the form before starting its downward dismissal. */
+/**
+ * Select the destination behind the form before starting its downward dismissal.
+ * `createdEventId` lets My Plans offer sharing the new plan from its toast.
+ */
 export async function completeEventCreation(
   navigation: {
     getState(): NavigationState | undefined;
     dispatch(action: NavigationAction): void;
   },
   rootState?: NavigationState,
+  createdEventId?: string,
 ) {
+  const params = createdEventId
+    ? { showEventCreatedBadge: true, createdEventId }
+    : { showEventCreatedBadge: true };
   // The stack's getState() can omit live child state; getRootState() hydrates it.
   const state = rootState ?? navigation.getState();
   const originKey = state?.routes[state.index]?.key;
@@ -21,7 +28,7 @@ export async function completeEventCreation(
     // NAVIGATE also focuses Main in the parent stack, dismissing the form early.
     // JUMP_TO updates the child tab without changing the parent stack focus.
     navigation.dispatch({
-      ...TabActions.jumpTo('MyEvents', { showEventCreatedBadge: true }),
+      ...TabActions.jumpTo('MyEvents', params),
       target: main.state.key,
     });
     // Give the child selection a render opportunity before starting the native
@@ -35,7 +42,7 @@ export async function completeEventCreation(
   navigation.dispatch(
     StackActions.popTo('Main', {
       screen: 'MyEvents',
-      params: { showEventCreatedBadge: true },
+      params,
     }),
   );
 }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import {
@@ -14,6 +14,7 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import AnimatedPager from '@components/AnimatedPager';
+import ClipboardPlanSheet from '@components/ClipboardPlanSheet';
 import ConfettiOverlay from '@components/ConfettiOverlay';
 import EmptyState from '@components/EmptyState';
 import EventActionBadge from '@components/EventActionBadge';
@@ -38,6 +39,7 @@ import { useBloom } from '@context/BloomContext';
 import { useChat } from '@context/ChatContext';
 import { UserEvent, useEvents } from '@context/EventsContext';
 import { usePush } from '@context/PushContext';
+import { useClipboardPlanPrompt } from '@hooks/useClipboardPlanPrompt';
 import { useDiscoverLocation } from '@hooks/useDiscoverLocation';
 import { useDiscoverLocationSheet } from '@hooks/useDiscoverLocationSheet';
 import { useLocationPermissionPrompt } from '@hooks/useLocationPermissionPrompt';
@@ -92,6 +94,8 @@ const HomeScreen = () => {
   const requestLocationPermission = viewerLocation.requestPermission;
   const { offer: offerLocationPermission, sheetProps: locationPermissionSheetProps } =
     useLocationPermissionPrompt(requestLocationPermission);
+  const { offer: offerClipboardPlan, sheetProps: clipboardPlanSheetProps } =
+    useClipboardPlanPrompt();
   const discoverLocation = useDiscoverLocation(viewerLocation);
   const {
     onChipPress: handleNearbyChipPress,
@@ -236,9 +240,17 @@ const HomeScreen = () => {
     let isCancelled = false;
     hasStartedPermissionSequence.current = true;
 
-    // Location first: it changes this screen straight away (Nearby turns on),
+    // The copied plan first (iOS, first launch only): it is why they installed.
+    // Location next: it changes this screen straight away (Nearby turns on),
     // while a new user has nothing to be notified about yet.
     const requestStartupPermissions = async () => {
+      if (await offerClipboardPlan()) {
+        // The plan opens over Discover with its join sheet; the permission
+        // sheets wait until Discover is focused again.
+        hasStartedPermissionSequence.current = false;
+        return;
+      }
+      if (isCancelled) return;
       // Location is explained in a sheet first; Continue leads to the system prompt.
       await offerLocationPermission();
       if (!isCancelled) {
@@ -257,7 +269,13 @@ const HomeScreen = () => {
     return () => {
       isCancelled = true;
     };
-  }, [isFocused, offerLocationPermission, requestPushPermission, transitionComplete]);
+  }, [
+    isFocused,
+    offerClipboardPlan,
+    offerLocationPermission,
+    requestPushPermission,
+    transitionComplete,
+  ]);
 
   const showAllEventsLoading = !hasLoadedEvents && !error;
   const showAllEventsError = !!error && !isLoading && allEvents.length === 0;
@@ -428,6 +446,7 @@ const HomeScreen = () => {
         active={showWelcomeConfetti}
         onFinished={() => setShowWelcomeConfetti(false)}
       />
+      {Platform.OS === 'ios' ? <ClipboardPlanSheet {...clipboardPlanSheetProps} /> : null}
       <LocationPermissionSheet {...locationPermissionSheetProps} />
       <DiscoverLocationSheet {...discoverLocationSheetProps} />
       <SelectionModal

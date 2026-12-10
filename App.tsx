@@ -46,9 +46,9 @@ const App = () => {
     initializeAnalytics().catch(() => undefined);
   }, []);
 
-  const handleGuestEventSubmitted = useCallback(() => {
+  const handleGuestEventSubmitted = useCallback((createdEventId: string) => {
     if (navigationRef.isReady()) {
-      void completeEventCreation(navigationRef, navigationRef.getRootState());
+      void completeEventCreation(navigationRef, navigationRef.getRootState(), createdEventId);
     }
   }, []);
 

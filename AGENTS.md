@@ -16,6 +16,7 @@ Project guide for coding agents and contributors working in this repository.
 - Performance reports: `report/performance-consistency-audit.html` and `report/performance-baseline.html`.
 - Google EAS/Fly secret runbook: `docs/google-build-and-places-secrets.md`.
 - Google Play release (EAS build/submit, `Android Release` workflow, Play Console setup): `docs/play-store-release.md`.
+- Shareable plan links (server routes, web page, env vars): `docs/share-plan-links.md`.
 - Sign-in modes (Google/Apple vs dev-login bypass): `docs/dev-login.md`.
 - Admin provisioning, verification, and revocation: `docs/admin-support-operations.md`.
 - Mobile QA history reports belong in `report/`; keep QA history separate from evergreen component/style references.
@@ -132,6 +133,22 @@ Read `report/shared-components-refactor-guide.md` before adding or refactoring U
   `FrostedSurface` for the toast or add another Android overlay. Rebuild the native Android app
   after changing this module; store builds include it from 1.0.0.
   Native filter tests: `./android/gradlew -p android :toast-blur:testDebugUnitTest`.
+- Plan sharing: anyone who can see an upcoming plan can share it (host, members, viewers, signed in
+  or out, 1:1 included). `src/api/share.ts` (`createPlanShareLink`, `POST /api/events/:id/share`)
+  returns the public link; `useSharePlan` (`src/hooks/useSharePlan.ts`) caches it per plan for the
+  session, presents `Share.share({ message })` with the link inside the message (never `url`: Android
+  ignores it, iOS duplicates it or WhatsApp drops the text), owns haptics, a friendly error label for
+  an `EventActionBadge`, and `plan_share_open`/`plan_share_complete` analytics (`entry`: `header`,
+  `menu`, `post_create`; plan audience params only). Copy comes from `buildPlanShareMessage`
+  (`src/utils/planShare.ts`): "Join me for ..." for hosts/members, "Check out ... on weif" otherwise.
+  Entry points: the Event Details header share button left of More actions (hidden for ended plans,
+  `readOnly` and the overlay route; chat headers reach it through Event Details), "Share plan" first
+  in every More actions menu (it waits for the menu's `onClosed` before presenting, because iOS drops
+  a share sheet presented while a modal dismisses), and the "Plan created" toast on My Plans
+  (`completeEventCreation` passes `createdEventId`). That toast uses `EventActionBadge`'s optional
+  `detail`/`action`: both render inside `ActionToastSurface` (so Android's capture still excludes the
+  whole toast), pressing the action dismisses the toast, and a toast with an action holds 6s instead
+  of 3s.
 - Never put Android `elevation` on a translucent surface. Android tessellates an elevation shadow
   into a polygon and draws it behind the caster, so it shows through as a visible octagon; it is
   invisible only while something opaque (such as a `BlurView`) covers the interior, which is why
@@ -144,8 +161,42 @@ Read `report/shared-components-refactor-guide.md` before adding or refactoring U
   `code: "already_member"` (the host, or already in the chat). The app marks a plan requested only for
   `request_exists`, and never sends a request as the plan's host: signing in from a plan's join sheet
   keeps the plan open and drops the queued request if you turn out to be its host or a member (#217).
+- Plan links (`https://weifapp.com/p/{code}[/{slug}]`, `www.` host, `weif://p/{code}`; slug ignored)
+  open the plan in the app. There is no React Navigation `linking` config: `usePlanLinkCapture`
+  (`src/hooks/usePlanLinks.ts`, mounted in `AppNavigator`) captures `Linking.getInitialURL`, `url`
+  events and, on the first Android launch only, the Play install referrer's `plan={code}`
+  (`consumeInstallReferrerPlanCode`, local `modules/install-referrer`, 3s timeout, SecureStore flag;
+  no-op on iOS) into one pending link in `src/navigation/planLinks.ts`, which starts resolving
+  `GET /api/share/:code` (`src/api/sharedPlan.ts`) at once. `usePendingPlanLinkOpener` (in
+  `MainTabs`) opens it only once Main is mounted and `BloomContext.transitionComplete`, so links that
+  arrive during the splash or a new user's onboarding wait. `live` pushes `EventDetails` with
+  `shareCode` + `openJoinSheet` (the screen falls back to the share snapshot for signed-out
+  viewers); `ended`/404 land on Discover with the `notificationNotice: 'unavailable'` notice; a
+  network failure opens Discover quietly with a logged warning. Event Details raises the CTA's
+  join sheet after the transition settles unless the viewer is the host, a member or already
+  requested, and every join request from it (including the one queued behind sign-in) sends
+  `source: "share"`; a new account that must onboard re-queues the plan (untracked). Analytics:
+  `plan_link_open` with `via` (`link`/`install_referrer`/`clipboard`) and `state` (`live`/`ended`/`unavailable`).
+  iOS has no install referrer, so the plan page copies its URL when the App Store button is tapped
+  and the first iOS 16+ launch offers it back: Discover's startup sequence runs
+  `useClipboardPlanPrompt().offer` before the location sheet. `consumeClipboardPlanCheck`
+  (`src/services/clipboardPlanHandoff.ts`, SecureStore `whoelseisfree.clipboardPlanChecked`, set on
+  the first iOS check whatever its outcome) waits for the launch capture
+  (`whenLaunchPlanLinksCaptured`), skips when a plan link already arrived this launch
+  (`hasReceivedPlanLink`), and only asks `Clipboard.hasUrlAsync()`, which never reads the contents or
+  prompts. With a URL, `ClipboardPlanSheet` shows expo-clipboard's `ClipboardPasteButton`
+  (UIPasteControl: no "Allow Paste" alert; its "Paste" label and icon are fixed by iOS) plus Not now;
+  the pasted text goes through `parsePlanLinkText` and, after the sheet's `onClosed`, `queuePlanLink`
+  with `via: 'clipboard'`. Anything else closes silently. Never log, store or send clipboard text, and
+  never call `getStringAsync`/`getUrlAsync` (they trigger the paste alert). When a plan opens this
+  way the location and push prompts wait for Discover's next focus.
+  `app.config.js` carries `scheme: 'weif'`, `ios.associatedDomains` and the Android `autoVerify`
+  intent filter (`src/__tests__/planLinkConfig.test.ts`); these and the referrer module are native,
+  so they only reach users in a new store build (1.2.0). Test on Android with
+  `adb shell am start -a android.intent.action.VIEW -d https://weifapp.com/p/CODE com.whoelseisfree.app`
+  and check verification with `adb shell pm get-app-links com.whoelseisfree.app`.
 - State: React Context providers currently handle auth, events, chat, push, covers, bloom, and notifications state.
-- First-launch notification and location prompts are owned by Discover after `BloomContext.transitionComplete`; never request system permissions from `App.tsx`, provider mount effects, or the splash route. `PushContext.requestPushPermission` serializes notification authorization and token registration only observes existing grants; `useViewerLocation` inspects permission silently on mount and exposes `requestPermission`, which Discover reaches only through the location sheet (`useLocationPermissionPrompt` + `LocationPermissionSheet` in `src/components/location-permission/`): offered once per install (`whoelseisfree.locationPromptSeen` in SecureStore) when location is not `granted` (and, on iOS, `canAskAgain`); Continue closes the sheet and requests on `onClosed`, Close skips the system prompt. Keep the prompts serialized so native dialogs cannot overlap: the location sheet (and any system prompt it leads to) first, then notifications. Discover has no Nearest sort: its header is the Nearby `StatusChip` and an `Upcoming ▾` `DropdownChip` whose "Sort by" sheet is the shared `SelectionModal` (Create Event's pill options without Done: omitting `onConfirm` hides it, and a tap applies the sort and closes) listing Upcoming and Newest; the pager keeps both lists mounted with swiping off, and a sort change crossfades in place (`AnimatedPager transition="fade"`) instead of sliding like a tab. `useDiscoverLocation` measures "near" from the precise device location while the Nearby chip is on and permission is granted, else the approximate network area from `/api/location/approximate` (fetched only when precise is not in use, cached for an hour; pull-to-refresh retries a failed lookup), else none, which shows every plan. Both keep plans within `LOCAL_RADIUS_KM` plus the viewer's own. The Nearby `StatusChip` (accessibility role switch) is filled only in precise mode. It is an in-app switch: tapping it on turns it off and saves that (`whoelseisfree.discoverNearbyOff` in SecureStore), because the app cannot revoke its own permission and the next launch would otherwise switch it back on; tapping it off with permission granted turns it on. Without permission a `DiscoverLocationSheet` always stands in the way (`useDiscoverLocationSheet`): the shared `LocationSheetContent` permission copy, whose Continue asks the system only after the sheet closes, or, once `useViewerLocation().isPromptBlocked` (trusted on iOS, and on Android only after this session has asked), "Location is off for weif" with Open settings. Any change of permission to granted (chip sheet, startup sheet or Settings) switches Nearby on and clears the saved off. The chip ignores the once-per-install record. `useViewerLocation` re-checks silently whenever the app returns to the foreground, so a grant or a revoke in Settings shows up (iOS does not restart the app on revoke); while still granted it checks only the status, and reloads the position only when it has none. Granted without a position means the phone's own Location switch was off: `ensurePosition` retries it (silently on return to the app), and the Nearby chip calls it on tap and, while the switch is still off, shows the same "Location is off for weif" sheet on both platforms (Open settings goes to Android's Location settings, weif's own page on iOS). Never show Google's "Turn on location" dialog: it is not in the design, so position fetches pass `mayShowUserSettingsDialog: false` and nothing calls `enableNetworkProviderAsync`.
+- First-launch notification and location prompts are owned by Discover after `BloomContext.transitionComplete`; never request system permissions from `App.tsx`, provider mount effects, or the splash route. `PushContext.requestPushPermission` serializes notification authorization and token registration only observes existing grants; `useViewerLocation` inspects permission silently on mount and exposes `requestPermission`, which Discover reaches only through the location sheet (`useLocationPermissionPrompt` + `LocationPermissionSheet` in `src/components/location-permission/`): offered once per install (`whoelseisfree.locationPromptSeen` in SecureStore) when location is not `granted` (and, on iOS, `canAskAgain`); Continue closes the sheet and requests on `onClosed`, Close skips the system prompt. Keep the prompts serialized so native dialogs cannot overlap: on the first iOS launch the copied-plan paste offer (see Plan links) first, then the location sheet (and any system prompt it leads to), then notifications. Discover has no Nearest sort: its header is the Nearby `StatusChip` and an `Upcoming ▾` `DropdownChip` whose "Sort by" sheet is the shared `SelectionModal` (Create Event's pill options without Done: omitting `onConfirm` hides it, and a tap applies the sort and closes) listing Upcoming and Newest; the pager keeps both lists mounted with swiping off, and a sort change crossfades in place (`AnimatedPager transition="fade"`) instead of sliding like a tab. `useDiscoverLocation` measures "near" from the precise device location while the Nearby chip is on and permission is granted, else the approximate network area from `/api/location/approximate` (fetched only when precise is not in use, cached for an hour; pull-to-refresh retries a failed lookup), else none, which shows every plan. Both keep plans within `LOCAL_RADIUS_KM` plus the viewer's own. The Nearby `StatusChip` (accessibility role switch) is filled only in precise mode. It is an in-app switch: tapping it on turns it off and saves that (`whoelseisfree.discoverNearbyOff` in SecureStore), because the app cannot revoke its own permission and the next launch would otherwise switch it back on; tapping it off with permission granted turns it on. Without permission a `DiscoverLocationSheet` always stands in the way (`useDiscoverLocationSheet`): the shared `LocationSheetContent` permission copy, whose Continue asks the system only after the sheet closes, or, once `useViewerLocation().isPromptBlocked` (trusted on iOS, and on Android only after this session has asked), "Location is off for weif" with Open settings. Any change of permission to granted (chip sheet, startup sheet or Settings) switches Nearby on and clears the saved off. The chip ignores the once-per-install record. `useViewerLocation` re-checks silently whenever the app returns to the foreground, so a grant or a revoke in Settings shows up (iOS does not restart the app on revoke); while still granted it checks only the status, and reloads the position only when it has none. Granted without a position means the phone's own Location switch was off: `ensurePosition` retries it (silently on return to the app), and the Nearby chip calls it on tap and, while the switch is still off, shows the same "Location is off for weif" sheet on both platforms (Open settings goes to Android's Location settings, weif's own page on iOS). Never show Google's "Turn on location" dialog: it is not in the design, so position fetches pass `mayShowUserSettingsDialog: false` and nothing calls `enableNetworkProviderAsync`.
 - Theme: shared tokens live in `src/theme`, including colors, spacing, typography, springs, radii, shadows, layout, and component tokens.
 - Event metadata punctuation: use `EVENT_INFO_SEPARATOR` for event cards and `EVENT_DETAILS_INFO_SEPARATOR` for Event Details rows; both live in `src/constants/display.ts`. Keep normal prose and saved address punctuation unchanged.
 - Event-card metadata in Discover, My Events, and Past Plans uses `formatEventCardMetaLine` (`src/utils/eventDisplay.ts`), normally through `toEventCardItem`. Pass `groupType`, `gender`, `minAge`, and `maxAge`; unrestricted gender/age are omitted. Keep verbose audience copy for Event Details.
@@ -300,6 +351,21 @@ Keep aliases aligned across `tsconfig.json`, `babel.config.js`, and `jest.config
   Update channel `production`, and Play uploads go through the manual `Android Release` workflow
   (`eas build --auto-submit-with-profile <track>`); the Play service account key lives on EAS, never in
   this public repo. See `docs/play-store-release.md`.
+- Shareable plan links (server, `docs/share-plan-links.md`): `POST /api/events/:id/share` (public,
+  idempotent, random 8-char base62 `events.share_code`; ended plans get no new code, `404 event_ended`) and `GET /api/share/:code` (public; `event` is one
+  `GET /api/events` item plus `host_first_name`/`host_avatar_url`; unknown or deleted → 404
+  `share_unavailable`, never members, requests or chat). `/p/:code[/:slug]` serves the server-rendered page
+  (`server/share_page.go`: phones get a one-screen `100dvh` layout with a shrinking blurred-cover hero
+  and a bottom CTA; desktop UAs get a two-column card with a server-rendered QR SVG of the canonical
+  link, `server/share_qr.go`), `card.jpg` the 1200x630 JPEG preview (no text: blurred backdrop plus the
+  cover as a centred 500px square so WhatsApp's square crop works; `card.png` serves the same JPEG for
+  old links; bump `shareCardDesign` when the drawing changes; `server/share_card.go`, embedded OFL Inter
+  Bold, cached under `/data/share-cards`), `get?platform=` the counted store redirect; `/.well-known/` AASA and
+  assetlinks answer 404 until `APPLE_TEAM_ID`/`ANDROID_CERT_SHA256` are set (`APP_STORE_ID`,
+  `PUBLIC_WEB_BASE_URL` too). Display rules in `server/share_display.go` mirror `eventDisplay.ts`; keep
+  them in step. Join requests store `source = 'share'` only; `share_link_events` keeps anonymous counts.
+  On iOS the page's store button copies the canonical `/p/{code}` link (as `text/uri-list` and
+  `text/plain`) for the app's first-launch Paste offer; Android relies on the install referrer.
 - Server request logs (`requestLogger` in `server/router.go`) drop the query string: the chat socket
   sends its session token as `?token=` and place searches carry typed text. Keep `gin.New()` with this
   logger rather than `gin.Default()`.

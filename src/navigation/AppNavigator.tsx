@@ -18,6 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { enableScreens } from 'react-native-screens';
 
 import { BottomSheetHostProvider } from '@components/sheets';
+import { usePendingPlanLinkOpener, usePlanLinkCapture } from '@hooks/usePlanLinks';
 import { usePrepareCreateEvent } from '@hooks/usePrepareCreateEvent';
 import { navigationRef } from '@navigation/navigationRef';
 import { EventDetailsOverlaySheet, JoinRequestSheet } from '@navigation/SheetRoutes';
@@ -132,6 +133,8 @@ const tabBarStyles = StyleSheet.create({
 // ─── Main tabs ───────────────────────────────────────────────────────────────
 const MainTabs = () => {
   usePrepareCreateEvent();
+  // Plan links wait for Main (after Splash and onboarding) and the bloom.
+  usePendingPlanLinkOpener();
   const insets = useSafeAreaInsets();
 
   const tabBarBaseStyle = useMemo(
@@ -236,6 +239,7 @@ const MainTabs = () => {
 
 // ─── Root navigator ──────────────────────────────────────────────────────────
 const AppNavigator = () => {
+  usePlanLinkCapture();
   const { width: screenWidth } = useWindowDimensions();
   const routeNameRef = useRef<string | undefined>(undefined);
   const navigationTheme = {

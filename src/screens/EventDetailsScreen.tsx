@@ -18,15 +18,19 @@ import { API_BASE_URL } from '@api/config';
 import ChevronLeftIcon from '@assets/ui/chevron-left.svg';
 import CloseIcon from '@assets/ui/close.svg';
 import MoreHorizontalIcon from '@assets/ui/more-horizontal.svg';
+import ShareIcon from '@assets/ui/share.svg';
 import { AppButton, FrostedSurface } from '@components/ui';
 import { EVENT_DETAILS_INFO_SEPARATOR } from '@constants/display';
 import { useAuth } from '@context/AuthContext';
 import { ApiEvent, mapApiEventToUserEvent, useEvents, UserEvent } from '@context/EventsContext';
+import { SharePlanOptions, useSharePlan } from '@hooks/useSharePlan';
+import { getSharedPlanSnapshot } from '@navigation/planLinks';
 import { triggerHaptic } from '@services/haptics';
 import { logger } from '@services/logger';
 import { colors, spacing } from '@theme/index';
 import { formatEventDetailDateLabel } from '@utils/dateTime';
 import { formatEventDetailAudienceLine } from '@utils/eventDisplay';
+import { isUpcomingEvent } from '@utils/eventSchedule';
 
 import EventDetailsCTA from './event-details/EventDetailsCTA';
 import EventDetailsHero from './event-details/EventDetailsHero';
@@ -66,9 +70,12 @@ const EventDetailsScreenContent = ({
   const insets = useSafeAreaInsets();
   const { height: screenHeight } = useWindowDimensions();
   const { user } = useAuth();
+  const { sharePlan, shareError, clearShareError } = useSharePlan();
   const origin = (route.params as { origin?: string }).origin ?? 'Events';
   const showEventUpdatedBadgeParam = (route.params as { showEventUpdatedBadge?: boolean })
     .showEventUpdatedBadge;
+  const shareCode = 'shareCode' in route.params ? route.params.shareCode : undefined;
+  const openJoinSheet = 'openJoinSheet' in route.params && route.params.openJoinSheet === true;
 
   const {
     event,
@@ -100,6 +107,25 @@ const EventDetailsScreenContent = ({
     isOverlay,
     isFocused,
   });
+
+  // Anyone who can see an upcoming plan can share it (host, members, viewers;
+  // 1:1 plans included). Ended plans and read-only history are not shared.
+  const canSharePlan = !!event && !readOnly && isUpcomingEvent(event.eventDate, event.scheduledAt);
+  const handleSharePlan = (options: SharePlanOptions) => {
+    if (!event) return;
+    void sharePlan(
+      {
+        id: event.id,
+        title: event.title,
+        scheduledAt: event.scheduledAt,
+        eventDate: event.eventDate,
+        time: event.time,
+        isParticipant: isOwner || isConversationMember,
+        analyticsParams: eventAnalyticsParams,
+      },
+      options,
+    );
+  };
 
   const {
     setShowInvitePrompt,
@@ -161,6 +187,10 @@ const EventDetailsScreenContent = ({
     setHasPendingRequest,
     setUserIntroMessage,
     setDisableHostRequestPolling,
+    shareCode,
+    openJoinSheet,
+    canSharePlan,
+    onSharePlan: handleSharePlan,
   });
 
   const {
@@ -330,6 +360,18 @@ const EventDetailsScreenContent = ({
               <HeroButtonMaterial />
               <ChevronLeftIcon width={24} height={24} color={colors.buttonText} />
             </Pressable>
+            {canSharePlan ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Share plan"
+                testID="event-details-share-button"
+                onPress={() => handleSharePlan({ entry: 'header' })}
+                style={[styles.menuButton, styles.shareButtonOffset, { top: floatingButtonTop }]}
+              >
+                <HeroButtonMaterial />
+                <ShareIcon width={22} height={22} color={colors.buttonText} />
+              </Pressable>
+            ) : null}
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="More actions"
@@ -535,6 +577,8 @@ const EventDetailsScreenContent = ({
         onReportedMemberBadgeHidden={() => {
           setReportedMemberBadgeLabel(null);
         }}
+        shareErrorLabel={shareError}
+        onShareErrorHidden={clearShareError}
         signInVisible={signInVisible}
         onCloseSignIn={() => setSignInVisible(false)}
         onSignInSuccess={handleSignInSuccess}
@@ -567,10 +611,13 @@ const EventDetailsScreen = ({ onOverlayClose }: EventDetailsScreenProps = {}) =>
     () => events.find((item) => item.id === routeEventId),
     [events, routeEventId],
   );
+  // A plan opened from a plan link may be outside the viewer's events list,
+  // and a signed-out viewer cannot fetch it by id.
+  const sharedEvent = useMemo(() => getSharedPlanSnapshot(routeEventId), [routeEventId]);
   const [lastReadyEvent, setLastReadyEvent] = useState<UserEvent | null>(rawEvent ?? null);
   const [fetchedEvent, setFetchedEvent] = useState<UserEvent | null>(null);
   const [loadStatus, setLoadStatus] = useState<EventDetailsLoadStatus>(() =>
-    rawEvent ? 'ready' : token ? 'loading' : 'notFound',
+    rawEvent || sharedEvent ? 'ready' : token ? 'loading' : 'notFound',
   );
   const [retryKey, setRetryKey] = useState(0);
 
@@ -584,7 +631,7 @@ const EventDetailsScreen = ({ onOverlayClose }: EventDetailsScreenProps = {}) =>
       return;
     }
     if (!authFetch || !token) {
-      setLoadStatus('notFound');
+      setLoadStatus(sharedEvent ? 'ready' : 'notFound');
       return;
     }
 
@@ -631,9 +678,10 @@ const EventDetailsScreen = ({ onOverlayClose }: EventDetailsScreenProps = {}) =>
     return () => {
       isCancelled = true;
     };
-  }, [authFetch, rawEvent, retryKey, routeEventId, token]);
+  }, [authFetch, rawEvent, retryKey, routeEventId, sharedEvent, token]);
 
-  const liveEventSnapshot = rawEvent ?? (fetchedEvent?.id === routeEventId ? fetchedEvent : null);
+  const liveEventSnapshot =
+    rawEvent ?? (fetchedEvent?.id === routeEventId ? fetchedEvent : null) ?? sharedEvent ?? null;
 
   useEffect(() => {
     if (liveEventSnapshot) {

@@ -18,7 +18,8 @@ import { CoverKey, DEFAULT_COVER_KEY } from '@constants/covers';
 import { useAuth } from '@context/AuthContext';
 import { getEventAnalyticsParams, trackEvent } from '@services/analytics';
 import { logger } from '@services/logger';
-import { getLegacyDateLabel, parseDateKey, timeStringToMinutes } from '@utils/dateTime';
+import { getLegacyDateLabel, timeStringToMinutes } from '@utils/dateTime';
+import { getScheduledAtMillis, isUpcomingEvent } from '@utils/eventSchedule';
 
 export type { ApiEvent, DateLabel, UserEvent };
 export { mapApiEventToUserEvent };
@@ -139,30 +140,6 @@ const deriveDateLabelFromDate = (eventDate: string): DateLabel => {
   return getLegacyDateLabel(eventDate);
 };
 
-const getScheduledAtMillis = (scheduledAt?: string) => {
-  if (!scheduledAt) {
-    return null;
-  }
-  const parsed = Date.parse(scheduledAt);
-  return Number.isNaN(parsed) ? null : parsed;
-};
-
-const isUpcomingEvent = (eventDate: string, _timeLabel: string, scheduledAt?: string) => {
-  const scheduledTime = getScheduledAtMillis(scheduledAt);
-  if (scheduledTime != null) {
-    return scheduledTime > Date.now();
-  }
-
-  // Fall back to legacy date-only check
-  const parsedDate = parseDateKey(eventDate);
-  const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  if (!parsedDate) {
-    return false;
-  }
-  return parsedDate.getTime() >= today.getTime();
-};
-
 const sortEventsBySchedule = (a: UserEvent, b: UserEvent) => {
   const scheduledTimeA = getScheduledAtMillis(a.scheduledAt);
   const scheduledTimeB = getScheduledAtMillis(b.scheduledAt);
@@ -186,7 +163,7 @@ export const EventsProvider = ({
 }: {
   children: ReactNode;
   /** Invoked after a queued guest event is submitted post sign-in. Navigation lives with the caller, not in this context. */
-  onGuestEventSubmitted?: () => void;
+  onGuestEventSubmitted?: (createdEventId: string) => void;
 }) => {
   const onGuestEventSubmittedRef = useRef(onGuestEventSubmitted);
   onGuestEventSubmittedRef.current = onGuestEventSubmitted;
@@ -250,7 +227,7 @@ export const EventsProvider = ({
         .map((event) =>
           mapApiEventToUserEvent(event, metaRef.current[String(event.id)]?.badgeLabel),
         )
-        .filter((event) => isUpcomingEvent(event.eventDate, event.time, event.scheduledAt))
+        .filter((event) => isUpcomingEvent(event.eventDate, event.scheduledAt))
         .sort(sortEventsBySchedule);
       if (requestId !== eventsRequestIdRef.current) {
         return;
@@ -258,7 +235,7 @@ export const EventsProvider = ({
       for (const event of nextEvents) unreconciledCreations.current.delete(event.id);
       setEvents(
         [...nextEvents, ...unreconciledCreations.current.values()]
-          .filter((event) => isUpcomingEvent(event.eventDate, event.time, event.scheduledAt))
+          .filter((event) => isUpcomingEvent(event.eventDate, event.scheduledAt))
           .sort(sortEventsBySchedule),
       );
       eventsLoadedAtRef.current = Date.now();
@@ -500,7 +477,7 @@ export const EventsProvider = ({
       setEvents((prev) => {
         const withoutNew = prev.filter((item) => item.id !== eventId);
         const next = [optimistic, ...withoutNew].filter((item) =>
-          isUpcomingEvent(item.eventDate, item.time, item.scheduledAt),
+          isUpcomingEvent(item.eventDate, item.scheduledAt),
         );
         next.sort(sortEventsBySchedule);
         return next;
@@ -623,7 +600,7 @@ export const EventsProvider = ({
 
     const submitGuestEvent = async () => {
       try {
-        await addUserEvent({
+        const createdEventId = await addUserEvent({
           title: pendingGuestEvent.title,
           location: pendingGuestEvent.location,
           time: pendingGuestEvent.time,
@@ -651,7 +628,7 @@ export const EventsProvider = ({
         });
 
         if (!cancelled) setPendingGuestEvent(null);
-        onGuestEventSubmittedRef.current?.();
+        onGuestEventSubmittedRef.current?.(createdEventId);
       } catch (err) {
         logger.error('Failed to submit queued guest event', err);
         setGuestSubmissionError(

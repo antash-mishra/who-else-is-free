@@ -1,0 +1,18 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.installreferrer'
+version = '1.0.0'
+
+android {
+  namespace 'expo.modules.installreferrer'
+  defaultConfig { versionCode 1; versionName '1.0.0' }
+}
+
+dependencies {
+  // Play Install Referrer: carries `plan={code}` from the web plan page's
+  // Play Store button to the first launch after install.
+  implementation 'com.android.installreferrer:installreferrer:2.2'
+}

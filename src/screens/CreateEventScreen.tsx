@@ -431,11 +431,12 @@ const CreateEventScreen = () => {
             ),
           );
         } else {
-          await addUserEvent(buildCreateEventPayload(formState, user));
+          const createdEventId = await addUserEvent(buildCreateEventPayload(formState, user));
           triggerHaptic('success');
           await completeEventCreation(
             navigation,
             navigationRef.isReady() ? navigationRef.getRootState() : undefined,
+            createdEventId,
           );
         }
       } catch (err) {

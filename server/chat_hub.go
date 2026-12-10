@@ -673,6 +673,10 @@ type joinRequestListResponse struct {
 
 type joinRequestBody struct {
 	Message string `json:"message" binding:"required"`
+	// Source is optional; only "share" (the request came from a shared plan
+	// link) is stored. It is untyped so a malformed value never rejects the
+	// request; anything else is stored as NULL.
+	Source any `json:"source"`
 }
 
 // createConversation provisions a new conversation (optionally titled) and
@@ -862,7 +866,7 @@ func (h *ChatHTTPHandler) requestJoin(c *gin.Context) {
 		return
 	}
 
-	req, err := h.repo.CreateJoinRequest(ctx, eventID, claims.UserID, message)
+	req, err := h.repo.CreateJoinRequestWithSource(ctx, eventID, claims.UserID, message, joinRequestSourceFromBody(payload.Source))
 	if err != nil {
 		switch {
 		case errors.Is(err, ErrEventNotFound):
