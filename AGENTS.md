@@ -355,8 +355,12 @@ Keep aliases aligned across `tsconfig.json`, `babel.config.js`, and `jest.config
   idempotent, random 8-char base62 `events.share_code`; ended plans get no new code, `404 event_ended`) and `GET /api/share/:code` (public; `event` is one
   `GET /api/events` item plus `host_first_name`/`host_avatar_url`; unknown or deleted → 404
   `share_unavailable`, never members, requests or chat). `/p/:code[/:slug]` serves the server-rendered page
-  (`server/share_page.go`), `card.png` the 1200x630 preview (`server/share_card.go`, embedded OFL Inter,
-  cached under `/data/share-cards`), `get?platform=` the counted store redirect; `/.well-known/` AASA and
+  (`server/share_page.go`: phones get a one-screen `100dvh` layout with a shrinking blurred-cover hero
+  and a bottom CTA; desktop UAs get a two-column card with a server-rendered QR SVG of the canonical
+  link, `server/share_qr.go`), `card.jpg` the 1200x630 JPEG preview (no text: blurred backdrop plus the
+  cover as a centred 500px square so WhatsApp's square crop works; `card.png` serves the same JPEG for
+  old links; bump `shareCardDesign` when the drawing changes; `server/share_card.go`, embedded OFL Inter
+  Bold, cached under `/data/share-cards`), `get?platform=` the counted store redirect; `/.well-known/` AASA and
   assetlinks answer 404 until `APPLE_TEAM_ID`/`ANDROID_CERT_SHA256` are set (`APP_STORE_ID`,
   `PUBLIC_WEB_BASE_URL` too). Display rules in `server/share_display.go` mirror `eventDisplay.ts`; keep
   them in step. Join requests store `source = 'share'` only; `share_link_events` keeps anonymous counts.

@@ -45,8 +45,8 @@ func (h *ShareWebHandler) RegisterRoutes(r *gin.Engine) {
 	for _, method := range []string{http.MethodGet, http.MethodHead} {
 		r.Handle(method, "/p/:code", h.page)
 		// One wildcard keeps gin's router free of static/param conflicts:
-		// card.png, cover and get are dispatched here; anything else is the
-		// cosmetic slug.
+		// card.jpg (and the older card.png), cover and get are dispatched
+		// here; anything else is the cosmetic slug.
 		r.Handle(method, "/p/:code/:slug", h.subresource)
 	}
 	r.GET("/.well-known/apple-app-site-association", appleAppSiteAssociation)
@@ -55,7 +55,9 @@ func (h *ShareWebHandler) RegisterRoutes(r *gin.Engine) {
 
 func (h *ShareWebHandler) subresource(c *gin.Context) {
 	switch c.Param("slug") {
-	case "card.png":
+	case "card.jpg", "card.png":
+		// card.png is the URL links shared before the JPEG card carry;
+		// it serves the same JPEG so their previews keep working.
 		h.card(c)
 	case "cover":
 		h.cover(c)
@@ -127,13 +129,17 @@ type shareStoreButton struct {
 }
 
 type sharePageData struct {
-	State             string
+	State string
+	// Desktop switches to the two-column card with a QR code; phones get
+	// the one-screen layout.
+	Desktop           bool
 	OGTitle           string
 	OGDescription     string
 	OGImage           string
 	OGURL             string
 	SmartBanner       string
 	CoverURL          string
+	HasCover          bool
 	Title             string
 	HostFirstName     string
 	HostInitial       string
@@ -151,6 +157,10 @@ type sharePageData struct {
 	CopyLink     string
 	StoreButtons []shareStoreButton
 	Footnote     string
+	// QRSVG (desktop only) encodes the canonical plan URL, or the website
+	// when the plan is unavailable.
+	QRSVG     template.HTML
+	QRCaption string
 }
 
 func (h *ShareWebHandler) page(c *gin.Context) {
@@ -179,7 +189,9 @@ func (h *ShareWebHandler) page(c *gin.Context) {
 			log.Printf("share page view: %v", err)
 		}
 	}
-	renderSharePage(c, http.StatusOK, buildSharePageData(event, code, platform, h.now()))
+	data := buildSharePageData(event, code, platform, h.now())
+	data.HasCover = shareCoverExists(event)
+	renderSharePage(c, http.StatusOK, data)
 }
 
 func buildSharePageData(event *Event, code, platform string, now time.Time) sharePageData {
@@ -203,7 +215,7 @@ func buildSharePageData(event *Event, code, platform string, now time.Time) shar
 		State:             sharePageStateLive,
 		OGTitle:           event.Title + " · weif",
 		OGDescription:     ogDescription,
-		OGImage:           publicWebBaseURL() + sharePagePath(code) + "/card.png?v=" + shareCardVersion(event),
+		OGImage:           publicWebBaseURL() + sharePagePath(code) + "/card.jpg?v=" + shareCardVersion(event),
 		OGURL:             link,
 		CoverURL:          sharePagePath(code) + "/cover",
 		Title:             event.Title,
@@ -237,6 +249,9 @@ func buildSharePageData(event *Event, code, platform string, now time.Time) shar
 	case sharePlatformAndroid:
 		data.PrimaryHref = template.URL(androidIntentURL(code))
 	default:
+		data.Desktop = true
+		data.QRSVG = shareQRSVG(publicWebBaseURL() + sharePagePath(code))
+		data.QRCaption = "Scan with your phone camera to open this plan"
 		data.PrimaryLabel = ""
 		data.StoreButtons = []shareStoreButton{
 			{Label: "App Store", Href: template.URL(sharePagePath(code) + "/get?platform=" + sharePlatformIOS)},
@@ -272,6 +287,9 @@ func unavailableSharePageData(platform string) sharePageData {
 	case sharePlatformAndroid:
 		data.PrimaryHref = template.URL(playStoreURL(""))
 	default:
+		data.Desktop = true
+		data.QRSVG = shareQRSVG(publicWebBaseURL())
+		data.QRCaption = "Scan with your phone camera to get weif"
 		data.PrimaryLabel = ""
 		data.StoreButtons = []shareStoreButton{
 			{Label: "App Store", Href: template.URL(appStoreURL())},
@@ -300,7 +318,7 @@ func (h *ShareWebHandler) card(c *gin.Context) {
 		c.Status(http.StatusNotFound)
 		return
 	}
-	data, err := shareCardPNG(event, code)
+	data, err := shareCardJPEG(event, code)
 	if err != nil {
 		log.Printf("share card: %v", err)
 		c.Status(http.StatusServiceUnavailable)
@@ -308,7 +326,7 @@ func (h *ShareWebHandler) card(c *gin.Context) {
 	}
 	c.Header("Cache-Control", "public, max-age=86400")
 	c.Header("X-Content-Type-Options", "nosniff")
-	c.Data(http.StatusOK, "image/png", data)
+	c.Data(http.StatusOK, "image/jpeg", data)
 }
 
 func (h *ShareWebHandler) cover(c *gin.Context) {
@@ -449,6 +467,8 @@ var sharePageTemplate = template.Must(template.New("share").Parse(`<!doctype htm
 <meta property="og:url" content="{{.OGURL}}">
 {{- if .OGImage}}
 <meta property="og:image" content="{{.OGImage}}">
+<meta property="og:image:secure_url" content="{{.OGImage}}">
+<meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="{{.Title}}">
@@ -464,54 +484,87 @@ var sharePageTemplate = template.Must(template.New("share").Parse(`<!doctype htm
 <style>
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
-body{margin:0;background:#f4f4f5;color:#111113;font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
-.page{max-width:480px;margin:0 auto;min-height:100vh;background:#fff;padding:16px 16px calc(32px + env(safe-area-inset-bottom))}
-.brand{font-weight:800;font-size:22px;letter-spacing:-.5px;padding:4px 2px 14px}
-.cover{display:block;width:100%;height:auto;aspect-ratio:1/1;object-fit:cover;border-radius:20px;background:linear-gradient(135deg,#ec4899,#6d28d9)}
-h1{font-size:26px;line-height:1.2;letter-spacing:-.4px;margin:18px 0 10px;overflow-wrap:anywhere}
-.host{display:flex;align-items:center;gap:10px;color:#3f3f46;font-size:15px;margin-bottom:18px}
-.avatar{width:32px;height:32px;border-radius:50%;object-fit:cover;flex:none;background:#e4e4e7;display:flex;align-items:center;justify-content:center;font-weight:700;color:#52525b;font-size:14px}
-.host b{color:#111113;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.rows{list-style:none;margin:0;padding:0;border-top:1px solid #f0f0f2}
-.rows li{display:flex;gap:12px;padding:12px 0;border-bottom:1px solid #f0f0f2;overflow-wrap:anywhere}
-.rows svg{flex:none;width:20px;height:20px;margin-top:2px;stroke:#71717a;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+body{margin:0;background:#fff;color:#111113;font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+a{-webkit-tap-highlight-color:transparent}
+.hero{position:relative;overflow:hidden;background:linear-gradient(135deg,#ec4899,#6d28d9)}
+.hero .bg{position:absolute;inset:-48px;width:calc(100% + 96px);height:calc(100% + 96px);object-fit:cover;filter:blur(28px) saturate(1.15) brightness(.62)}
+.hero .art{position:absolute;top:12%;left:50%;height:76%;aspect-ratio:1/1;width:auto;transform:translateX(-50%);object-fit:cover;border-radius:18px;box-shadow:0 12px 32px rgba(0,0,0,.35)}
+.hero .blank{display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#6d28d9,#ec4899);color:#fff;font-weight:800;font-size:28px;letter-spacing:-.5px}
+.brand{position:absolute;top:12px;left:16px;color:#fff;font-weight:800;font-size:20px;letter-spacing:-.4px;text-shadow:0 1px 8px rgba(0,0,0,.3)}
+.info{padding:16px 20px 0}
+h1{margin:0;font-size:24px;line-height:1.2;letter-spacing:-.4px;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.host{display:flex;align-items:center;gap:8px;margin-top:6px;color:#71717a;font-size:14px;min-width:0}
+.host span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.host b{color:#3f3f46;font-weight:600}
+.avatar{width:22px;height:22px;border-radius:50%;object-fit:cover;flex:none;background:#e4e4e7;display:flex;align-items:center;justify-content:center;font-weight:700;color:#52525b;font-size:11px}
+.details{margin-top:14px;padding-top:12px;border-top:1px solid #f0f0f2}
+.details h2{margin:0 0 6px;font-size:15px;font-weight:600}
+.rows{list-style:none;margin:0;padding:0}
+.rows li{display:flex;gap:10px;padding:4px 0;font-size:14.5px;line-height:1.35;color:#3f3f46;min-width:0}
+.rows svg{flex:none;width:18px;height:18px;margin-top:1px;stroke:#71717a;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.rows .text{min-width:0;overflow-wrap:anywhere}
+.clamp{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .desc{white-space:pre-line}
-.statement{margin:16px 0 0;padding:12px 14px;border-radius:14px;background:#f4f4f5;font-weight:600;font-size:15px}
-.notice{margin:20px 0 0;font-weight:700;font-size:18px;text-align:center}
-.ended .cover{filter:grayscale(.6);opacity:.85}
+.statement{display:block;margin-top:2px;color:#71717a;font-size:13px}
+.notice{margin:14px 0 0;font-weight:700;font-size:17px;text-align:center}
+.lead{margin:8px 0 0;color:#71717a;font-size:15px}
+.ended .hero .bg,.ended .hero .art{filter:grayscale(.7)}
+.ended .hero .bg{filter:blur(28px) grayscale(.7) brightness(.62)}
 .ended .details{opacity:.55}
-.cta{display:block;margin:22px 0 0;padding:16px;border-radius:999px;background:#111113;color:#fff;text-align:center;font-weight:700;font-size:17px;text-decoration:none}
-.stores{display:flex;gap:10px;margin:22px 0 0}
-.stores a{flex:1;padding:14px 10px;border-radius:999px;background:#111113;color:#fff;text-align:center;font-weight:700;text-decoration:none}
-.foot{margin:12px 0 0;text-align:center;color:#71717a;font-size:14px}
-.unavailable .notice{margin-top:48px}
-@media (min-width:600px){body{padding:32px 0}.page{border-radius:28px;min-height:0;padding:24px 24px 32px;box-shadow:0 10px 40px rgba(0,0,0,.08)}}
+.cta{display:block;padding:15px 16px;border-radius:999px;background:#111113;color:#fff;text-align:center;font-weight:700;font-size:17px;text-decoration:none}
+.stores{display:flex;gap:10px}
+.stores a{flex:1;padding:13px 10px;border-radius:999px;background:#111113;color:#fff;text-align:center;font-weight:700;font-size:15px;text-decoration:none;white-space:nowrap}
+.foot{margin:8px 0 0;text-align:center;color:#71717a;font-size:13px}
+/* Phone: everything on one screen. The hero takes about a third of the
+   height and is the only part that shrinks when the screen is short. */
+.phone{display:flex;flex-direction:column;height:100vh;height:100dvh;max-width:520px;margin:0 auto;background:#fff}
+.phone .hero{flex:0 1 34vh;flex-basis:34dvh;min-height:120px;max-height:360px}
+.phone .info{flex:none}
+.phone .actions{flex:none;margin-top:auto;padding:12px 20px calc(14px + env(safe-area-inset-bottom))}
+.phone.unavailable .info{padding-top:28px;text-align:center}
+@media (max-height:560px){.phone .info{padding-top:12px}h1{font-size:21px}.details{margin-top:10px;padding-top:8px}.phone .rows li{padding:2px 0;font-size:14px}}
+@media (max-height:420px){.phone{height:auto;min-height:100vh;min-height:100dvh}}
+@media (min-width:600px){body:has(.phone){background:#f4f4f5}}
+/* Desktop: the plan on the left, the QR code and store buttons on the right. */
+body:has(.desk){background:#f4f4f5}
+.desk{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:40px 24px}
+.desk .card{display:grid;grid-template-columns:minmax(0,1fr) 340px;width:100%;max-width:920px;background:#fff;border-radius:28px;overflow:hidden;box-shadow:0 10px 40px rgba(0,0,0,.08)}
+.desk .hero{height:280px}
+.desk .info{padding:22px 28px 28px}
+.desk h1{font-size:28px}
+.desk .clamp{-webkit-line-clamp:3}
+.desk .desc{-webkit-line-clamp:4}
+.desk.unavailable .info{padding:32px 28px;text-align:center}
+.get{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;padding:36px 32px;background:#fafafa;border-left:1px solid #f0f0f2;text-align:center}
+.get h2{margin:0;font-size:20px;letter-spacing:-.3px}
+.qr{display:block;width:196px;height:196px;margin:20px 0 14px;border-radius:12px;box-shadow:0 0 0 1px #ececef}
+.scan{margin:0 0 22px;color:#52525b;font-size:14px;max-width:220px}
+.get .stores{width:100%;max-width:340px}
+@media (max-width:760px){.desk{padding:20px 12px}.desk .card{grid-template-columns:1fr}.desk .hero{height:240px}.get{border-left:0;border-top:1px solid #f0f0f2}}
 </style>
 </head>
 <body>
-<main class="page {{.State}}">
-<div class="brand">weif</div>
-{{- if ne .State "unavailable"}}
-<img class="cover" src="{{.CoverURL}}" alt="" width="448" height="448">
-<h1>{{.Title}}</h1>
-{{- if .HostFirstName}}
-<div class="host">{{if .HostAvatarURL}}<img class="avatar" src="{{.HostAvatarURL}}" alt="" referrerpolicy="no-referrer">{{else}}<span class="avatar" aria-hidden="true">{{.HostInitial}}</span>{{end}}<span>Hosted by <b>{{.HostFirstName}}</b></span></div>
+{{- if .Desktop}}
+<main class="desk {{.State}}">
+<div class="card">
+<section class="plan">{{template "plan" .}}</section>
+<aside class="get">
+<h2>Get weif on your phone</h2>
+{{.QRSVG}}
+<p class="scan">{{.QRCaption}}</p>
+{{- if .StoreButtons}}
+<div class="stores">{{range .StoreButtons}}<a href="{{.Href}}">{{.Label}}</a>{{end}}</div>
 {{- end}}
-<div class="details">
-<ul class="rows">
-{{- if .DateTime}}<li><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>{{.DateTime}}</span></li>{{end}}
-{{- if .Location}}<li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.1-7-11.5A7 7 0 0 1 19 9.5C19 14.9 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><span>{{.Location}}</span></li>{{end}}
-{{- if .Audience}}<li><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg><span>{{.Audience}}</span></li>{{end}}
-{{- if .Description}}<li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h9"/></svg><span class="desc">{{.Description}}</span></li>{{end}}
-</ul>
-{{- if .AudienceStatement}}
-<p class="statement">{{.AudienceStatement}}</p>
+{{- if .Footnote}}
+<p class="foot">{{.Footnote}}</p>
 {{- end}}
+</aside>
 </div>
-{{- end}}
-{{- if .Notice}}
-<p class="notice">{{.Notice}}</p>
-{{- end}}
+</main>
+{{- else}}
+<main class="page phone {{.State}}">
+{{template "plan" .}}
+<div class="actions">
 {{- if .PrimaryLabel}}
 <a class="cta" href="{{.PrimaryHref}}"{{if .CopyLink}} data-copy-link="{{.CopyLink}}"{{end}}>{{.PrimaryLabel}}</a>
 {{- end}}
@@ -554,7 +607,43 @@ document.querySelectorAll("a[data-copy-link]").forEach(function (a) {
 {{- if .Footnote}}
 <p class="foot">{{.Footnote}}</p>
 {{- end}}
+</div>
 </main>
+{{- end}}
 </body>
 </html>
+{{- define "plan"}}
+<div class="hero">
+{{- if .HasCover}}
+<img class="bg" src="{{.CoverURL}}" alt="" aria-hidden="true">
+<img class="art" src="{{.CoverURL}}" alt="">
+<div class="brand">weif</div>
+{{- else}}
+<div class="art blank" aria-hidden="true">weif</div>
+{{- end}}
+</div>
+<div class="info">
+{{- if eq .State "unavailable"}}
+<h1>{{.Notice}}</h1>
+<p class="lead">See what people near you are up to on weif.</p>
+{{- else}}
+<h1>{{.Title}}</h1>
+{{- if .HostFirstName}}
+<div class="host">{{if .HostAvatarURL}}<img class="avatar" src="{{.HostAvatarURL}}" alt="" referrerpolicy="no-referrer">{{else}}<span class="avatar" aria-hidden="true">{{.HostInitial}}</span>{{end}}<span>Hosted by <b>{{.HostFirstName}}</b></span></div>
+{{- end}}
+<div class="details">
+<h2>Plan details</h2>
+<ul class="rows">
+{{- if .Location}}<li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.1-7-11.5A7 7 0 0 1 19 9.5C19 14.9 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><span class="text clamp">{{.Location}}</span></li>{{end}}
+{{- if .DateTime}}<li><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="text">{{.DateTime}}</span></li>{{end}}
+{{- if .Audience}}<li><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg><span class="text">{{.Audience}}{{if .AudienceStatement}}<span class="statement">{{.AudienceStatement}}</span>{{end}}</span></li>{{end}}
+{{- if .Description}}<li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h9"/></svg><span class="text clamp desc">{{.Description}}</span></li>{{end}}
+</ul>
+</div>
+{{- if .Notice}}
+<p class="notice">{{.Notice}}</p>
+{{- end}}
+{{- end}}
+</div>
+{{- end}}
 `))
