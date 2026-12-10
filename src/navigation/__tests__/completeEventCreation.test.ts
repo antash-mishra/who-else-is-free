@@ -86,6 +86,17 @@ it('retains the nested destination when Main has not mounted its tabs yet', () =
   );
 });
 
+it('passes the created plan id so My Plans can offer sharing it', () => {
+  const dispatch = jest.fn();
+  completeEventCreation({ getState: () => undefined, dispatch }, undefined, '42');
+  expect(dispatch).toHaveBeenCalledWith(
+    StackActions.popTo('Main', {
+      screen: 'MyEvents',
+      params: { showEventCreatedBadge: true, createdEventId: '42' },
+    }),
+  );
+});
+
 it('uses hydrated root state when the stack snapshot omits child state', async () => {
   const tabs = TabRouter({ initialRouteName: 'Events' });
   const tabState = tabs.getInitialState({

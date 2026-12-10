@@ -952,6 +952,10 @@ Where it is used:
 Use it when:
 
 - Event actions need a short success/result badge.
+- A result invites one follow-up action: pass `action` (`label`, `onPress`, optional `testID`) and an
+  optional `detail` line. Both render inside `ActionToastSurface`, never as JS siblings over the
+  material; pressing the action dismisses the toast, and the hold grows from 3s to 6s. My Plans' "Plan
+  created" toast uses it for "Share with friends" (`useSharePlan`).
 
 Foreground notification banners were removed. Live inbox updates and device push notifications remain; use `EventActionBadge` for local action confirmations.
 

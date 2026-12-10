@@ -133,6 +133,22 @@ Read `report/shared-components-refactor-guide.md` before adding or refactoring U
   `FrostedSurface` for the toast or add another Android overlay. Rebuild the native Android app
   after changing this module; store builds include it from 1.0.0.
   Native filter tests: `./android/gradlew -p android :toast-blur:testDebugUnitTest`.
+- Plan sharing: anyone who can see an upcoming plan can share it (host, members, viewers, signed in
+  or out, 1:1 included). `src/api/share.ts` (`createPlanShareLink`, `POST /api/events/:id/share`)
+  returns the public link; `useSharePlan` (`src/hooks/useSharePlan.ts`) caches it per plan for the
+  session, presents `Share.share({ message })` with the link inside the message (never `url`: Android
+  ignores it, iOS duplicates it or WhatsApp drops the text), owns haptics, a friendly error label for
+  an `EventActionBadge`, and `plan_share_open`/`plan_share_complete` analytics (`entry`: `header`,
+  `menu`, `post_create`; plan audience params only). Copy comes from `buildPlanShareMessage`
+  (`src/utils/planShare.ts`): "Join me for ..." for hosts/members, "Check out ... on weif" otherwise.
+  Entry points: the Event Details header share button left of More actions (hidden for ended plans,
+  `readOnly` and the overlay route; chat headers reach it through Event Details), "Share plan" first
+  in every More actions menu (it waits for the menu's `onClosed` before presenting, because iOS drops
+  a share sheet presented while a modal dismisses), and the "Plan created" toast on My Plans
+  (`completeEventCreation` passes `createdEventId`). That toast uses `EventActionBadge`'s optional
+  `detail`/`action`: both render inside `ActionToastSurface` (so Android's capture still excludes the
+  whole toast), pressing the action dismisses the toast, and a toast with an action holds 6s instead
+  of 3s.
 - Never put Android `elevation` on a translucent surface. Android tessellates an elevation shadow
   into a polygon and draws it behind the caster, so it shows through as a visible octagon; it is
   invisible only while something opaque (such as a `BlurView`) covers the interior, which is why

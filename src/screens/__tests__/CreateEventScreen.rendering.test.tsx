@@ -369,7 +369,7 @@ describe('CreateEventScreen Rendering', () => {
             name: 'Main',
             params: {
               screen: 'MyEvents',
-              params: { showEventCreatedBadge: true },
+              params: { showEventCreatedBadge: true, createdEventId: 'event-123' },
             },
           }),
         }),
@@ -393,7 +393,7 @@ describe('CreateEventScreen Rendering', () => {
             name: 'Main',
             params: {
               screen: 'MyEvents',
-              params: { showEventCreatedBadge: true },
+              params: { showEventCreatedBadge: true, createdEventId: 'event-123' },
             },
           }),
         }),

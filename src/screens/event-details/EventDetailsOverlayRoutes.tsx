@@ -68,6 +68,9 @@ type EventDetailsOverlayRoutesProps = {
   onRemovedMemberBadgeHidden: () => void;
   reportedMemberBadgeLabel: string | null;
   onReportedMemberBadgeHidden: () => void;
+  /** User-facing share failure from `useSharePlan`, shown as a toast. */
+  shareErrorLabel?: string | null;
+  onShareErrorHidden?: () => void;
   signInVisible: boolean;
   onCloseSignIn: () => void;
   onSignInSuccess: (profileComplete: boolean) => void;
@@ -133,6 +136,8 @@ const EventDetailsOverlayRoutes = ({
   onRemovedMemberBadgeHidden,
   reportedMemberBadgeLabel,
   onReportedMemberBadgeHidden,
+  shareErrorLabel,
+  onShareErrorHidden,
   signInVisible,
   onCloseSignIn,
   onSignInSuccess,
@@ -189,6 +194,7 @@ const EventDetailsOverlayRoutes = ({
       <EventActionOverlay
         isVisible={showMenuOverlay}
         onBackdropPress={onCloseMenuOverlay}
+        onClosed={onExitSheetClosed}
         type="menu"
         items={menuItems}
       />
@@ -286,6 +292,11 @@ const EventDetailsOverlayRoutes = ({
         visible={reportedMemberBadgeLabel != null}
         label={reportedMemberBadgeLabel ?? ''}
         onHidden={onReportedMemberBadgeHidden}
+      />
+      <EventActionBadge
+        visible={shareErrorLabel != null}
+        label={shareErrorLabel ?? ''}
+        onHidden={onShareErrorHidden}
       />
       <SignInSheet
         visible={signInVisible}

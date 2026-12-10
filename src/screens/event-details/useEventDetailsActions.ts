@@ -9,6 +9,7 @@ import { ActionMenuItem } from '@components/EventActionOverlay.prompts';
 import { useAuth } from '@context/AuthContext';
 import { ChatConversation, useChat } from '@context/ChatContext';
 import { useEvents, UserEvent } from '@context/EventsContext';
+import type { SharePlanOptions } from '@hooks/useSharePlan';
 import { queuePlanLink } from '@navigation/planLinks';
 import { AnalyticsParams, trackEvent } from '@services/analytics';
 import { triggerHaptic } from '@services/haptics';
@@ -45,6 +46,9 @@ type UseEventDetailsActionsArgs = {
   shareCode?: string;
   /** Raise the join sheet once the screen settles, unless there is nothing to ask for. */
   openJoinSheet?: boolean;
+  /** Adds "Share plan" as the first More actions item (upcoming, non-read-only plans). */
+  canSharePlan?: boolean;
+  onSharePlan?: (options: SharePlanOptions) => void;
 };
 
 /**
@@ -71,6 +75,8 @@ export const useEventDetailsActions = ({
   setDisableHostRequestPolling,
   shareCode,
   openJoinSheet = false,
+  canSharePlan = false,
+  onSharePlan,
 }: UseEventDetailsActionsArgs) => {
   const { deleteUserEvent, markEventRequested, unmarkEventRequested, markEventReported } =
     useEvents();
@@ -131,6 +137,12 @@ export const useEventDetailsActions = ({
     },
     [],
   );
+
+  // The memoized menu reads the latest share handler (it closes over the event).
+  const onSharePlanRef = useRef(onSharePlan);
+  useEffect(() => {
+    onSharePlanRef.current = onSharePlan;
+  }, [onSharePlan]);
 
   useEffect(() => {
     if (user && signInVisible) {
@@ -639,17 +651,32 @@ export const useEventDetailsActions = ({
 
   const handleMenuDelete = () => replaceMenuOverlay(handleDeletePrompt);
 
+  // The system share sheet cannot present while the menu sheet is still
+  // dismissing (iOS drops it), so it waits for the menu's onClosed; the link
+  // request starts right away.
+  const handleMenuShare = () => {
+    const menuClosed = new Promise<void>((resolve) => {
+      exitAfterSheetCloses(() => setShowMenuOverlay(false), resolve);
+    });
+    onSharePlanRef.current?.({ entry: 'menu', haptic: false, waitUntilReady: menuClosed });
+  };
+
   const menuItems = useMemo<ActionMenuItem[]>(() => {
+    const shareItems: ActionMenuItem[] = canSharePlan
+      ? [{ label: 'Share plan', onPress: handleMenuShare }]
+      : [];
     if (isOwner) {
-      // Host: Edit plan, Delete plan
+      // Host: Share plan, Edit plan, Delete plan
       return [
+        ...shareItems,
         { label: 'Edit plan', onPress: handleMenuEdit },
         { label: 'Delete plan', onPress: handleMenuDelete, destructive: true },
       ];
     }
     if (isConversationMember) {
-      // Joined: intro, report, then destructive leave.
+      // Joined: share, intro, report, then destructive leave.
       return [
+        ...shareItems,
         { label: 'View intro message', onPress: handleMenuViewIntro },
         {
           label: 'Report plan',
@@ -659,8 +686,9 @@ export const useEventDetailsActions = ({
       ];
     }
     if (hasPendingRequest) {
-      // Pending: View intro message, Cancel request, Report plan
+      // Pending: Share plan, View intro message, Cancel request, Report plan
       return [
+        ...shareItems,
         { label: 'View intro message', onPress: handleMenuViewIntro },
         {
           label: 'Cancel request',
@@ -673,14 +701,15 @@ export const useEventDetailsActions = ({
         },
       ];
     }
-    // Not joined: Report plan
+    // Not joined: Share plan, Report plan
     return [
+      ...shareItems,
       {
         label: 'Report plan',
         onPress: handleMenuReportEvent,
       },
     ];
-  }, [isOwner, isConversationMember, hasPendingRequest, isCancellingRequest]);
+  }, [isOwner, isConversationMember, hasPendingRequest, isCancellingRequest, canSharePlan]);
 
   return {
     handleExitSheetClosed: runPendingExit,

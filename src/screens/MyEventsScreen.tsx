@@ -26,8 +26,10 @@ import SignInSheet from '@components/auth/SignInSheet';
 import { useAuth } from '@context/AuthContext';
 import { useChat } from '@context/ChatContext';
 import { useEvents } from '@context/EventsContext';
+import { useSharePlan } from '@hooks/useSharePlan';
 import { useTabbedPages } from '@hooks/useTabbedPages';
 import { RootStackParamList, RootTabParamList } from '@navigation/types';
+import { getEventAnalyticsParams } from '@services/analytics';
 import { colors, spacing, typography } from '@theme/index';
 
 type MyEventsNavigation = CompositeNavigationProp<
@@ -65,19 +67,59 @@ const MyEventsScreen = () => {
   const [isRequestedRefreshing, setIsRequestedRefreshing] = useState(false);
   const [hasLoadedOnce, setHasLoadedOnce] = useState(events.length > 0);
   const [showEventCreatedBadge, setShowEventCreatedBadge] = useState(false);
+  const [createdEventId, setCreatedEventId] = useState<string | null>(null);
+  const { sharePlan, shareError, clearShareError } = useSharePlan();
   // Separate from the toast: the confetti runs to its own end, not the toast's.
   const [showCreatedConfetti, setShowCreatedConfetti] = useState(false);
   const [showEventDeletedBadge, setShowEventDeletedBadge] = useState(false);
 
   useEffect(() => {
     if (!isFocused || !route.params?.showEventCreatedBadge) return;
+    const nextCreatedEventId = route.params.createdEventId ?? null;
     const task = InteractionManager.runAfterInteractions(() => {
+      setCreatedEventId(nextCreatedEventId);
       setShowEventCreatedBadge(true);
       setShowCreatedConfetti(true);
-      navigation.setParams({ showEventCreatedBadge: false });
+      navigation.setParams({ showEventCreatedBadge: false, createdEventId: undefined });
     });
     return () => task.cancel();
-  }, [isFocused, navigation, route.params?.showEventCreatedBadge]);
+  }, [isFocused, navigation, route.params?.showEventCreatedBadge, route.params?.createdEventId]);
+
+  // The host is offered sharing only once the new plan is in their list.
+  const createdEvent = useMemo(
+    () => (createdEventId ? userEvents.find((event) => event.id === createdEventId) : undefined),
+    [createdEventId, userEvents],
+  );
+  const createdBadgeAction = useMemo(
+    () =>
+      createdEvent
+        ? {
+            label: 'Share with friends',
+            testID: 'plan-created-share-button',
+            onPress: () => {
+              void sharePlan(
+                {
+                  id: createdEvent.id,
+                  title: createdEvent.title,
+                  scheduledAt: createdEvent.scheduledAt,
+                  eventDate: createdEvent.eventDate,
+                  time: createdEvent.time,
+                  isParticipant: true,
+                  analyticsParams: getEventAnalyticsParams({
+                    groupType: createdEvent.groupType,
+                    gender: createdEvent.gender,
+                    minAge: createdEvent.minAge,
+                    maxAge: createdEvent.maxAge,
+                    scheduledAt: createdEvent.scheduledAt,
+                  }),
+                },
+                { entry: 'post_create' },
+              );
+            },
+          }
+        : undefined,
+    [createdEvent, sharePlan],
+  );
 
   useEffect(() => {
     if (!route.params?.showEventDeletedBadge) return;
@@ -281,10 +323,18 @@ const MyEventsScreen = () => {
           <EventActionBadge
             visible={showEventCreatedBadge}
             label="Plan created"
+            detail="Invite friends who might want to come."
+            action={createdBadgeAction}
             onHidden={() => {
               setShowEventCreatedBadge(false);
-              navigation.setParams({ showEventCreatedBadge: false });
+              setCreatedEventId(null);
+              navigation.setParams({ showEventCreatedBadge: false, createdEventId: undefined });
             }}
+          />
+          <EventActionBadge
+            visible={shareError != null}
+            label={shareError ?? ''}
+            onHidden={clearShareError}
           />
           <EventActionBadge
             visible={showEventDeletedBadge}
