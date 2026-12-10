@@ -6,7 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"image/png"
+	"image/jpeg"
 	"io"
 	"net/http"
 	"os"
@@ -377,7 +377,9 @@ func TestSharePageLiveTagsAndStates(t *testing.T) {
 	for _, want := range []string{
 		`<meta property="og:title" content="Sunday walk and talk · weif">`,
 		`<meta property="og:description" content="Sun 15 Dec, 7 AM · Cubbon Park · Group · Female · 20 - 35. Hosted by Ava.">`,
-		`<meta property="og:image" content="https://weifapp.com/p/` + code + `/card.png?v=` + shareCardVersion(event) + `">`,
+		`<meta property="og:image" content="https://weifapp.com/p/` + code + `/card.jpg?v=` + shareCardVersion(event) + `">`,
+		`<meta property="og:image:secure_url" content="https://weifapp.com/p/` + code + `/card.jpg?v=` + shareCardVersion(event) + `">`,
+		`<meta property="og:image:type" content="image/jpeg">`,
 		`<meta property="og:image:width" content="1200">`,
 		`<meta property="og:image:height" content="630">`,
 		`<meta property="og:url" content="https://weifapp.com/p/` + code + `/sunday-walk-and-talk">`,
@@ -390,6 +392,8 @@ func TestSharePageLiveTagsAndStates(t *testing.T) {
 		`This plan is for women aged 20–35`,
 		`Easy 5 km loop, then filter coffee.`,
 		`>Request to join</a>`,
+		`<main class="page phone live">`,
+		`<h2>Plan details</h2>`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("page missing %q", want)
@@ -455,6 +459,20 @@ func TestSharePagePlatformCTA(t *testing.T) {
 	}
 	if strings.Contains(desktop, `class="cta"`) {
 		t.Errorf("desktop should show store buttons, not the phone CTA")
+	}
+	// Desktop gets the two-column card with a QR code for the plan link.
+	for _, want := range []string{`<main class="desk live">`, `<aside class="get">`, `Get weif on your phone`, `<svg class="qr"`, `Scan with your phone camera to open this plan`} {
+		if !strings.Contains(desktop, want) {
+			t.Errorf("desktop missing %q", want)
+		}
+	}
+	for name, page := range map[string]string{"iOS": ios, "Android": android} {
+		if strings.Contains(page, `class="qr"`) || strings.Contains(page, `class="desk`) {
+			t.Errorf("%s page should not show the desktop QR layout", name)
+		}
+		if !strings.Contains(page, `<main class="page phone live">`) {
+			t.Errorf("%s page missing the phone layout", name)
+		}
 	}
 	for _, want := range []string{`href="/p/` + code + `/get?platform=ios">App Store`, `href="/p/` + code + `/get?platform=android">Google Play`} {
 		if !strings.Contains(desktop, want) {
@@ -553,7 +571,22 @@ func TestJoinRequestSourceStorage(t *testing.T) {
 	resp.Body.Close()
 }
 
-func TestShareCardPNG(t *testing.T) {
+func TestShareQRCodeEncodesPlanURL(t *testing.T) {
+	svg := string(shareQRSVG("https://weifapp.com/p/AbCd1234"))
+	if !strings.HasPrefix(svg, `<svg class="qr" viewBox="0 0 `) || !strings.Contains(svg, `<path fill="#111113" d="M`) {
+		t.Fatalf("unexpected QR svg: %.120s", svg)
+	}
+	// Version 3 (29 modules) plus a 4-module quiet zone on each side.
+	if !strings.Contains(svg, `viewBox="0 0 37 37"`) {
+		t.Errorf("QR size: %.80s", svg)
+	}
+	// The top-left finder pattern starts at the quiet zone.
+	if !strings.Contains(svg, `d="M4 4h7v1h-7z`) {
+		t.Errorf("QR finder pattern missing: %.120s", svg)
+	}
+}
+
+func TestShareCardJPEG(t *testing.T) {
 	env := setupShareTestEnv(t)
 	avaToken := env.issueTokenForEmail(t, "ava@example.com")
 	eventID := createShareTestEvent(t, env, avaToken, CreateEventParams{
@@ -562,19 +595,27 @@ func TestShareCardPNG(t *testing.T) {
 	code := shareEvent(t, env, eventID, "").Code
 
 	for i := 0; i < 2; i++ { // second request is served from the disk cache
-		resp, body := getWithUA(t, env, "/p/"+code+"/card.png?v=1", testCrawlerUA)
-		if resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Type") != "image/png" {
+		resp, body := getWithUA(t, env, "/p/"+code+"/card.jpg?v=1", testCrawlerUA)
+		if resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Type") != "image/jpeg" {
 			t.Fatalf("card: %d %q", resp.StatusCode, resp.Header.Get("Content-Type"))
 		}
 		if !strings.Contains(resp.Header.Get("Cache-Control"), "max-age") {
 			t.Fatalf("card cache-control: %q", resp.Header.Get("Cache-Control"))
 		}
-		cfg, err := png.DecodeConfig(bytes.NewReader([]byte(body)))
+		cfg, err := jpeg.DecodeConfig(bytes.NewReader([]byte(body)))
 		if err != nil || cfg.Width != 1200 || cfg.Height != 630 {
 			t.Fatalf("card size: %v %dx%d", err, cfg.Width, cfg.Height)
 		}
 	}
-	cached, _ := filepath.Glob(filepath.Join(os.Getenv("SHARE_CARDS_DIR"), code+"-*.png"))
+	// Links shared before the JPEG card point at card.png: same image.
+	resp, body := getWithUA(t, env, "/p/"+code+"/card.png?v=old", testCrawlerUA)
+	if resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Type") != "image/jpeg" {
+		t.Fatalf("legacy card.png: %d %q", resp.StatusCode, resp.Header.Get("Content-Type"))
+	}
+	if _, err := jpeg.DecodeConfig(bytes.NewReader([]byte(body))); err != nil {
+		t.Fatalf("legacy card.png is not a JPEG: %v", err)
+	}
+	cached, _ := filepath.Glob(filepath.Join(os.Getenv("SHARE_CARDS_DIR"), code+"-*.jpg"))
 	if len(cached) != 1 {
 		t.Fatalf("expected one cached card, got %v", cached)
 	}
@@ -680,4 +721,25 @@ func TestShareDisplayFormatting(t *testing.T) {
 	if s := parseShareSchedule(openTop); s.pageDateTime() != "bad · 12:00 AM" {
 		t.Errorf("fallback schedule = %q", s.pageDateTime())
 	}
+}
+
+// WhatsApp drops og:images it considers too heavy, so a card drawn from a
+// real catalog cover must stay well under 300 KB.
+func TestShareCardJPEGSizeWithRealCover(t *testing.T) {
+	event := &Event{Title: "Badminton", CoverKey: defaultCoverKey}
+	if !shareCoverExists(event) {
+		t.Skip("catalog covers not fetched (go run ./cmd/covers-sync -fetch)")
+	}
+	data, err := renderShareCard(event)
+	if err != nil {
+		t.Fatalf("render: %v", err)
+	}
+	cfg, err := jpeg.DecodeConfig(bytes.NewReader(data))
+	if err != nil || cfg.Width != shareCardWidth || cfg.Height != shareCardHeight {
+		t.Fatalf("card: %v %dx%d", err, cfg.Width, cfg.Height)
+	}
+	if len(data) >= 300*1024 {
+		t.Fatalf("card is %d bytes; want < 300 KB", len(data))
+	}
+	t.Logf("card with cover: %d bytes", len(data))
 }

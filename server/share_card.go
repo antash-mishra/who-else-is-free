@@ -5,8 +5,8 @@ import (
 	_ "embed"
 	"image"
 	"image/color"
-	_ "image/jpeg"
-	"image/png"
+	"image/jpeg"
+	_ "image/png"
 	"log"
 	"os"
 	"path/filepath"
@@ -16,41 +16,42 @@ import (
 	"golang.org/x/image/draw"
 	"golang.org/x/image/font"
 	"golang.org/x/image/font/opentype"
-	"golang.org/x/image/font/sfnt"
 	"golang.org/x/image/math/fixed"
 )
 
-// The 1200x630 link-preview card (og:image). WhatsApp draws a large card only
-// for wide images of about 1.91:1, so the cover sits on the left and the
-// plan's title, date and place on the right. Inter is embedded under the SIL
-// Open Font License (share_assets/OFL.txt).
+// The 1200x630 link-preview card (og:image), served as a JPEG. WhatsApp shows
+// either the whole wide image or a centre square crop of it, so the card
+// carries no text: the cover sits as a rounded square in the middle over a
+// blurred, darkened copy of itself, and WhatsApp prints og:title and
+// og:description next to it. Only the small "weif" wordmark sits in a corner,
+// outside the centre square. Inter Bold is embedded under the SIL Open Font
+// License (share_assets/OFL.txt).
 const (
-	shareCardWidth  = 1200
-	shareCardHeight = 630
+	shareCardWidth   = 1200
+	shareCardHeight  = 630
+	shareCardSquare  = 500
+	shareCardRadius  = 44
+	shareCardQuality = 80
+	// shareCardDesign is part of the card's ?v= hash: bump it whenever the
+	// drawing changes so link previews fetch the new image.
+	shareCardDesign = "jpeg-v2"
 )
 
 //go:embed share_assets/Inter_700Bold.ttf
 var interBoldTTF []byte
 
-//go:embed share_assets/Inter_500Medium.ttf
-var interMediumTTF []byte
-
 var (
-	shareFontsOnce sync.Once
-	shareFontBold  *opentype.Font
-	shareFontMed   *opentype.Font
-	shareFontErr   error
+	shareFontOnce sync.Once
+	shareFontBold *opentype.Font
+	shareFontErr  error
 
 	shareCardGradientStart = color.NRGBA{0xEC, 0x48, 0x99, 0xFF} // pink
 	shareCardGradientEnd   = color.NRGBA{0x6D, 0x28, 0xD9, 0xFF} // purple
 )
 
-func loadShareFonts() error {
-	shareFontsOnce.Do(func() {
-		if shareFontBold, shareFontErr = opentype.Parse(interBoldTTF); shareFontErr != nil {
-			return
-		}
-		shareFontMed, shareFontErr = opentype.Parse(interMediumTTF)
+func loadShareFont() error {
+	shareFontOnce.Do(func() {
+		shareFontBold, shareFontErr = opentype.Parse(interBoldTTF)
 	})
 	return shareFontErr
 }
@@ -82,6 +83,13 @@ func shareCoverPath(event *Event) (path string, contentType string) {
 	return filepath.Join(coverAssetsDir(), file), contentType
 }
 
+// shareCoverExists reports whether the plan's cover file is on disk.
+func shareCoverExists(event *Event) bool {
+	path, _ := shareCoverPath(event)
+	info, err := os.Stat(path)
+	return err == nil && !info.IsDir()
+}
+
 func loadShareCover(event *Event) image.Image {
 	path, _ := shareCoverPath(event)
 	f, err := os.Open(path)
@@ -96,11 +104,11 @@ func loadShareCover(event *Event) image.Image {
 	return img
 }
 
-// shareCardPNG returns the card for event, from the disk cache when present.
-func shareCardPNG(event *Event, code string) ([]byte, error) {
+// shareCardJPEG returns the card for event, from the disk cache when present.
+func shareCardJPEG(event *Event, code string) ([]byte, error) {
 	version := shareCardVersion(event)
 	dir := shareCardDir()
-	path := filepath.Join(dir, code+"-"+version+".png")
+	path := filepath.Join(dir, code+"-"+version+".jpg")
 	if data, err := os.ReadFile(path); err == nil && len(data) > 0 {
 		return data, nil
 	}
@@ -113,10 +121,13 @@ func shareCardPNG(event *Event, code string) ([]byte, error) {
 		log.Printf("share card cache: %v", err)
 		return data, nil
 	}
-	// Drop older versions of this plan's card, then write atomically.
-	if stale, err := filepath.Glob(filepath.Join(dir, code+"-*.png")); err == nil {
-		for _, p := range stale {
-			_ = os.Remove(p)
+	// Drop older versions of this plan's card (including the old PNG
+	// cards), then write atomically.
+	for _, pattern := range []string{code + "-*.jpg", code + "-*.png"} {
+		if stale, err := filepath.Glob(filepath.Join(dir, pattern)); err == nil {
+			for _, p := range stale {
+				_ = os.Remove(p)
+			}
 		}
 	}
 	tmp, err := os.CreateTemp(dir, code+"-*.tmp")
@@ -134,112 +145,190 @@ func shareCardPNG(event *Event, code string) ([]byte, error) {
 
 func renderShareCard(event *Event) ([]byte, error) {
 	canvas := image.NewNRGBA(image.Rect(0, 0, shareCardWidth, shareCardHeight))
-	paintShareGradient(canvas)
+	square := image.Rect(0, 0, shareCardSquare, shareCardSquare).Add(image.Pt(
+		(shareCardWidth-shareCardSquare)/2,
+		(shareCardHeight-shareCardSquare)/2,
+	))
 
-	const margin = 60
-	textLeft := margin + 20
-	if cover := loadShareCover(event); cover != nil {
-		size := shareCardHeight - 2*margin
-		rect := image.Rect(margin, margin, margin+size, margin+size)
-		drawCoverFill(canvas, rect, cover, 36)
-		textLeft = rect.Max.X + 56
+	cover := loadShareCover(event)
+	if cover != nil {
+		paintBlurredBackdrop(canvas, cover)
+	} else {
+		paintShareGradient(canvas, false)
+		darken(canvas, 0.55)
 	}
-	textRight := shareCardWidth - margin - 10
+	drawSoftShadow(canvas, square, shareCardRadius)
 
-	if err := loadShareFonts(); err != nil {
-		// Without fonts the gradient and cover still make a valid card.
-		log.Printf("share card fonts: %v", err)
-		return encodePNG(canvas)
+	if cover != nil {
+		drawCoverFill(canvas, square, cover, shareCardRadius)
+	} else {
+		tile := image.NewNRGBA(image.Rect(0, 0, shareCardSquare, shareCardSquare))
+		paintShareGradient(tile, true)
+		draw.DrawMask(canvas, square, tile, image.Point{}, roundedMask{w: shareCardSquare, h: shareCardSquare, r: shareCardRadius}, image.Point{}, draw.Over)
 	}
 
+	if err := loadShareFont(); err != nil {
+		// Without the font the backdrop and cover still make a valid card.
+		log.Printf("share card font: %v", err)
+		return encodeJPEG(canvas)
+	}
 	white := image.NewUniform(color.NRGBA{0xFF, 0xFF, 0xFF, 0xFF})
-	soft := image.NewUniform(color.NRGBA{0xFF, 0xFF, 0xFF, 0xE0})
-	maxWidth := textRight - textLeft
-
-	titleFace, err := newShareFace(shareFontBold, 58)
-	if err != nil {
-		return encodePNG(canvas)
-	}
-	defer titleFace.Close()
-	bodyFace, err := newShareFace(shareFontMed, 32)
-	if err != nil {
-		return encodePNG(canvas)
-	}
-	defer bodyFace.Close()
-	markFace, err := newShareFace(shareFontBold, 44)
-	if err != nil {
-		return encodePNG(canvas)
-	}
-	defer markFace.Close()
-
-	y := margin + 70
-	title := sanitizeForFont(shareFontBold, event.Title)
-	for _, line := range wrapText(titleFace, title, maxWidth, 3) {
-		drawText(canvas, titleFace, white, textLeft, y, line)
-		y += 70
-	}
-	y += 22
-
-	schedule := parseShareSchedule(event)
-	for _, line := range []string{schedule.pageDateTime(), shareLocationName(event.Location), shareAudienceCardLine(event)} {
-		line = sanitizeForFont(shareFontMed, line)
-		if line == "" {
-			continue
+	if cover == nil {
+		// The centre square is all a square crop shows, so it carries the
+		// wordmark itself.
+		big, err := newShareFace(shareFontBold, 120)
+		if err == nil {
+			defer big.Close()
+			w := font.MeasureString(big, "weif").Round()
+			drawText(canvas, big, white, square.Min.X+(square.Dx()-w)/2, square.Min.Y+square.Dy()/2+42, "weif")
 		}
-		wrapped := wrapText(bodyFace, line, maxWidth, 1)
-		if len(wrapped) == 0 {
-			continue
-		}
-		drawText(canvas, bodyFace, soft, textLeft, y, wrapped[0])
-		y += 48
+		return encodeJPEG(canvas)
 	}
-
-	drawText(canvas, markFace, white, textLeft, shareCardHeight-margin-10, "weif")
-	return encodePNG(canvas)
+	mark, err := newShareFace(shareFontBold, 40)
+	if err == nil {
+		defer mark.Close()
+		drawText(canvas, mark, white, 52, shareCardHeight-48, "weif")
+	}
+	return encodeJPEG(canvas)
 }
 
-func encodePNG(img image.Image) ([]byte, error) {
+func encodeJPEG(img image.Image) ([]byte, error) {
 	var buf bytes.Buffer
-	enc := png.Encoder{CompressionLevel: png.BestSpeed}
-	if err := enc.Encode(&buf, img); err != nil {
+	if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: shareCardQuality}); err != nil {
 		return nil, err
 	}
 	return buf.Bytes(), nil
 }
 
-func paintShareGradient(img *image.NRGBA) {
+// paintBlurredBackdrop fills dst with a heavily blurred, darkened copy of
+// src. Blurring a small copy and scaling it back up is far cheaper than a
+// full-size Gaussian and looks the same at this strength.
+func paintBlurredBackdrop(dst *image.NRGBA, src image.Image) {
+	const smallW, smallH = 120, 63
+	small := image.NewNRGBA(image.Rect(0, 0, smallW, smallH))
+	draw.ApproxBiLinear.Scale(small, small.Bounds(), src, coverCrop(src.Bounds(), smallW, smallH), draw.Src, nil)
+	for i := 0; i < 3; i++ {
+		boxBlur(small, 3)
+	}
+	draw.BiLinear.Scale(dst, dst.Bounds(), small, small.Bounds(), draw.Src, nil)
+	darken(dst, 0.62)
+}
+
+// boxBlur blurs img in place with a (2r+1)-wide box, horizontally then
+// vertically, clamping at the edges.
+func boxBlur(img *image.NRGBA, r int) {
 	b := img.Bounds()
-	w, h := float64(b.Dx()), float64(b.Dy())
-	lerp := func(a, c uint8, t float64) uint8 { return uint8(float64(a) + (float64(c)-float64(a))*t + 0.5) }
-	for y := b.Min.Y; y < b.Max.Y; y++ {
-		for x := b.Min.X; x < b.Max.X; x++ {
-			t := (float64(x)/w*0.7 + float64(y)/h*0.3)
-			img.SetNRGBA(x, y, color.NRGBA{
-				lerp(shareCardGradientStart.R, shareCardGradientEnd.R, t),
-				lerp(shareCardGradientStart.G, shareCardGradientEnd.G, t),
-				lerp(shareCardGradientStart.B, shareCardGradientEnd.B, t),
-				0xFF,
-			})
+	w, h := b.Dx(), b.Dy()
+	tmp := make([]uint8, len(img.Pix))
+	pass := func(src, dst []uint8, horizontal bool) {
+		lines, length := h, w
+		if !horizontal {
+			lines, length = w, h
+		}
+		for line := 0; line < lines; line++ {
+			for i := 0; i < length; i++ {
+				var sum [4]int
+				for k := -r; k <= r; k++ {
+					j := i + k
+					if j < 0 {
+						j = 0
+					} else if j >= length {
+						j = length - 1
+					}
+					var off int
+					if horizontal {
+						off = line*img.Stride + j*4
+					} else {
+						off = j*img.Stride + line*4
+					}
+					for c := 0; c < 4; c++ {
+						sum[c] += int(src[off+c])
+					}
+				}
+				var off int
+				if horizontal {
+					off = line*img.Stride + i*4
+				} else {
+					off = i*img.Stride + line*4
+				}
+				for c := 0; c < 4; c++ {
+					dst[off+c] = uint8(sum[c] / (2*r + 1))
+				}
+			}
+		}
+	}
+	pass(img.Pix, tmp, true)
+	pass(tmp, img.Pix, false)
+}
+
+// darken scales every pixel's colour by factor (0..1).
+func darken(img *image.NRGBA, factor float64) {
+	for i := 0; i+3 < len(img.Pix); i += 4 {
+		for c := 0; c < 3; c++ {
+			img.Pix[i+c] = uint8(float64(img.Pix[i+c])*factor + 0.5)
 		}
 	}
 }
 
+// drawSoftShadow darkens a blurred rounded rectangle under rect so the cover
+// lifts off the backdrop.
+func drawSoftShadow(dst *image.NRGBA, rect image.Rectangle, radius int) {
+	const scale = 4
+	b := dst.Bounds()
+	mask := image.NewNRGBA(image.Rect(0, 0, b.Dx()/scale, b.Dy()/scale))
+	shadow := image.Rect(rect.Min.X/scale, (rect.Min.Y+14)/scale, rect.Max.X/scale, (rect.Max.Y+14)/scale)
+	draw.DrawMask(mask, shadow, image.NewUniform(color.NRGBA{0, 0, 0, 0xFF}), image.Point{},
+		roundedMask{w: shadow.Dx(), h: shadow.Dy(), r: radius / scale}, image.Point{}, draw.Over)
+	for i := 0; i < 3; i++ {
+		boxBlur(mask, 4)
+	}
+	// Scale alpha down so the shadow stays soft.
+	for i := 3; i < len(mask.Pix); i += 4 {
+		mask.Pix[i] = uint8(int(mask.Pix[i]) * 110 / 255)
+	}
+	full := image.NewNRGBA(b)
+	draw.BiLinear.Scale(full, b, mask, mask.Bounds(), draw.Src, nil)
+	draw.Draw(dst, b, full, b.Min, draw.Over)
+}
+
+// paintShareGradient fills img with the pink-to-purple brand gradient
+// (reversed when flip is set, so the no-cover tile stands out).
+func paintShareGradient(img *image.NRGBA, flip bool) {
+	b := img.Bounds()
+	w, h := float64(b.Dx()), float64(b.Dy())
+	from, to := shareCardGradientStart, shareCardGradientEnd
+	if flip {
+		from, to = to, from
+	}
+	lerp := func(a, c uint8, t float64) uint8 { return uint8(float64(a) + (float64(c)-float64(a))*t + 0.5) }
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			t := float64(x-b.Min.X)/w*0.6 + float64(y-b.Min.Y)/h*0.4
+			img.SetNRGBA(x, y, color.NRGBA{lerp(from.R, to.R, t), lerp(from.G, to.G, t), lerp(from.B, to.B, t), 0xFF})
+		}
+	}
+}
+
+// coverCrop returns the centre crop of src with the aspect ratio of w x h.
+func coverCrop(sb image.Rectangle, w, h int) image.Rectangle {
+	crop := sb
+	if sb.Dx()*h > sb.Dy()*w {
+		cw := sb.Dy() * w / h
+		crop.Min.X = sb.Min.X + (sb.Dx()-cw)/2
+		crop.Max.X = crop.Min.X + cw
+	} else {
+		ch := sb.Dx() * h / w
+		crop.Min.Y = sb.Min.Y + (sb.Dy()-ch)/2
+		crop.Max.Y = crop.Min.Y + ch
+	}
+	return crop
+}
+
 // drawCoverFill scales src to cover rect (centre crop) with rounded corners.
 func drawCoverFill(dst *image.NRGBA, rect image.Rectangle, src image.Image, radius int) {
-	sb := src.Bounds()
 	rw, rh := rect.Dx(), rect.Dy()
-	crop := sb
-	if sb.Dx()*rh > sb.Dy()*rw {
-		w := sb.Dy() * rw / rh
-		crop.Min.X = sb.Min.X + (sb.Dx()-w)/2
-		crop.Max.X = crop.Min.X + w
-	} else {
-		h := sb.Dx() * rh / rw
-		crop.Min.Y = sb.Min.Y + (sb.Dy()-h)/2
-		crop.Max.Y = crop.Min.Y + h
-	}
 	scaled := image.NewNRGBA(image.Rect(0, 0, rw, rh))
-	draw.CatmullRom.Scale(scaled, scaled.Bounds(), src, crop, draw.Src, nil)
+	draw.CatmullRom.Scale(scaled, scaled.Bounds(), src, coverCrop(src.Bounds(), rw, rh), draw.Src, nil)
 	draw.DrawMask(dst, rect, scaled, image.Point{}, roundedMask{w: rw, h: rh, r: radius}, image.Point{}, draw.Over)
 }
 
@@ -282,85 +371,7 @@ func newShareFace(f *opentype.Font, size float64) (font.Face, error) {
 	return opentype.NewFace(f, &opentype.FaceOptions{Size: size, DPI: 72, Hinting: font.HintingFull})
 }
 
-// sanitizeForFont drops characters Inter cannot draw (emoji, non-Latin
-// scripts) so the card never shows empty boxes, and collapses whitespace.
-func sanitizeForFont(f *opentype.Font, text string) string {
-	var buf sfnt.Buffer
-	var b strings.Builder
-	for _, r := range text {
-		if r == '\n' || r == '\t' {
-			r = ' '
-		}
-		if r != ' ' {
-			if idx, err := f.GlyphIndex(&buf, r); err != nil || idx == 0 {
-				continue
-			}
-		}
-		b.WriteRune(r)
-	}
-	return strings.Join(strings.Fields(b.String()), " ")
-}
-
 func drawText(dst *image.NRGBA, face font.Face, src image.Image, x, y int, text string) {
 	d := font.Drawer{Dst: dst, Src: src, Face: face, Dot: fixed.P(x, y)}
 	d.DrawString(text)
-}
-
-// wrapText greedily wraps text to maxWidth, returning at most maxLines lines;
-// the last line is ellipsized when text is cut.
-func wrapText(face font.Face, text string, maxWidth, maxLines int) []string {
-	words := strings.Fields(text)
-	if len(words) == 0 {
-		return nil
-	}
-	limit := fixed.I(maxWidth)
-	fits := func(s string) bool { return font.MeasureString(face, s) <= limit }
-
-	lines := []string{}
-	current := ""
-	truncated := false
-	for i := 0; i < len(words); i++ {
-		word := words[i]
-		candidate := word
-		if current != "" {
-			candidate = current + " " + word
-		}
-		if fits(candidate) {
-			current = candidate
-			continue
-		}
-		if current == "" {
-			// A single word wider than the line: break it by characters.
-			runes := []rune(word)
-			n := len(runes)
-			for n > 1 && !fits(string(runes[:n])) {
-				n--
-			}
-			current = string(runes[:n])
-			if n < len(runes) {
-				words[i] = string(runes[n:])
-				i--
-			}
-		} else {
-			i--
-		}
-		lines = append(lines, current)
-		current = ""
-		if len(lines) == maxLines {
-			truncated = i < len(words)-1
-			break
-		}
-	}
-	if current != "" && len(lines) < maxLines {
-		lines = append(lines, current)
-	}
-	if truncated && len(lines) > 0 {
-		last := lines[len(lines)-1]
-		for last != "" && !fits(last+"…") {
-			r := []rune(last)
-			last = strings.TrimRight(string(r[:len(r)-1]), " ")
-		}
-		lines[len(lines)-1] = last + "…"
-	}
-	return lines
 }

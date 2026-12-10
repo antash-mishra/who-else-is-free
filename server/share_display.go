@@ -271,7 +271,8 @@ func shareAudienceStatement(event *Event) string {
 // shareCardVersion changes whenever anything drawn on the preview card
 // changes. Link previews are cached per image URL, so it is appended as ?v=
 // (and keys the on-disk card cache). Events have no updated_at column, so a
-// content hash stands in for an update timestamp.
+// content hash stands in for an update timestamp; shareCardDesign joins it so
+// a redesign also changes every URL.
 func shareCardVersion(event *Event) string {
 	h := fnv.New64a()
 	scheduled := ""
@@ -283,7 +284,7 @@ func shareCardVersion(event *Event) string {
 		upload = *event.CoverUploadID
 	}
 	for _, part := range []string{
-		event.Title, event.EventDate, event.Time, event.Location, event.CoverKey, upload, scheduled, event.GroupType,
+		shareCardDesign, event.Title, event.EventDate, event.Time, event.Location, event.CoverKey, upload, scheduled, event.GroupType,
 		event.Gender, strconv.Itoa(event.MinAge), strconv.Itoa(event.MaxAge), event.AgeSelectionMode,
 	} {
 		h.Write([]byte(part))
