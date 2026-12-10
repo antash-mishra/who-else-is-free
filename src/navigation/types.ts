@@ -10,6 +10,10 @@ export type RootStackParamList = {
     showEventUpdatedBadge?: boolean;
     readOnly?: boolean;
     hideBottomCTA?: boolean;
+    /** Share code when the plan was opened from a plan link; join requests send `source: 'share'`. */
+    shareCode?: string;
+    /** Raise the Request-to-join sheet once the screen settles (plan links). */
+    openJoinSheet?: boolean;
   };
   EventDetailsOverlay: {
     eventId: string;
