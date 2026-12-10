@@ -38,6 +38,7 @@ const mockSignalReady = jest.fn();
 const mockRequestPushPermission = jest.fn().mockResolvedValue(true);
 const mockRequestLocationPermission = jest.fn().mockResolvedValue(undefined);
 const mockOfferLocationPermission = jest.fn().mockResolvedValue(undefined);
+const mockOfferClipboardPlan = jest.fn().mockResolvedValue(false);
 let mockTransitionComplete = false;
 let mockViewerLocation = {
   coords: null as { latitude: number; longitude: number } | null,
@@ -62,6 +63,17 @@ jest.mock('@hooks/useLocationPermissionPrompt', () => ({
     sheetProps: {
       visible: false,
       onContinue: jest.fn(),
+      onDismiss: jest.fn(),
+      onClosed: jest.fn(),
+    },
+  }),
+}));
+jest.mock('@hooks/useClipboardPlanPrompt', () => ({
+  useClipboardPlanPrompt: () => ({
+    offer: mockOfferClipboardPlan,
+    sheetProps: {
+      visible: false,
+      onPaste: jest.fn(),
       onDismiss: jest.fn(),
       onClosed: jest.fn(),
     },
@@ -204,6 +216,7 @@ jest.mock('@assets/empty-state/discover.png', () => 'mock-empty-state-image');
 describe('HomeScreen Rendering', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockOfferClipboardPlan.mockResolvedValue(false);
     mockAuthValue = { user: mockUser, token: 'test-token' };
     mockEventsValue = {
       events: mockEvents,
@@ -251,6 +264,29 @@ describe('HomeScreen Rendering', () => {
     );
     // The system prompt is only reached through the sheet's Continue.
     expect(mockRequestLocationPermission).not.toHaveBeenCalled();
+  });
+
+  it('offers the copied plan first and holds the permission sheets when it opens', async () => {
+    mockOfferClipboardPlan.mockResolvedValue(true);
+    mockTransitionComplete = true;
+    render(<HomeScreen />);
+
+    await waitFor(() => expect(mockOfferClipboardPlan).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(mockOfferLocationPermission).not.toHaveBeenCalled();
+    expect(mockRequestPushPermission).not.toHaveBeenCalled();
+  });
+
+  it('continues to the location sheet when no copied plan opens', async () => {
+    mockTransitionComplete = true;
+    render(<HomeScreen />);
+
+    await waitFor(() => expect(mockRequestPushPermission).toHaveBeenCalledTimes(1));
+    expect(mockOfferClipboardPlan.mock.invocationCallOrder[0]).toBeLessThan(
+      mockOfferLocationPermission.mock.invocationCallOrder[0],
+    );
   });
 
   it('consumes the deleted-event notice once and shows the informational prompt', () => {

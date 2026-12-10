@@ -1,4 +1,4 @@
-import { parseInstallReferrerPlanCode, parsePlanLinkUrl } from '@utils/planLink';
+import { parseInstallReferrerPlanCode, parsePlanLinkText, parsePlanLinkUrl } from '@utils/planLink';
 
 describe('parsePlanLinkUrl', () => {
   it.each([
@@ -66,4 +66,21 @@ describe('parseInstallReferrerPlanCode', () => {
   ])('ignores %s', (referrer) => {
     expect(parseInstallReferrerPlanCode(referrer)).toBeNull();
   });
+});
+
+describe('parsePlanLinkText', () => {
+  it.each([
+    ['https://weifapp.com/p/x7Kq2m/friday-hike', 'x7Kq2m'],
+    ['  https://weifapp.com/p/x7Kq2m\n', 'x7Kq2m'],
+    ['Join my plan on weif: https://weifapp.com/p/x7Kq2m', 'x7Kq2m'],
+  ])('reads the share code from %j', (text, code) => {
+    expect(parsePlanLinkText(text)).toBe(code);
+  });
+
+  it.each([null, '', 'hello there', 'https://example.com/p/x7Kq2m', 'weifapp.com/p/x7Kq2m'])(
+    'ignores %j',
+    (text) => {
+      expect(parsePlanLinkText(text)).toBeNull();
+    },
+  );
 });

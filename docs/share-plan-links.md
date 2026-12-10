@@ -41,6 +41,13 @@ copy does not satisfy), inside the click handler with errors swallowed and navig
 waiting, so the app can offer the plan on its first launch after install. Android does not copy:
 the Play install referrer carries the code.
 
+iOS has no install referrer, so the page copies the plan URL to the clipboard when the App Store
+button is tapped. On the first launch after install (iOS 16+), Discover asks
+`Clipboard.hasUrlAsync()` (no paste alert, contents not read) and, if a URL is there and no plan link
+opened the app, shows a "Open the plan you were looking at?" sheet with the system Paste button
+(`ClipboardPasteButton`). A pasted weif plan link opens like a universal link and is counted as
+`plan_link_open` with `via: "clipboard"`; anything else is ignored. The check runs once per install.
+
 ## Counting
 
 `share_link_events(code, kind, platform, created_at)` with `kind` in `page_view`/`store_click`.

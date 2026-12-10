@@ -9,6 +9,7 @@ import {
   openPlanLink,
   queuePlanLink,
   queuePlanLinkUrl,
+  setLaunchPlanLinkCapture,
   subscribePendingPlanLink,
   takePendingPlanLink,
 } from '@navigation/planLinks';
@@ -50,7 +51,7 @@ export const usePlanLinkCapture = () => {
         queuePlanLink({ code: referrerCode, via: 'install_referrer' });
       }
     };
-    void captureLaunch();
+    setLaunchPlanLinkCapture(captureLaunch());
 
     return () => {
       cancelled = true;
