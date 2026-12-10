@@ -2,10 +2,12 @@
  * Shared plan links: `https://weifapp.com/p/{code}` or
  * `https://weifapp.com/p/{code}/{slug}` (the slug is for humans and ignored),
  * plus `weif://p/{code}` and the `www.` host. The Play install referrer carries
- * the same code as `plan={code}`.
+ * the same code as `plan={code}`. On iOS the plan page copies its link to the
+ * clipboard when the App Store button is tapped, and the first launch offers to
+ * paste it (`clipboard`).
  */
 
-export type PlanLinkVia = 'link' | 'install_referrer';
+export type PlanLinkVia = 'link' | 'install_referrer' | 'clipboard';
 
 const PLAN_LINK_HOSTS = new Set(['weifapp.com', 'www.weifapp.com']);
 const PLAN_LINK_SCHEME = 'weif';
@@ -56,6 +58,22 @@ export const parsePlanLinkUrl = (url: string | null | undefined): string | null 
     return null;
   }
   return codeFromPathSegments(segments);
+};
+
+/**
+ * Returns the share code of the first plan link in pasted text: the whole text
+ * when it is a link, otherwise the first whitespace-separated word that is
+ * (a share message such as "Join my plan https://weifapp.com/p/x7Kq2m").
+ */
+export const parsePlanLinkText = (text: string | null | undefined): string | null => {
+  if (!text) return null;
+  const whole = parsePlanLinkUrl(text);
+  if (whole) return whole;
+  for (const word of text.split(/\s+/)) {
+    const code = parsePlanLinkUrl(word);
+    if (code) return code;
+  }
+  return null;
 };
 
 /**

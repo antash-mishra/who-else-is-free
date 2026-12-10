@@ -31,6 +31,10 @@ type Listener = () => void;
 
 let pendingLink: PendingPlanLink | null = null;
 const listeners = new Set<Listener>();
+// Whether any plan link was queued since the app started, opened or not.
+let receivedPlanLink = false;
+// Settles once the launch URL and install referrer have been read.
+let launchCapture: Promise<void> = Promise.resolve();
 
 const resolvePlanCode = (code: string): Promise<PlanLinkResult> =>
   fetchSharedPlan(code).catch((error: unknown) => {
@@ -49,6 +53,7 @@ export const queuePlanLink = ({
   track?: boolean;
 }) => {
   pendingLink = { code, via, track, result: resolvePlanCode(code) };
+  receivedPlanLink = true;
   listeners.forEach((listener) => listener());
 };
 
@@ -61,6 +66,17 @@ export const queuePlanLinkUrl = (url: string | null | undefined): boolean => {
 };
 
 export const hasPendingPlanLink = () => pendingLink != null;
+
+/** True once any plan link (launch URL, tapped link, referrer, clipboard) was queued this launch. */
+export const hasReceivedPlanLink = () => receivedPlanLink;
+
+/** Records the launch capture so later first-launch checks can wait for it. */
+export const setLaunchPlanLinkCapture = (capture: Promise<void>) => {
+  launchCapture = capture.catch(() => undefined);
+};
+
+/** Resolves once the launch URL and install referrer have been read. */
+export const whenLaunchPlanLinksCaptured = () => launchCapture;
 
 export const takePendingPlanLink = (): PendingPlanLink | null => {
   const link = pendingLink;
@@ -134,6 +150,8 @@ export const openPlanLink = async (link: PendingPlanLink, navigator: PlanLinkNav
 /** Test-only reset of module state. */
 export const resetPlanLinksForTests = () => {
   pendingLink = null;
+  receivedPlanLink = false;
+  launchCapture = Promise.resolve();
   listeners.clear();
   sharedPlanSnapshots.clear();
 };

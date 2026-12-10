@@ -215,6 +215,23 @@ jest.mock('expo-image', () => {
   };
 });
 
+// Mock expo-clipboard (its native module is not available under Jest). Tests
+// that exercise the paste offer override these per test.
+jest.mock('expo-clipboard', () => {
+  const React = require('react');
+  const { View } = require('react-native');
+
+  return {
+    __esModule: true,
+    isPasteButtonAvailable: false,
+    hasUrlAsync: jest.fn(() => Promise.resolve(false)),
+    setStringAsync: jest.fn(() => Promise.resolve(true)),
+    getStringAsync: jest.fn(() => Promise.resolve('')),
+    ClipboardPasteButton: ({ onPress, ...props }: any) =>
+      React.createElement(View, { ...props, onPastePressed: onPress }),
+  };
+});
+
 // Mock expo-linear-gradient
 jest.mock('expo-linear-gradient', () => {
   const React = require('react');
