@@ -16,6 +16,7 @@ Project guide for coding agents and contributors working in this repository.
 - Performance reports: `report/performance-consistency-audit.html` and `report/performance-baseline.html`.
 - Google EAS/Fly secret runbook: `docs/google-build-and-places-secrets.md`.
 - Google Play release (EAS build/submit, `Android Release` workflow, Play Console setup): `docs/play-store-release.md`.
+- Shareable plan links (server routes, web page, env vars): `docs/share-plan-links.md`.
 - Sign-in modes (Google/Apple vs dev-login bypass): `docs/dev-login.md`.
 - Admin provisioning, verification, and revocation: `docs/admin-support-operations.md`.
 - Mobile QA history reports belong in `report/`; keep QA history separate from evergreen component/style references.
@@ -300,6 +301,15 @@ Keep aliases aligned across `tsconfig.json`, `babel.config.js`, and `jest.config
   Update channel `production`, and Play uploads go through the manual `Android Release` workflow
   (`eas build --auto-submit-with-profile <track>`); the Play service account key lives on EAS, never in
   this public repo. See `docs/play-store-release.md`.
+- Shareable plan links (server, `docs/share-plan-links.md`): `POST /api/events/:id/share` (public,
+  idempotent, random 8-char base62 `events.share_code`) and `GET /api/share/:code` (public; `event` is one
+  `GET /api/events` item plus `host_first_name`/`host_avatar_url`; unknown or deleted → 404
+  `share_unavailable`, never members, requests or chat). `/p/:code[/:slug]` serves the server-rendered page
+  (`server/share_page.go`), `card.png` the 1200x630 preview (`server/share_card.go`, embedded OFL Inter,
+  cached under `/data/share-cards`), `get?platform=` the counted store redirect; `/.well-known/` AASA and
+  assetlinks answer 404 until `APPLE_TEAM_ID`/`ANDROID_CERT_SHA256` are set (`APP_STORE_ID`,
+  `PUBLIC_WEB_BASE_URL` too). Display rules in `server/share_display.go` mirror `eventDisplay.ts`; keep
+  them in step. Join requests store `source = 'share'` only; `share_link_events` keeps anonymous counts.
 - Server request logs (`requestLogger` in `server/router.go`) drop the query string: the chat socket
   sends its session token as `?token=` and place searches carry typed text. Keep `gin.New()` with this
   logger rather than `gin.Default()`.
