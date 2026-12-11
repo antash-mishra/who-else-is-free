@@ -105,7 +105,6 @@ const MyEventsScreen = () => {
                   scheduledAt: createdEvent.scheduledAt,
                   eventDate: createdEvent.eventDate,
                   time: createdEvent.time,
-                  isParticipant: true,
                   analyticsParams: getEventAnalyticsParams({
                     groupType: createdEvent.groupType,
                     gender: createdEvent.gender,

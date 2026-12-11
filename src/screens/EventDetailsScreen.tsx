@@ -120,7 +120,6 @@ const EventDetailsScreenContent = ({
         scheduledAt: event.scheduledAt,
         eventDate: event.eventDate,
         time: event.time,
-        isParticipant: isOwner || isConversationMember,
         analyticsParams: eventAnalyticsParams,
       },
       options,

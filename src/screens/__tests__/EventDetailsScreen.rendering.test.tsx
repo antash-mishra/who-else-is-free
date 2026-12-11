@@ -2282,7 +2282,9 @@ describe('EventDetailsScreen Rendering Tests', () => {
       expect(fetchMock.mock.calls[0][1]?.method).toBe('POST');
       const [content] = shareSpy.mock.calls[0];
       expect(Object.keys(content)).toEqual(['message']);
-      expect(content.message).toMatch(new RegExp(`^Join me for ${mockOwnedEvent.title} on `));
+      expect(content.message).toMatch(
+        new RegExp(`^Check out ${mockOwnedEvent.title} on .* on weif\\n`),
+      );
       expect(content.message.endsWith(`\n${shareUrl}`)).toBe(true);
     });
 

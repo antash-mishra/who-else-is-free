@@ -18,8 +18,6 @@ export type SharePlanTarget = {
   scheduledAt?: string | null;
   eventDate?: string | null;
   time?: string | null;
-  /** Host or member of the plan. */
-  isParticipant: boolean;
   /** Plan audience params from `getEventAnalyticsParams`; never the sharer's profile. */
   analyticsParams?: AnalyticsParams;
 };
@@ -108,7 +106,6 @@ export const useSharePlan = () => {
           scheduledAt: target.scheduledAt,
           eventDate: target.eventDate,
           time: target.time,
-          isParticipant: target.isParticipant,
         });
         // The link stays inside `message`: Android ignores `url`, and on iOS
         // passing both duplicates the link or drops the text in WhatsApp.

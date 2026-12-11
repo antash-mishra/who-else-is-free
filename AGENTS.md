@@ -140,7 +140,8 @@ Read `report/shared-components-refactor-guide.md` before adding or refactoring U
   ignores it, iOS duplicates it or WhatsApp drops the text), owns haptics, a friendly error label for
   an `EventActionBadge`, and `plan_share_open`/`plan_share_complete` analytics (`entry`: `header`,
   `menu`, `post_create`; plan audience params only). Copy comes from `buildPlanShareMessage`
-  (`src/utils/planShare.ts`): "Join me for ..." for hosts/members, "Check out ... on weif" otherwise.
+  (`src/utils/planShare.ts`): "Check out ... on weif" for every sharer, never "Join me for ..." (people
+  share plans they do not host).
   Entry points: the Event Details header share button left of More actions (hidden for ended plans,
   `readOnly` and the overlay route; chat headers reach it through Event Details), "Share plan" first
   in every More actions menu (it waits for the menu's `onClosed` before presenting, because iOS drops

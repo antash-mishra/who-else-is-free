@@ -10,8 +10,6 @@ export type PlanShareMessageInput = {
   eventDate?: string | null;
   /** Legacy display time such as `7:00 AM` or `19:00`. */
   time?: string | null;
-  /** Host or member: the message invites ("Join me"); everyone else recommends. */
-  isParticipant: boolean;
 };
 
 const resolvePlanStart = ({
@@ -69,8 +67,6 @@ export const buildPlanShareMessage = (input: PlanShareMessageInput): string => {
   const title = input.title.trim();
   const when = formatPlanShareDateTime(input);
   const whenSuffix = when ? ` on ${when}` : '';
-  const line = input.isParticipant
-    ? `Join me for ${title}${whenSuffix}`
-    : `Check out ${title}${whenSuffix} on weif`;
-  return `${line}\n${input.url}`;
+  // One wording for every sharer: people also pass on plans someone else hosts.
+  return `Check out ${title}${whenSuffix} on weif\n${input.url}`;
 };

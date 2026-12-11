@@ -27,7 +27,6 @@ const target: SharePlanTarget = {
   id: '42',
   title: 'Sunday walk and talk',
   scheduledAt: new Date(2025, 11, 14, 7, 0).toISOString(),
-  isParticipant: true,
   analyticsParams: { group_type: 'Group', age_range_bucket: '20s_30s' },
 };
 
@@ -55,7 +54,7 @@ describe('useSharePlan', () => {
       fetchImpl: mockAuth.authFetch,
     });
     expect(shareSpy).toHaveBeenCalledWith({
-      message: `Join me for Sunday walk and talk on Sun 14 Dec, 7 AM\n${url}`,
+      message: `Check out Sunday walk and talk on Sun 14 Dec, 7 AM on weif\n${url}`,
     });
     expect(mockTrack).toHaveBeenNthCalledWith(1, 'plan_share_open', {
       group_type: 'Group',

@@ -30,31 +30,15 @@ describe('formatPlanShareDateTime', () => {
 });
 
 describe('buildPlanShareMessage', () => {
-  it('invites as a host or member, with the link on its own line', () => {
+  it('uses the same wording for hosts and for people sharing a plan they are not in', () => {
     expect(
-      buildPlanShareMessage({
-        title: 'Sunday walk and talk',
-        url,
-        scheduledAt: sundaySevenAm,
-        isParticipant: true,
-      }),
-    ).toBe(`Join me for Sunday walk and talk on Sun 14 Dec, 7 AM\n${url}`);
-  });
-
-  it('recommends the plan for someone who is not in it', () => {
-    expect(
-      buildPlanShareMessage({
-        title: 'Sunday walk and talk',
-        url,
-        scheduledAt: sundaySevenAm,
-        isParticipant: false,
-      }),
+      buildPlanShareMessage({ title: 'Sunday walk and talk', url, scheduledAt: sundaySevenAm }),
     ).toBe(`Check out Sunday walk and talk on Sun 14 Dec, 7 AM on weif\n${url}`);
   });
 
   it('trims the title and skips an unknown date', () => {
-    expect(
-      buildPlanShareMessage({ title: '  Board games  ', url, eventDate: '', isParticipant: true }),
-    ).toBe(`Join me for Board games\n${url}`);
+    expect(buildPlanShareMessage({ title: '  Board games  ', url, eventDate: '' })).toBe(
+      `Check out Board games on weif\n${url}`,
+    );
   });
 });

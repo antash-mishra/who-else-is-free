@@ -109,7 +109,6 @@ describe('MyEventsScreen plan created toast', () => {
       expect.objectContaining({
         id: createdEvent.id,
         title: createdEvent.title,
-        isParticipant: true,
         analyticsParams: expect.objectContaining({ group_type: createdEvent.groupType }),
       }),
       { entry: 'post_create' },
