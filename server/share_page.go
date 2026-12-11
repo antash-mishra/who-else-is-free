@@ -227,7 +227,6 @@ func buildSharePageData(event *Event, code, platform string, now time.Time) shar
 		AudienceStatement: shareAudienceStatement(event),
 		Description:       strings.TrimSpace(event.Description),
 		PrimaryLabel:      "Request to join",
-		Footnote:          "Free on iPhone and Android",
 	}
 	if firstName != "" {
 		data.HostInitial = strings.ToUpper(string([]rune(firstName)[0]))
@@ -276,7 +275,6 @@ func unavailableSharePageData(platform string) sharePageData {
 		OGURL:         publicWebBaseURL(),
 		Notice:        "This plan isn't available anymore",
 		PrimaryLabel:  "See what's on",
-		Footnote:      "Free on iPhone and Android",
 	}
 	if id := appStoreID(); id != "" {
 		data.SmartBanner = "app-id=" + id
