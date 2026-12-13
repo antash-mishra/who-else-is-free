@@ -551,14 +551,14 @@ h1.full{display:block;overflow:visible}
    above the button saying what to do next. */
 .badge{position:absolute;bottom:calc(var(--pad) + 10px);left:50%;transform:translateX(-50%);padding:5px 12px;border-radius:999px;background:rgba(255,255,255,.65);-webkit-backdrop-filter:blur(20px) saturate(1.4);backdrop-filter:blur(20px) saturate(1.4);color:#000;font-size:13px;line-height:18px;font-weight:500;letter-spacing:-.1px;white-space:nowrap}
 .endnote{margin:0 0 10px;text-align:center;color:#707070;font-size:13px;line-height:18px;letter-spacing:-.1px}
-.lead{margin:8px 0 0;color:#71717a;font-size:15px;text-wrap:balance}
+.lead{margin:8px 0 0;color:#707070;font-size:15px;letter-spacing:-.3px;text-wrap:balance}
 .ended .hero .bg,.ended .hero .art{filter:grayscale(.7)}
 .ended .hero .bg{filter:blur(28px) grayscale(.7) brightness(.62)}
 .ended .details{opacity:.55}
-.cta{display:block;padding:15px 16px;border-radius:999px;background:#111113;color:#fff;text-align:center;font-weight:500;font-size:17px;text-decoration:none}
+.cta{display:block;padding:15px 16px;border-radius:999px;background:#000;color:#fff;text-align:center;font-weight:500;font-size:17px;letter-spacing:-.3px;text-decoration:none}
 .stores{display:flex;gap:10px}
-.stores a{flex:1;padding:13px 10px;border-radius:999px;background:#111113;color:#fff;text-align:center;font-weight:500;font-size:15px;text-decoration:none;white-space:nowrap}
-.foot{margin:8px 0 0;text-align:center;color:#71717a;font-size:13px}
+.stores a{flex:1;padding:13px 10px;border-radius:999px;background:#000;color:#fff;text-align:center;font-weight:500;font-size:15px;letter-spacing:-.3px;text-decoration:none;white-space:nowrap}
+.foot{margin:8px 0 0;text-align:center;color:#707070;font-size:13px;letter-spacing:-.2px}
 /* Phone: the cover keeps its fixed size (--hero-h, a 200px cover) on every
    screen. The button stays pinned to the bottom; when the screen is too
    short for everything, the cover and details scroll beneath it. */
@@ -583,9 +583,9 @@ body:has(.desk){background:#f4f4f5}
 .desk .desc{-webkit-line-clamp:4}
 .desk.unavailable .info{padding:32px 28px;text-align:center}
 .get{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;padding:36px 32px;background:#fafafa;border-left:1px solid #f0f0f2;text-align:center}
-.get h2{margin:0;font-size:20px;font-weight:600;letter-spacing:-.3px}
+.get h2{margin:0;font-size:20px;font-weight:600;letter-spacing:-.5px}
 .qr{display:block;width:196px;height:196px;margin:20px 0 14px;border-radius:12px;box-shadow:0 0 0 1px #ececef}
-.scan{margin:0 0 22px;color:#52525b;font-size:14px;max-width:220px}
+.scan{margin:0 0 22px;color:#707070;font-size:14px;letter-spacing:-.3px;max-width:220px}
 .get .stores{width:100%;max-width:340px}
 @media (max-width:760px){.desk{padding:20px 12px}.desk .card{grid-template-columns:1fr}.desk .hero{height:var(--hero-h)}.get{border-left:0;border-top:1px solid #f0f0f2}}
 </style>
