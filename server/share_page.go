@@ -555,7 +555,7 @@ h1.full{display:block;overflow:visible}
 .ended .hero .bg,.ended .hero .art{filter:grayscale(.7)}
 .ended .hero .bg{filter:blur(28px) grayscale(.7) brightness(.62)}
 .ended .details{opacity:.55}
-.cta{display:block;padding:15px 16px;border-radius:999px;background:#000;color:#fff;text-align:center;font-weight:500;font-size:17px;letter-spacing:-.3px;text-decoration:none}
+.cta{display:block;padding:16px;border-radius:999px;background:#000;color:#fff;text-align:center;font-weight:500;font-size:16px;line-height:20px;letter-spacing:-.3px;text-decoration:none}
 .stores{display:flex;gap:10px}
 .stores a{flex:1;padding:13px 10px;border-radius:999px;background:#000;color:#fff;text-align:center;font-weight:500;font-size:15px;letter-spacing:-.3px;text-decoration:none;white-space:nowrap}
 .foot{margin:8px 0 0;text-align:center;color:#707070;font-size:13px;letter-spacing:-.2px}
