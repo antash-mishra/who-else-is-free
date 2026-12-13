@@ -366,7 +366,7 @@ func TestSharePageLiveTagsAndStates(t *testing.T) {
 		`<meta property="og:url" content="https://weifapp.com/p/` + code + `">`,
 		`<meta name="twitter:card" content="summary_large_image">`,
 		`Sunday walk and talk</h1>`,
-		`Hosted by <b>Ava</b>`,
+		`<p class="host">Hosted by Ava</p>`,
 		`Sun, 15 Dec · 7:00 AM`,
 		`Cubbon Park, Kasturba Rd, Bengaluru`,
 		`Group · Female · 20 - 35`,
