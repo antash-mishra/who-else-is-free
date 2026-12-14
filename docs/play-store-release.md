@@ -185,6 +185,8 @@ Release settings:
   profile also uploads as a draft.
 - Version: the store line starts at 1.0.0, as the release-info doc lists.
   1.1.0 turns on R8 (see Code shrinking below).
+  1.3.0 adds plan links (scheme, associated domains, app-link intent filter) and the
+  Play install-referrer module, all native.
   Earlier preview builds used 1.0.0 to 1.0.2 without an update channel, and the
   one update published for runtime 1.0.0 sits on the `master` branch, which the
   `production` channel does not serve.

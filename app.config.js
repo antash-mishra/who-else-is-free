@@ -6,9 +6,9 @@ export default {
     // builds start at 1.0.0 on the `production` update channel, which keeps
     // them apart from earlier preview builds (runtimes 1.0.0 to 1.0.2).
     // 1.1.0 turns on R8 for release builds (a native change).
-    // 1.2.0 adds plan links (scheme, associated domains, app-link intent
+    // 1.3.0 adds plan links (scheme, associated domains, app-link intent
     // filter) and the install-referrer module.
-    version: '1.2.0',
+    version: '1.3.0',
     orientation: 'portrait',
     // Custom scheme for plan links (weif://p/{code}). The https links on
     // weifapp.com/p/* are the shared form; see associatedDomains and the

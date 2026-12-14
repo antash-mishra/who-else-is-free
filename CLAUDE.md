@@ -133,7 +133,7 @@ Who Else Is Free is an event discovery and social coordination app.
   way the location and push prompts wait for Discover's next focus.
   `app.config.js` carries `scheme: 'weif'`, `ios.associatedDomains` and the Android `autoVerify`
   intent filter (`src/__tests__/planLinkConfig.test.ts`); these and the referrer module are native,
-  so they only reach users in a new store build (1.2.0). Test on Android with
+  so they only reach users in a new store build (1.3.0). Test on Android with
   `adb shell am start -a android.intent.action.VIEW -d https://weifapp.com/p/CODE com.whoelseisfree.app`
   and check verification with `adb shell pm get-app-links com.whoelseisfree.app`.
 - Chat system-message copy: new rows say `<Name> joined the plan` and `Plan details updated`;
