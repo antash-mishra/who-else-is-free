@@ -544,6 +544,8 @@ h1{margin:0;font-size:29px;line-height:36px;font-weight:600;letter-spacing:-.5px
 .desc{white-space:pre-line}
 /* The two-line clamp is for plan titles; a fixed message always shows in full. */
 h1.full{display:block;overflow:visible}
+/* The unavailable message is a status, not a plan name: smaller than a title. */
+.unavailable h1.full{font-size:22px;line-height:28px;letter-spacing:-.4px}
 /* Ended: a light frosted "Plan ended" chip centred at the bottom of the
    greyed cover (the cover ends --pad above the hero's bottom), and a line
    above the button saying what to do next. */
@@ -565,6 +567,11 @@ h1.full{display:block;overflow:visible}
 .phone .info{flex:none;padding-bottom:40px}
 .phone .actions{flex:none;position:sticky;bottom:0;margin-top:auto;padding:12px 20px calc(14px + env(safe-area-inset-bottom));background:#fff}
 .phone.unavailable .info{padding-top:28px;text-align:center}
+/* Unavailable: little to read, so the button follows the message instead of
+   sitting pinned at the bottom with a gap above it. */
+.phone.unavailable .info{padding-bottom:0}
+.phone.unavailable .actions{position:static;margin-top:0;padding-top:24px;text-align:center}
+.phone.unavailable .cta{display:inline-block;padding:16px 32px}
 @media (min-width:600px){body:has(.phone){background:#f4f4f5}}
 /* Desktop: the plan on the left, the QR code and store buttons on the right. */
 body:has(.desk){background:#f4f4f5}
