@@ -490,7 +490,9 @@ a{-webkit-tap-highlight-color:transparent}
 .hero{--pad:36px;--logo-gap:24px;--cover:200px;--hero-h:calc(2 * var(--pad) + 20px + var(--logo-gap) + var(--cover));position:relative;overflow:hidden;background:linear-gradient(135deg,#ec4899,#6d28d9)}
 .hero .bg{position:absolute;inset:-48px;width:calc(100% + 96px);height:calc(100% + 96px);object-fit:cover;filter:blur(28px) saturate(1.15) brightness(.62)}
 .hero .art{position:absolute;top:calc(var(--pad) + 20px + var(--logo-gap));left:50%;height:calc(100% - 2 * var(--pad) - 20px - var(--logo-gap));aspect-ratio:1/1;width:auto;transform:translateX(-50%);object-fit:cover;border-radius:18px;box-shadow:0 12px 32px rgba(0,0,0,.35)}
-.hero .blank{display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#6d28d9,#ec4899);color:#fff;font-weight:600;font-size:28px;letter-spacing:-.5px}
+/* No cover means no logo above it either: centre the gradient tile, at the
+   size a cover would have. */
+.hero .art.blank{top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#6d28d9,#ec4899);color:#fff;font-weight:600;font-size:28px;letter-spacing:-.5px}
 .brand{position:absolute;top:var(--pad);left:50%;transform:translateX(-50%);line-height:0;filter:drop-shadow(0 1px 6px rgba(0,0,0,.3))}
 .brand svg{display:block;width:56px;height:20px}
 .info{padding:16px 20px 0}
@@ -525,7 +527,9 @@ h1{margin:0;font-size:29px;line-height:36px;font-weight:600;letter-spacing:-.5px
 .phone .info{flex:none}
 .phone .actions{flex:none;margin-top:auto;padding:12px 20px calc(14px + env(safe-area-inset-bottom))}
 .phone.unavailable .info{padding-top:28px;text-align:center}
-@media (max-height:560px){.phone .info{padding-top:12px}h1{font-size:24px;line-height:30px}.details{margin-top:12px;padding-top:12px}.rows{padding-top:6px}.phone .rows li{padding:2px 0}}
+/* Short screens: tighter spacing around the cover, so the shrinking hero
+   gives up padding before the cover itself. */
+@media (max-height:560px){.phone .hero{--pad:16px;--logo-gap:12px}.phone .info{padding-top:12px}h1{font-size:24px;line-height:30px}.details{margin-top:12px;padding-top:12px}.rows{padding-top:6px}.phone .rows li{padding:2px 0}}
 @media (max-height:420px){.phone{height:auto;min-height:100vh;min-height:100dvh}}
 @media (min-width:600px){body:has(.phone){background:#f4f4f5}}
 /* Desktop: the plan on the left, the QR code and store buttons on the right. */

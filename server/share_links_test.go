@@ -701,6 +701,35 @@ func TestShareDisplayFormatting(t *testing.T) {
 
 // WhatsApp drops og:images it considers too heavy, so a card drawn from a
 // real catalog cover must stay well under 300 KB.
+func TestShareFonts(t *testing.T) {
+	env := setupShareTestEnv(t)
+	avaToken := env.issueTokenForEmail(t, "ava@example.com")
+	code := shareEvent(t, env, createShareTestEvent(t, env, avaToken, CreateEventParams{}), "").Code
+	_, page := getWithUA(t, env, "/p/"+code, testIPhoneUA)
+
+	for _, weight := range []string{"400", "500", "600"} {
+		path := "/p/fonts/inter-" + weight + ".woff2"
+		if !strings.Contains(page, "url("+path+")") {
+			t.Errorf("page does not load %s", path)
+		}
+		resp, body := getWithUA(t, env, path, testIPhoneUA)
+		if resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Type") != "font/woff2" {
+			t.Fatalf("%s: %d %q", path, resp.StatusCode, resp.Header.Get("Content-Type"))
+		}
+		if got := resp.Header.Get("Cache-Control"); got != "public, max-age=31536000, immutable" {
+			t.Errorf("%s cache-control: %q", path, got)
+		}
+		if !strings.HasPrefix(body, "wOF2") {
+			t.Errorf("%s is not a WOFF2 file", path)
+		}
+	}
+	for _, path := range []string{"/p/fonts/inter-700.woff2", "/p/fonts/missing"} {
+		if resp, _ := getWithUA(t, env, path, testIPhoneUA); resp.StatusCode != http.StatusNotFound {
+			t.Errorf("%s: %d, want 404", path, resp.StatusCode)
+		}
+	}
+}
+
 func TestShareCardJPEGSizeWithRealCover(t *testing.T) {
 	event := &Event{Title: "Badminton", CoverKey: defaultCoverKey}
 	if !shareCoverExists(event) {
