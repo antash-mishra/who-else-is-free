@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   ScrollView,
   StatusBar,
@@ -48,9 +49,19 @@ import {
 } from './event-details/useEventDetailsData';
 import { useHostRequestActions } from './event-details/useHostRequestActions';
 
-// Frosted-glass backing for the floating hero buttons.
-const HeroButtonMaterial = () => (
-  <FrostedSurface tint="dark" intensity={24} style={StyleSheet.absoluteFill} />
+// Frosted-glass backing for the floating hero buttons. Over the hero's blurred
+// background a tint is enough; `blur` is for a button that overlaps the sharp
+// cover itself (Share), where a tint alone lets the photo read straight through.
+// Android stays tint-only: Dimezis `BlurView` captures the white icon drawn
+// above it, leaving a visible white halo that mismatches the Back and More
+// buttons beside it.
+const HeroButtonMaterial = ({ blur = false }: { blur?: boolean }) => (
+  <FrostedSurface
+    tint="dark"
+    intensity={24}
+    blur={blur && Platform.OS === 'ios'}
+    style={StyleSheet.absoluteFill}
+  />
 );
 
 const EventDetailsScreenContent = ({
@@ -368,7 +379,7 @@ const EventDetailsScreenContent = ({
                 onPress={() => handleSharePlan({ entry: 'header' })}
                 style={[styles.menuButton, styles.shareButtonOffset, { top: floatingButtonTop }]}
               >
-                <HeroButtonMaterial />
+                <HeroButtonMaterial blur />
                 <ShareIcon width={22} height={22} color={colors.buttonText} />
               </Pressable>
             ) : null}

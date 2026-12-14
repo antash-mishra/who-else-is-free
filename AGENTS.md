@@ -106,7 +106,7 @@ Read `report/shared-components-refactor-guide.md` before adding or refactoring U
   Do not judge this from a sample taken over a smooth patch of the backdrop - that is how the avatar
   badge was mistakenly first shipped tint-only. Surfaces over a uniformly smooth backdrop do tint
   through `src/theme/materials.ts`, whose multipliers were fitted to the iOS material within 1%
-  (hero buttons sit over an already-blurred hero: 9 behind, 5 blurred). Prefer the tint where it
+  (hero buttons sit over an already-blurred hero: 9 behind, 5 blurred; the Share button blurs on iOS only where it can overlap the sharp cover, and stays tint-only on Android because Dimezis captures the white icon above it and creates a halo against Back and More). Prefer the tint where it
   holds: on Android a live blur captures the screen behind it every frame. `EventCard`'s badge strip
   stays tint-only regardless because it sits inside a `MaskedView`, the offscreen-capture pattern
   that hit a RenderScript crash.

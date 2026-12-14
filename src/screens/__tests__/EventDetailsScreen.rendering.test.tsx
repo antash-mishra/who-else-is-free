@@ -8,6 +8,8 @@ import React from 'react';
 import { act, render, fireEvent, waitFor, screen } from '@testing-library/react-native';
 import fetchMock from 'jest-fetch-mock';
 
+import { FrostedSurface } from '@components/ui';
+
 import {
   mockEvents,
   mockUsers,
@@ -298,7 +300,7 @@ jest.mock('@components/EventActionBadge', () => {
 });
 
 // Import screen after mocks are set up
-import { Share } from 'react-native';
+import { Platform, Share } from 'react-native';
 
 import { resetPlanShareLinkCache } from '@hooks/useSharePlan';
 
@@ -2314,6 +2316,38 @@ describe('EventDetailsScreen Rendering Tests', () => {
       );
       expect(screen.queryByText(/database is locked/)).toBeNull();
       expect(shareSpy).not.toHaveBeenCalled();
+    });
+
+    it('blurs the Share hero button on iOS only and keeps Android tint-only', () => {
+      const originalOS = Platform.OS;
+      mockEventsState.events = [mockOwnedEvent];
+
+      try {
+        Platform.OS = 'ios';
+        const iosView = render(<EventDetailsScreen />);
+        expect(iosView.getByLabelText('Share plan').findByType(FrostedSurface).props.blur).toBe(
+          true,
+        );
+        expect(iosView.getByLabelText('Go back').findByType(FrostedSurface).props.blur).toBe(false);
+        expect(iosView.getByLabelText('More actions').findByType(FrostedSurface).props.blur).toBe(
+          false,
+        );
+        iosView.unmount();
+
+        Platform.OS = 'android';
+        const androidView = render(<EventDetailsScreen />);
+        expect(androidView.getByLabelText('Share plan').findByType(FrostedSurface).props.blur).toBe(
+          false,
+        );
+        expect(androidView.getByLabelText('Go back').findByType(FrostedSurface).props.blur).toBe(
+          false,
+        );
+        expect(
+          androidView.getByLabelText('More actions').findByType(FrostedSurface).props.blur,
+        ).toBe(false);
+      } finally {
+        Platform.OS = originalOS;
+      }
     });
   });
 });
