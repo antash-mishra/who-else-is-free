@@ -14,46 +14,56 @@ import (
 	"sync"
 
 	"golang.org/x/image/draw"
-	"golang.org/x/image/font"
-	"golang.org/x/image/font/opentype"
-	"golang.org/x/image/math/fixed"
 )
 
 // The 1200x630 link-preview card (og:image), served as a JPEG. WhatsApp shows
-// either the whole wide image or a centre square crop of it, so the card
-// carries no text: the cover sits as a rounded square in the middle over a
-// blurred, darkened copy of itself, and WhatsApp prints og:title and
-// og:description next to it. Only the small "weif" wordmark sits in a corner,
-// outside the centre square. Inter Bold is embedded under the SIL Open Font
-// License (share_assets/OFL.txt).
+// either the whole wide image or a centre square crop of it (the full 630px
+// height), so the card carries no text: the white weif logo sits centred at
+// the top and the cover as a rounded square below it, over a blurred copy of
+// itself, all inside the centre column. WhatsApp prints og:title and
+// og:description next to it.
 const (
 	shareCardWidth   = 1200
 	shareCardHeight  = 630
-	shareCardSquare  = 500
-	shareCardRadius  = 44
+	shareCardSquare  = 460
+	shareCardRadius  = 40
 	shareCardQuality = 80
+	// Logo above the cover; logo, gap and cover are centred vertically.
+	shareCardLogoHeight = 40
+	shareCardLogoGap    = 26
 	// shareCardDesign is part of the card's ?v= hash: bump it whenever the
 	// drawing changes so link previews fetch the new image.
-	shareCardDesign = "jpeg-v2"
+	shareCardDesign = "jpeg-v3"
 )
 
-//go:embed share_assets/Inter_700Bold.ttf
-var interBoldTTF []byte
+// The app's white logo (assets/weif/splash-logo-white.png).
+//
+//go:embed share_assets/weif-logo-white.png
+var shareLogoPNG []byte
 
 var (
-	shareFontOnce sync.Once
-	shareFontBold *opentype.Font
-	shareFontErr  error
+	shareLogoOnce sync.Once
+	shareLogo     *image.NRGBA
 
 	shareCardGradientStart = color.NRGBA{0xEC, 0x48, 0x99, 0xFF} // pink
 	shareCardGradientEnd   = color.NRGBA{0x6D, 0x28, 0xD9, 0xFF} // purple
 )
 
-func loadShareFont() error {
-	shareFontOnce.Do(func() {
-		shareFontBold, shareFontErr = opentype.Parse(interBoldTTF)
+// loadShareLogo returns the logo scaled to the card's logo height, or nil if
+// it cannot be decoded (the card is still valid without it).
+func loadShareLogo() *image.NRGBA {
+	shareLogoOnce.Do(func() {
+		src, _, err := image.Decode(bytes.NewReader(shareLogoPNG))
+		if err != nil {
+			log.Printf("share card logo: %v", err)
+			return
+		}
+		h := shareCardLogoHeight
+		w := src.Bounds().Dx() * h / src.Bounds().Dy()
+		shareLogo = image.NewNRGBA(image.Rect(0, 0, w, h))
+		draw.CatmullRom.Scale(shareLogo, shareLogo.Bounds(), src, src.Bounds(), draw.Src, nil)
 	})
-	return shareFontErr
+	return shareLogo
 }
 
 // shareCardDir holds rendered cards next to the SQLite database: /data on Fly,
@@ -144,18 +154,23 @@ func shareCardJPEG(event *Event, code string) ([]byte, error) {
 }
 
 func renderShareCard(event *Event) ([]byte, error) {
+	return encodeJPEG(drawShareCard(loadShareCover(event)))
+}
+
+// drawShareCard draws the card around cover; nil draws the gradient fallback.
+func drawShareCard(cover image.Image) *image.NRGBA {
 	canvas := image.NewNRGBA(image.Rect(0, 0, shareCardWidth, shareCardHeight))
+	top := (shareCardHeight - shareCardLogoHeight - shareCardLogoGap - shareCardSquare) / 2
 	square := image.Rect(0, 0, shareCardSquare, shareCardSquare).Add(image.Pt(
 		(shareCardWidth-shareCardSquare)/2,
-		(shareCardHeight-shareCardSquare)/2,
+		top+shareCardLogoHeight+shareCardLogoGap,
 	))
 
-	cover := loadShareCover(event)
 	if cover != nil {
 		paintBlurredBackdrop(canvas, cover)
 	} else {
 		paintShareGradient(canvas, false)
-		darken(canvas, 0.55)
+		darken(canvas, 0.75)
 	}
 	drawSoftShadow(canvas, square, shareCardRadius)
 
@@ -167,29 +182,30 @@ func renderShareCard(event *Event) ([]byte, error) {
 		draw.DrawMask(canvas, square, tile, image.Point{}, roundedMask{w: shareCardSquare, h: shareCardSquare, r: shareCardRadius}, image.Point{}, draw.Over)
 	}
 
-	if err := loadShareFont(); err != nil {
-		// Without the font the backdrop and cover still make a valid card.
-		log.Printf("share card font: %v", err)
-		return encodeJPEG(canvas)
+	if logo := loadShareLogo(); logo != nil {
+		at := image.Pt((shareCardWidth-logo.Bounds().Dx())/2, top)
+		drawLogoShadow(canvas, logo, at)
+		draw.Draw(canvas, logo.Bounds().Add(at), logo, image.Point{}, draw.Over)
 	}
-	white := image.NewUniform(color.NRGBA{0xFF, 0xFF, 0xFF, 0xFF})
-	if cover == nil {
-		// The centre square is all a square crop shows, so it carries the
-		// wordmark itself.
-		big, err := newShareFace(shareFontBold, 120)
-		if err == nil {
-			defer big.Close()
-			w := font.MeasureString(big, "weif").Round()
-			drawText(canvas, big, white, square.Min.X+(square.Dx()-w)/2, square.Min.Y+square.Dy()/2+42, "weif")
+	return canvas
+}
+
+// drawLogoShadow puts a faint blurred shadow under the logo, so it stays
+// readable over light covers (the web page's drop-shadow).
+func drawLogoShadow(dst *image.NRGBA, logo *image.NRGBA, at image.Point) {
+	const pad = 16
+	lb := logo.Bounds()
+	mask := image.NewNRGBA(image.Rect(0, 0, lb.Dx()+2*pad, lb.Dy()+2*pad))
+	for y := 0; y < lb.Dy(); y++ {
+		for x := 0; x < lb.Dx(); x++ {
+			a := logo.Pix[y*logo.Stride+x*4+3]
+			mask.Pix[(y+pad)*mask.Stride+(x+pad)*4+3] = uint8(int(a) * 90 / 255)
 		}
-		return encodeJPEG(canvas)
 	}
-	mark, err := newShareFace(shareFontBold, 40)
-	if err == nil {
-		defer mark.Close()
-		drawText(canvas, mark, white, 52, shareCardHeight-48, "weif")
+	for i := 0; i < 3; i++ {
+		boxBlur(mask, 3)
 	}
-	return encodeJPEG(canvas)
+	draw.Draw(dst, mask.Bounds().Add(at.Sub(image.Pt(pad, pad-2))), mask, image.Point{}, draw.Over)
 }
 
 func encodeJPEG(img image.Image) ([]byte, error) {
@@ -200,7 +216,7 @@ func encodeJPEG(img image.Image) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// paintBlurredBackdrop fills dst with a heavily blurred, darkened copy of
+// paintBlurredBackdrop fills dst with a heavily blurred, slightly darkened copy of
 // src. Blurring a small copy and scaling it back up is far cheaper than a
 // full-size Gaussian and looks the same at this strength.
 func paintBlurredBackdrop(dst *image.NRGBA, src image.Image) {
@@ -211,7 +227,7 @@ func paintBlurredBackdrop(dst *image.NRGBA, src image.Image) {
 		boxBlur(small, 3)
 	}
 	draw.BiLinear.Scale(dst, dst.Bounds(), small, small.Bounds(), draw.Src, nil)
-	darken(dst, 0.62)
+	darken(dst, 0.8)
 }
 
 // boxBlur blurs img in place with a (2r+1)-wide box, horizontally then
@@ -276,15 +292,15 @@ func drawSoftShadow(dst *image.NRGBA, rect image.Rectangle, radius int) {
 	const scale = 4
 	b := dst.Bounds()
 	mask := image.NewNRGBA(image.Rect(0, 0, b.Dx()/scale, b.Dy()/scale))
-	shadow := image.Rect(rect.Min.X/scale, (rect.Min.Y+14)/scale, rect.Max.X/scale, (rect.Max.Y+14)/scale)
+	shadow := image.Rect(rect.Min.X/scale, (rect.Min.Y+10)/scale, rect.Max.X/scale, (rect.Max.Y+10)/scale)
 	draw.DrawMask(mask, shadow, image.NewUniform(color.NRGBA{0, 0, 0, 0xFF}), image.Point{},
 		roundedMask{w: shadow.Dx(), h: shadow.Dy(), r: radius / scale}, image.Point{}, draw.Over)
+	// A wide, faint blur: a soft lift rather than a dark edge.
 	for i := 0; i < 3; i++ {
-		boxBlur(mask, 4)
+		boxBlur(mask, 8)
 	}
-	// Scale alpha down so the shadow stays soft.
 	for i := 3; i < len(mask.Pix); i += 4 {
-		mask.Pix[i] = uint8(int(mask.Pix[i]) * 110 / 255)
+		mask.Pix[i] = uint8(int(mask.Pix[i]) * 85 / 255)
 	}
 	full := image.NewNRGBA(b)
 	draw.BiLinear.Scale(full, b, mask, mask.Bounds(), draw.Src, nil)
@@ -365,13 +381,4 @@ func (m roundedMask) At(x, y int) color.Color {
 		// One-pixel antialiased edge.
 		return color.Alpha{uint8(255 * (r*r - d) / (r*r - (r-1)*(r-1)))}
 	}
-}
-
-func newShareFace(f *opentype.Font, size float64) (font.Face, error) {
-	return opentype.NewFace(f, &opentype.FaceOptions{Size: size, DPI: 72, Hinting: font.HintingFull})
-}
-
-func drawText(dst *image.NRGBA, face font.Face, src image.Image, x, y int, text string) {
-	d := font.Drawer{Dst: dst, Src: src, Face: face, Dot: fixed.P(x, y)}
-	d.DrawString(text)
 }

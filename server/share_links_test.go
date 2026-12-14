@@ -126,26 +126,6 @@ func TestGenerateShareCode(t *testing.T) {
 	}
 }
 
-func TestShareSlug(t *testing.T) {
-	cases := map[string]string{
-		"Sunday walk and talk":     "sunday-walk-and-talk",
-		"  Board games night!!  ":  "board-games-night",
-		"Café & Chai @ 7pm":        "caf-chai-7pm",
-		"भारत":                     "",
-		"🎉 Party 🎉":                "party",
-		strings.Repeat("ab ", 40):  strings.TrimRight(strings.Repeat("ab-", 20), "-"),
-		"UPPER--case__mixed  1:1 ": "upper-case-mixed-1-1",
-	}
-	for title, want := range cases {
-		if got := shareSlug(title); got != want {
-			t.Errorf("shareSlug(%q) = %q, want %q", title, got, want)
-		}
-		if got := shareSlug(title); len(got) > maxShareSlugLength {
-			t.Errorf("slug too long: %q", got)
-		}
-	}
-}
-
 func TestShareLinkCreateIsPublicAndIdempotent(t *testing.T) {
 	env := setupShareTestEnv(t)
 	avaToken := env.issueTokenForEmail(t, "ava@example.com")
@@ -156,7 +136,7 @@ func TestShareLinkCreateIsPublicAndIdempotent(t *testing.T) {
 	if !isValidShareCode(first.Code) {
 		t.Fatalf("invalid code %q", first.Code)
 	}
-	if want := "https://weifapp.com/p/" + first.Code + "/sunday-walk-and-talk"; first.URL != want {
+	if want := "https://weifapp.com/p/" + first.Code; first.URL != want {
 		t.Fatalf("url = %q, want %q", first.URL, want)
 	}
 	for _, token := range []string{avaToken, noahToken, ""} {
@@ -166,7 +146,7 @@ func TestShareLinkCreateIsPublicAndIdempotent(t *testing.T) {
 	}
 
 	t.Setenv("PUBLIC_WEB_BASE_URL", "https://staging.example.com/")
-	if got := shareEvent(t, env, eventID, ""); got.URL != "https://staging.example.com/p/"+first.Code+"/sunday-walk-and-talk" {
+	if got := shareEvent(t, env, eventID, ""); got.URL != "https://staging.example.com/p/"+first.Code {
 		t.Fatalf("base url not applied: %q", got.URL)
 	}
 
@@ -235,7 +215,7 @@ func TestSharedPlanJSON(t *testing.T) {
 	if err := json.Unmarshal([]byte(body), &share); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	if share.Code != code || share.State != "live" || !strings.HasSuffix(share.URL, "/p/"+code+"/sunday-walk-and-talk") {
+	if share.Code != code || share.State != "live" || !strings.HasSuffix(share.URL, "/p/"+code) {
 		t.Fatalf("unexpected envelope: %+v", share)
 	}
 	var location, firstName, avatar string
@@ -375,14 +355,15 @@ func TestSharePageLiveTagsAndStates(t *testing.T) {
 		t.Fatalf("get event: %v", err)
 	}
 	for _, want := range []string{
-		`<meta property="og:title" content="Sunday walk and talk · weif">`,
-		`<meta property="og:description" content="Sun 15 Dec, 7 AM · Cubbon Park · Group · Female · 20 - 35. Hosted by Ava.">`,
+		`<meta property="og:title" content="Sunday walk and talk">`,
+		`<title>Sunday walk and talk · weif</title>`,
+		`<meta property="og:description" content="Sun 15 Dec, 7 AM · Cubbon Park · Group plan · Female · 20 - 35">`,
 		`<meta property="og:image" content="https://weifapp.com/p/` + code + `/card.jpg?v=` + shareCardVersion(event) + `">`,
 		`<meta property="og:image:secure_url" content="https://weifapp.com/p/` + code + `/card.jpg?v=` + shareCardVersion(event) + `">`,
 		`<meta property="og:image:type" content="image/jpeg">`,
 		`<meta property="og:image:width" content="1200">`,
 		`<meta property="og:image:height" content="630">`,
-		`<meta property="og:url" content="https://weifapp.com/p/` + code + `/sunday-walk-and-talk">`,
+		`<meta property="og:url" content="https://weifapp.com/p/` + code + `">`,
 		`<meta name="twitter:card" content="summary_large_image">`,
 		`Sunday walk and talk</h1>`,
 		`Hosted by <b>Ava</b>`,
@@ -408,7 +389,7 @@ func TestSharePageLiveTagsAndStates(t *testing.T) {
 
 	t.Setenv("APP_STORE_ID", "6700000000")
 	_, page = getWithUA(t, env, "/p/"+code, testIPhoneUA)
-	if want := `<meta name="apple-itunes-app" content="app-id=6700000000, app-argument=https://weifapp.com/p/` + code + `/sunday-walk-and-talk">`; !strings.Contains(page, want) {
+	if want := `<meta name="apple-itunes-app" content="app-id=6700000000, app-argument=https://weifapp.com/p/` + code + `">`; !strings.Contains(page, want) {
 		t.Errorf("smart banner missing: want %s", want)
 	}
 
@@ -685,7 +666,7 @@ func TestShareDisplayFormatting(t *testing.T) {
 	if got := shareAudienceDetailLine(legacy); got != "1:1 · Male · All ages" {
 		t.Errorf("legacy detail = %q", got)
 	}
-	if got := shareAudienceCardLine(legacy); got != "1:1 · Male" {
+	if got := shareAudienceCardLine(legacy); got != "1:1 plan · Male" {
 		t.Errorf("legacy card = %q", got)
 	}
 	if got := shareAudienceStatement(legacy); got != "This plan is for men" {
@@ -700,7 +681,7 @@ func TestShareDisplayFormatting(t *testing.T) {
 	if got := shareAudienceDetailLine(groups); got != "Group · All genders · 20 to 25 years, 30 to 35 years" {
 		t.Errorf("groups detail = %q", got)
 	}
-	if got := shareAudienceCardLine(groups); got != "Group · 20-25, 30-35" {
+	if got := shareAudienceCardLine(groups); got != "Group plan · 20-25, 30-35" {
 		t.Errorf("groups card = %q", got)
 	}
 	if got := shareAudienceStatement(groups); got != "This plan is for people aged 20–25, 30–35" {
@@ -715,7 +696,7 @@ func TestShareDisplayFormatting(t *testing.T) {
 		t.Errorf("open top statement = %q", got)
 	}
 	everyone := &Event{GroupType: "Group", Gender: "Any", MinAge: 18, MaxAge: 99, AgeSelectionMode: "range"}
-	if shareAudienceStatement(everyone) != "" || shareAudienceCardLine(everyone) != "Group" || shareAudienceDetailLine(everyone) != "Group · All genders · All ages" {
+	if shareAudienceStatement(everyone) != "" || shareAudienceCardLine(everyone) != "Group plan" || shareAudienceDetailLine(everyone) != "Group · All genders · All ages" {
 		t.Errorf("unrestricted audience: %q / %q", shareAudienceCardLine(everyone), shareAudienceDetailLine(everyone))
 	}
 	if s := parseShareSchedule(openTop); s.pageDateTime() != "bad · 12:00 AM" {

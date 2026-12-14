@@ -23,7 +23,6 @@ const (
 	shareCodeLength         = 8
 	shareCodeAlphabet       = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 	shareCodeMaxAttempts    = 5
-	maxShareSlugLength      = 60
 	defaultPublicWebBaseURL = "https://weifapp.com"
 	appPackageName          = "com.whoelseisfree.app"
 
@@ -78,29 +77,6 @@ func isValidShareCode(code string) bool {
 	return true
 }
 
-// shareSlug is the human-readable tail of a share URL. It is cosmetic: links
-// resolve by code alone, so renaming a plan never breaks an old link.
-func shareSlug(title string) string {
-	var b strings.Builder
-	dash := false
-	for _, r := range strings.ToLower(title) {
-		if r < 128 && (r >= 'a' && r <= 'z' || r >= '0' && r <= '9') {
-			b.WriteRune(r)
-			dash = false
-			continue
-		}
-		if !dash && b.Len() > 0 {
-			b.WriteByte('-')
-			dash = true
-		}
-	}
-	slug := strings.Trim(b.String(), "-")
-	if len(slug) > maxShareSlugLength {
-		slug = strings.TrimRight(slug[:maxShareSlugLength], "-")
-	}
-	return slug
-}
-
 // publicWebBaseURL is the origin share links point at (PUBLIC_WEB_BASE_URL,
 // default https://weifapp.com), without a trailing slash.
 func publicWebBaseURL() string {
@@ -115,12 +91,11 @@ func sharePagePath(code string) string {
 	return "/p/" + code
 }
 
-func shareURL(code, title string) string {
-	url := publicWebBaseURL() + sharePagePath(code)
-	if slug := shareSlug(title); slug != "" {
-		url += "/" + slug
-	}
-	return url
+// shareURL is the link people share: weifapp.com/p/{code}, kept short so it
+// fits on one line in a chat. Older links carry a title slug after the code,
+// which still resolves (the slug is ignored).
+func shareURL(code string) string {
+	return publicWebBaseURL() + sharePagePath(code)
 }
 
 func normalizeJoinRequestSource(source string) any {
@@ -301,7 +276,7 @@ func (h *ShareHandler) createShare(c *gin.Context) {
 		return
 	}
 
-	code, title, err := h.repo.EnsureEventShareCode(ctx, eventID)
+	code, _, err := h.repo.EnsureEventShareCode(ctx, eventID)
 	if err != nil {
 		if errors.Is(err, ErrEventNotFound) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "event not found", "code": "event_not_found"})
@@ -310,7 +285,7 @@ func (h *ShareHandler) createShare(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create share link"})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"code": code, "url": shareURL(code, title)})
+	c.JSON(http.StatusOK, gin.H{"code": code, "url": shareURL(code)})
 }
 
 // getShare is the public plan view for the app. It never includes members,
@@ -336,7 +311,7 @@ func (h *ShareHandler) getShare(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, gin.H{
 		"code":  code,
-		"url":   shareURL(code, event.Title),
+		"url":   shareURL(code),
 		"state": shareEventState(event, h.now()),
 		"event": view,
 	})
