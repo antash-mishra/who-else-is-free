@@ -72,12 +72,12 @@ func (s shareSchedule) pageDateTime() string {
 	return strings.Join(parts, shareInfoSep)
 }
 
-// previewDateTime is "14 Dec, Sun, 7 AM" (og:description): day first, so
+// previewDateTime is "14 Dec Sun, 7 AM" (og:description): day first, so
 // "Sun 14 Dec" is not misread as the weekday of a different date.
 func (s shareSchedule) previewDateTime() string {
 	date := s.rawDate
 	if s.hasDate {
-		date = s.date.Format("2 Jan, Mon")
+		date = s.date.Format("2 Jan Mon")
 	}
 	clock := s.rawTime
 	if s.hasTime {

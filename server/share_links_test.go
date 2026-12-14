@@ -357,7 +357,7 @@ func TestSharePageLiveTagsAndStates(t *testing.T) {
 	for _, want := range []string{
 		`<meta property="og:title" content="Sunday walk and talk">`,
 		`<title>Sunday walk and talk · weif</title>`,
-		`<meta property="og:description" content="15 Dec, Sun, 7 AM · Cubbon Park · Group plan · Female · 20 - 35">`,
+		`<meta property="og:description" content="15 Dec Sun, 7 AM · Cubbon Park · Group plan · Female · 20 - 35">`,
 		`<meta property="og:image" content="https://weifapp.com/p/` + code + `/card.jpg?v=` + shareCardVersion(event) + `">`,
 		`<meta property="og:image:secure_url" content="https://weifapp.com/p/` + code + `/card.jpg?v=` + shareCardVersion(event) + `">`,
 		`<meta property="og:image:type" content="image/jpeg">`,
@@ -673,7 +673,7 @@ func TestShareDisplayFormatting(t *testing.T) {
 		t.Errorf("legacy statement = %q", got)
 	}
 	s := parseShareSchedule(legacy)
-	if s.pageDateTime() != "Mon, 14 Dec · 7:30 PM" || s.previewDateTime() != "14 Dec, Mon, 7:30 PM" {
+	if s.pageDateTime() != "Mon, 14 Dec · 7:30 PM" || s.previewDateTime() != "14 Dec Mon, 7:30 PM" {
 		t.Errorf("schedule = %q / %q", s.pageDateTime(), s.previewDateTime())
 	}
 
