@@ -321,11 +321,16 @@ func TestSharedPlanEndedState(t *testing.T) {
 		t.Fatalf("expected ended state: %d %s", resp.StatusCode, body)
 	}
 	resp, page := getWithUA(t, env, "/p/"+code, testIPhoneUA)
-	if resp.StatusCode != http.StatusOK || !strings.Contains(page, "This plan has ended") || !strings.Contains(page, "See what") {
+	if resp.StatusCode != http.StatusOK || !strings.Contains(page, `<span class="badge">Plan ended</span>`) || !strings.Contains(page, "This plan has ended. See what else is on near you.") || !strings.Contains(page, "See what") {
 		t.Fatalf("ended page: %d %s", resp.StatusCode, page)
 	}
 	if strings.Contains(page, ">Request to join<") {
 		t.Fatalf("ended page still offers Request to join")
+	}
+	// On desktop the QR code goes to the store (/p/app), not the ended plan.
+	_, desk := getWithUA(t, env, "/p/"+code, testDesktopUA)
+	if !strings.Contains(desk, "Scan with your phone camera to get weif") || !strings.Contains(desk, string(shareQRSVG("https://weifapp.com/p/app"))) {
+		t.Fatalf("ended desktop QR should point at /p/app")
 	}
 }
 
@@ -366,11 +371,10 @@ func TestSharePageLiveTagsAndStates(t *testing.T) {
 		`<meta property="og:url" content="https://weifapp.com/p/` + code + `">`,
 		`<meta name="twitter:card" content="summary_large_image">`,
 		`Sunday walk and talk</h1>`,
-		`Hosted by <b>Ava</b>`,
+		`<p class="host">Hosted by Ava</p>`,
 		`Sun, 15 Dec · 7:00 AM`,
 		`Cubbon Park, Kasturba Rd, Bengaluru`,
 		`Group · Female · 20 - 35`,
-		`This plan is for women aged 20–35`,
 		`Easy 5 km loop, then filter coffee.`,
 		`>Request to join</a>`,
 		`<main class="page phone live">`,
@@ -485,6 +489,18 @@ func TestShareStoreRedirectAndCounts(t *testing.T) {
 	resp, _ = getWithUA(t, env, "/p/zzzzzzzz/get?platform=android", testAndroidUA)
 	if resp.Header.Get("Location") != "https://play.google.com/store/apps/details?id=com.whoelseisfree.app" {
 		t.Fatalf("unknown code redirect: %q", resp.Header.Get("Location"))
+	}
+
+	// /p/app (the unavailable page's QR code) picks the store from the phone.
+	for ua, want := range map[string]string{
+		testIPhoneUA:  "https://apps.apple.com/app/id6700000000",
+		testAndroidUA: "https://play.google.com/store/apps/details?id=com.whoelseisfree.app",
+		testDesktopUA: "https://weifapp.com",
+	} {
+		resp, _ = getWithUA(t, env, "/p/app", ua)
+		if resp.StatusCode != http.StatusFound || resp.Header.Get("Location") != want {
+			t.Errorf("/p/app for %q: %d %q, want %q", ua, resp.StatusCode, resp.Header.Get("Location"), want)
+		}
 	}
 
 	if got := queryCount(t, env.db, `SELECT COUNT(1) FROM share_link_events WHERE code = ? AND kind = 'page_view'`, code); got != 1 {
@@ -674,9 +690,6 @@ func TestShareDisplayFormatting(t *testing.T) {
 	if got := shareAudienceCardLine(legacy); got != "1:1 plan · Male" {
 		t.Errorf("legacy card = %q", got)
 	}
-	if got := shareAudienceStatement(legacy); got != "This plan is for men" {
-		t.Errorf("legacy statement = %q", got)
-	}
 	s := parseShareSchedule(legacy)
 	if s.pageDateTime() != "Mon, 14 Dec · 7:30 PM" || s.previewDateTime() != "14 Dec Mon, 7:30 PM" {
 		t.Errorf("schedule = %q / %q", s.pageDateTime(), s.previewDateTime())
@@ -689,19 +702,13 @@ func TestShareDisplayFormatting(t *testing.T) {
 	if got := shareAudienceCardLine(groups); got != "Group plan · 20-25, 30-35" {
 		t.Errorf("groups card = %q", got)
 	}
-	if got := shareAudienceStatement(groups); got != "This plan is for people aged 20–25, 30–35" {
-		t.Errorf("groups statement = %q", got)
-	}
 
 	openTop := &Event{GroupType: "Group", Gender: "any", MinAge: 25, MaxAge: 99, AgeSelectionMode: "range", Time: "12:00am", EventDate: "bad"}
 	if got := shareAudienceDetailLine(openTop); got != "Group · All genders · 25+" {
 		t.Errorf("open top detail = %q", got)
 	}
-	if got := shareAudienceStatement(openTop); got != "This plan is for people aged 25+" {
-		t.Errorf("open top statement = %q", got)
-	}
 	everyone := &Event{GroupType: "Group", Gender: "Any", MinAge: 18, MaxAge: 99, AgeSelectionMode: "range"}
-	if shareAudienceStatement(everyone) != "" || shareAudienceCardLine(everyone) != "Group plan" || shareAudienceDetailLine(everyone) != "Group · All genders · All ages" {
+	if shareAudienceCardLine(everyone) != "Group plan" || shareAudienceDetailLine(everyone) != "Group · All genders · All ages" {
 		t.Errorf("unrestricted audience: %q / %q", shareAudienceCardLine(everyone), shareAudienceDetailLine(everyone))
 	}
 	if s := parseShareSchedule(openTop); s.pageDateTime() != "bad · 12:00 AM" {
@@ -711,6 +718,35 @@ func TestShareDisplayFormatting(t *testing.T) {
 
 // WhatsApp drops og:images it considers too heavy, so a card drawn from a
 // real catalog cover must stay well under 300 KB.
+func TestShareFonts(t *testing.T) {
+	env := setupShareTestEnv(t)
+	avaToken := env.issueTokenForEmail(t, "ava@example.com")
+	code := shareEvent(t, env, createShareTestEvent(t, env, avaToken, CreateEventParams{}), "").Code
+	_, page := getWithUA(t, env, "/p/"+code, testIPhoneUA)
+
+	for _, weight := range []string{"400", "500", "600"} {
+		path := "/p/fonts/inter-" + weight + ".woff2"
+		if !strings.Contains(page, "url("+path+")") {
+			t.Errorf("page does not load %s", path)
+		}
+		resp, body := getWithUA(t, env, path, testIPhoneUA)
+		if resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Type") != "font/woff2" {
+			t.Fatalf("%s: %d %q", path, resp.StatusCode, resp.Header.Get("Content-Type"))
+		}
+		if got := resp.Header.Get("Cache-Control"); got != "public, max-age=31536000, immutable" {
+			t.Errorf("%s cache-control: %q", path, got)
+		}
+		if !strings.HasPrefix(body, "wOF2") {
+			t.Errorf("%s is not a WOFF2 file", path)
+		}
+	}
+	for _, path := range []string{"/p/fonts/inter-700.woff2", "/p/fonts/missing"} {
+		if resp, _ := getWithUA(t, env, path, testIPhoneUA); resp.StatusCode != http.StatusNotFound {
+			t.Errorf("%s: %d, want 404", path, resp.StatusCode)
+		}
+	}
+}
+
 func TestShareCardJPEGSizeWithRealCover(t *testing.T) {
 	event := &Event{Title: "Badminton", CoverKey: defaultCoverKey}
 	if !shareCoverExists(event) {

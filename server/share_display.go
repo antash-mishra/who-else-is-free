@@ -219,57 +219,6 @@ func shareAudienceCardLine(event *Event) string {
 	return strings.Join(parts, shareInfoSep)
 }
 
-// shareAudienceStatement is the plain-language restriction shown on the page
-// ("This plan is for women aged 20–35"), or "" when anyone can join. The web
-// cannot know the viewer, so it is a statement, not a block.
-func shareAudienceStatement(event *Event) string {
-	who := ""
-	gender := strings.TrimSpace(event.Gender)
-	switch {
-	case gender == "" || shareIsAllGender(gender):
-	case strings.EqualFold(gender, "female"):
-		who = "women"
-	case strings.EqualFold(gender, "male"):
-		who = "men"
-	default:
-		who = strings.ToLower(gender)
-	}
-
-	ages := ""
-	if event.AgeSelectionMode == "range" {
-		switch {
-		case event.MinAge == shareAgeMin && event.MaxAge == sharePlanAgeMax:
-		case event.MaxAge == sharePlanAgeMax:
-			ages = fmt.Sprintf("%d+", event.MinAge)
-		default:
-			ages = fmt.Sprintf("%d–%d", event.MinAge, event.MaxAge)
-		}
-	} else {
-		labels := []string{}
-		for _, r := range shareAgeRanges(event) {
-			switch {
-			case r.Min == shareAgeMin && r.Max == shareAgeMax:
-			case r.Min == r.Max:
-				labels = append(labels, strconv.Itoa(r.Min))
-			default:
-				labels = append(labels, fmt.Sprintf("%d–%d", r.Min, r.Max))
-			}
-		}
-		ages = strings.Join(labels, ", ")
-	}
-
-	if who == "" && ages == "" {
-		return ""
-	}
-	if who == "" {
-		who = "people"
-	}
-	if ages == "" {
-		return "This plan is for " + who
-	}
-	return "This plan is for " + who + " aged " + ages
-}
-
 // shareCardVersion changes whenever anything drawn on the preview card
 // changes. Link previews are cached per image URL, so it is appended as ?v=
 // (and keys the on-disk card cache). Events have no updated_at column, so a
