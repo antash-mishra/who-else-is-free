@@ -178,8 +178,8 @@ Who Else Is Free is an event discovery and social coordination app.
   idempotent, random 8-char base62 `events.share_code`; ended plans get no new code, `404 event_ended`) and `GET /api/share/:code` (public; `event` is one
   `GET /api/events` item plus `host_first_name`/`host_avatar_url`; unknown or deleted → 404
   `share_unavailable`, never members, requests or chat). `/p/:code[/:slug]` serves the server-rendered page
-  (`server/share_page.go`: phones get a one-screen `100dvh` layout with a shrinking blurred-cover hero
-  and a bottom CTA; desktop UAs get a two-column card with a server-rendered QR SVG of the canonical
+  (`server/share_page.go`: phones get a fixed-size blurred-cover hero (200px cover) and a CTA
+  pinned to the bottom, the page scrolling under it on short screens; desktop UAs get a two-column card with a server-rendered QR SVG of the canonical
   link, `server/share_qr.go`), `card.jpg` the 1200x630 JPEG preview (no text: blurred backdrop plus the
   cover as a centred 460px square under the white weif logo, both inside the centre column so WhatsApp's square crop works; `card.png` serves the same JPEG for
   old links; bump `shareCardDesign` when the drawing changes; `server/share_card.go`, embedded logo PNG, cached under `/data/share-cards`), `get?platform=` the counted store redirect; `/.well-known/` AASA and

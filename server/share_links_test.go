@@ -321,11 +321,16 @@ func TestSharedPlanEndedState(t *testing.T) {
 		t.Fatalf("expected ended state: %d %s", resp.StatusCode, body)
 	}
 	resp, page := getWithUA(t, env, "/p/"+code, testIPhoneUA)
-	if resp.StatusCode != http.StatusOK || !strings.Contains(page, "This plan has ended") || !strings.Contains(page, "See what") {
+	if resp.StatusCode != http.StatusOK || !strings.Contains(page, `<span class="badge">Plan ended</span>`) || !strings.Contains(page, "This plan has ended. See what else is on near you.") || !strings.Contains(page, "See what") {
 		t.Fatalf("ended page: %d %s", resp.StatusCode, page)
 	}
 	if strings.Contains(page, ">Request to join<") {
 		t.Fatalf("ended page still offers Request to join")
+	}
+	// On desktop the QR code goes to the store (/p/app), not the ended plan.
+	_, desk := getWithUA(t, env, "/p/"+code, testDesktopUA)
+	if !strings.Contains(desk, "Scan with your phone camera to get weif") || !strings.Contains(desk, string(shareQRSVG("https://weifapp.com/p/app"))) {
+		t.Fatalf("ended desktop QR should point at /p/app")
 	}
 }
 
@@ -484,6 +489,18 @@ func TestShareStoreRedirectAndCounts(t *testing.T) {
 	resp, _ = getWithUA(t, env, "/p/zzzzzzzz/get?platform=android", testAndroidUA)
 	if resp.Header.Get("Location") != "https://play.google.com/store/apps/details?id=com.whoelseisfree.app" {
 		t.Fatalf("unknown code redirect: %q", resp.Header.Get("Location"))
+	}
+
+	// /p/app (the unavailable page's QR code) picks the store from the phone.
+	for ua, want := range map[string]string{
+		testIPhoneUA:  "https://apps.apple.com/app/id6700000000",
+		testAndroidUA: "https://play.google.com/store/apps/details?id=com.whoelseisfree.app",
+		testDesktopUA: "https://weifapp.com",
+	} {
+		resp, _ = getWithUA(t, env, "/p/app", ua)
+		if resp.StatusCode != http.StatusFound || resp.Header.Get("Location") != want {
+			t.Errorf("/p/app for %q: %d %q, want %q", ua, resp.StatusCode, resp.Header.Get("Location"), want)
+		}
 	}
 
 	if got := queryCount(t, env.db, `SELECT COUNT(1) FROM share_link_events WHERE code = ? AND kind = 'page_view'`, code); got != 1 {

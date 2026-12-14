@@ -17,8 +17,9 @@ code (`/p/{code}/{slug}`); it is ignored when resolving, so those links keep wor
 | `GET /p/:code`, `GET /p/:code/:slug`          | public  | Server-rendered page (live, ended, unavailable with 404). Open Graph tags, Smart App Banner, platform-aware "Request to join".                                                                                                                                                                                       |
 | `GET /p/:code/card.jpg`                       | public  | 1200x630 JPEG preview image (quality 80, about 40-120 KB), cached in `/data/share-cards` (`server/.data/share-cards` locally, `SHARE_CARDS_DIR` overrides). `card.png` serves the same JPEG so links shared before the switch keep their preview. Falls back to the gradient when the cover file is missing.         |
 | `GET /p/:code/cover`                          | public  | The plan's cover (uploaded photo or catalog cover) for the page, so the Worker only forwards `/p/*`.                                                                                                                                                                                                                 |
-| `GET /p/fonts/inter-{400,500,600}.woff2`      | public  | Inter for the page (the app's font), Latin WOFF2 subsets embedded from `server/share_assets` (`server/share_fonts.go`), cached for a year. |
+| `GET /p/fonts/inter-{400,500,600}.woff2`      | public  | Inter for the page (the app's font), Latin WOFF2 subsets embedded from `server/share_assets` (`server/share_fonts.go`), cached for a year.                                                                                                                                                                           |
 | `GET /p/:code/get?platform=ios\|android`      | public  | Counts a store tap, then 302s to the App Store, or Play with `referrer=plan%3D{code}`.                                                                                                                                                                                                                               |
+| `GET /p/app`                                  | public  | 302 to the App Store (iPhone), Google Play (Android) or the website (anything else). The unavailable page's QR code. Not counted.                                                                                                                                                                                    |
 | `GET /.well-known/apple-app-site-association` | public  | applinks for `{APPLE_TEAM_ID}.com.whoelseisfree.app`, `/p/*`. 404 without `APPLE_TEAM_ID`.                                                                                                                                                                                                                           |
 | `GET /.well-known/assetlinks.json`            | public  | `com.whoelseisfree.app` with `ANDROID_CERT_SHA256`. 404 without a valid fingerprint.                                                                                                                                                                                                                                 |
 
@@ -48,12 +49,14 @@ hash: bump it whenever the drawing changes so crawlers fetch the new image.
 The title, "Hosted by" line and Plan details use the app's Event Details type, colours and icons
 (`EventDetailsScreen.styles.ts`, `assets/event-details/*.svg`) in Inter.
 
-Layout: phones (iOS/Android user agents) get a single screen with no scrolling, after the design
-mock: a hero band sized for a 200px cover (`--hero-h` in `share_page.go`: equal top and bottom
+Layout: phones (iOS/Android user agents) get, after the design mock, a hero band sized for a 200px cover (`--hero-h` in `share_page.go`: equal top and bottom
 padding, the white weif logo centred above the cover) showing the blurred cover with the cover
 centred as a rounded square, then the title (2 lines), "Hosted by",
 a compact "Plan details" list (place and description clamped to 2 lines) and the CTA pinned at the
-bottom above the safe-area inset. On short screens only the hero shrinks. Desktop user agents get
+bottom above the safe-area inset. The hero never changes size: when the screen is too short for
+everything, the cover and details scroll under the pinned CTA. Without a cover the hero shows the
+app's loading screen instead (the white logo on its blue gradient); an ended plan greys the cover
+and adds a frosted "Plan ended" chip at its bottom plus a line above the CTA. Desktop user agents get
 a centred two-column card: the plan on the left and "Get weif on your phone" on the right, with an
 inline SVG QR code of the canonical `https://weifapp.com/p/{code}` link (`server/share_qr.go`,
 `rsc.io/qr`, rendered server-side, no JavaScript) and the store buttons; it collapses to one column

@@ -170,6 +170,11 @@ type sharePageData struct {
 
 func (h *ShareWebHandler) page(c *gin.Context) {
 	code := c.Param("code")
+	// /p/app never collides with a plan: codes are 8 characters.
+	if code == shareAppPath {
+		appStoreRedirect(c)
+		return
+	}
 	ctx, cancel := context.WithTimeout(c.Request.Context(), requestTimeout)
 	defer cancel()
 
@@ -237,7 +242,6 @@ func buildSharePageData(event *Event, code, platform string, now time.Time) shar
 
 	if shareEventState(event, now) == shareStateEnded {
 		data.State = sharePageStateEnded
-		data.Notice = "This plan has ended"
 		data.PrimaryLabel = "See what's on"
 	}
 
@@ -251,6 +255,11 @@ func buildSharePageData(event *Event, code, platform string, now time.Time) shar
 		data.Desktop = true
 		data.QRSVG = shareQRSVG(publicWebBaseURL() + sharePagePath(code))
 		data.QRCaption = "Scan with your phone camera to open this plan"
+		if data.State == sharePageStateEnded {
+			// Nothing left to open: a scan goes straight to the store.
+			data.QRSVG = shareQRSVG(publicWebBaseURL() + sharePagePath(shareAppPath))
+			data.QRCaption = "Scan with your phone camera to get weif"
+		}
 		data.PrimaryLabel = ""
 		data.StoreButtons = []shareStoreButton{
 			{Label: "App Store", Href: template.URL(sharePagePath(code) + "/get?platform=" + sharePlatformIOS)},
@@ -259,7 +268,7 @@ func buildSharePageData(event *Event, code, platform string, now time.Time) shar
 		if data.State == sharePageStateLive {
 			data.Footnote = "Get weif on your phone to request to join."
 		} else {
-			data.Footnote = "Get weif on your phone to see what's on."
+			data.Footnote = "This plan has ended. Get weif to see what else is on near you."
 		}
 	}
 	return data
@@ -286,7 +295,8 @@ func unavailableSharePageData(platform string) sharePageData {
 		data.PrimaryHref = template.URL(playStoreURL(""))
 	default:
 		data.Desktop = true
-		data.QRSVG = shareQRSVG(publicWebBaseURL())
+		// A scan goes straight to the phone's store, not the website.
+		data.QRSVG = shareQRSVG(publicWebBaseURL() + sharePagePath(shareAppPath))
 		data.QRCaption = "Scan with your phone camera to get weif"
 		data.PrimaryLabel = ""
 		data.StoreButtons = []shareStoreButton{
@@ -345,6 +355,26 @@ func (h *ShareWebHandler) cover(c *gin.Context) {
 	c.Header("X-Content-Type-Options", "nosniff")
 	c.Header("Content-Type", contentType)
 	c.File(path)
+}
+
+// shareAppPath is /p/app, the "get weif" link: the unavailable page's QR
+// code points at it so a scan lands straight in the right store.
+const shareAppPath = "app"
+
+// appStoreRedirect sends a phone to its store (iPhone: App Store, Android:
+// Google Play) and anything else to the website. It needs no plan, so it
+// records nothing.
+func appStoreRedirect(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	c.Header("Vary", "User-Agent")
+	switch detectSharePlatform(c.GetHeader("User-Agent")) {
+	case sharePlatformIOS:
+		c.Redirect(http.StatusFound, appStoreURL())
+	case sharePlatformAndroid:
+		c.Redirect(http.StatusFound, playStoreURL(""))
+	default:
+		c.Redirect(http.StatusFound, publicWebBaseURL())
+	}
 }
 
 // storeRedirect counts a store tap, then sends the visitor to the store. An
@@ -487,18 +517,19 @@ var sharePageTemplate = template.Must(template.New("share").Parse(`<!doctype htm
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:#fff;color:#000;font:16px/1.4 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
 a{-webkit-tap-highlight-color:transparent}
-.hero{--pad:36px;--logo-gap:24px;--cover:200px;--hero-h:calc(2 * var(--pad) + 20px + var(--logo-gap) + var(--cover));position:relative;overflow:hidden;background:linear-gradient(135deg,#ec4899,#6d28d9)}
+.hero{--pad:36px;--logo-gap:24px;--cover:200px;--hero-h:calc(2 * var(--pad) + 20px + var(--logo-gap) + var(--cover));position:relative;overflow:hidden;--splash:linear-gradient(180deg,#4798f3 0%,#5097ea 25%,#3b81ea 45%,#2961e4 72%,#2151df 100%);background:var(--splash)}
 .hero .bg{position:absolute;inset:-48px;width:calc(100% + 96px);height:calc(100% + 96px);object-fit:cover;filter:blur(28px) saturate(1.15) brightness(.62)}
 .hero .art{position:absolute;top:calc(var(--pad) + 20px + var(--logo-gap));left:50%;height:calc(100% - 2 * var(--pad) - 20px - var(--logo-gap));aspect-ratio:1/1;width:auto;transform:translateX(-50%);object-fit:cover;border-radius:18px;box-shadow:0 12px 32px rgba(0,0,0,.35)}
-/* No cover means no logo above it either: centre the gradient tile, at the
-   size a cover would have. */
-.hero .art.blank{top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#6d28d9,#ec4899);color:#fff;font-weight:600;font-size:28px;letter-spacing:-.5px}
+/* No cover: the app's loading screen instead, the white logo centred on its
+   blue gradient (colours sampled from it, top to bottom). */
+.hero .splash{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:var(--splash)}
+.hero .splash svg{display:block;width:min(184px,50%);height:auto}
 .brand{position:absolute;top:var(--pad);left:50%;transform:translateX(-50%);line-height:0;filter:drop-shadow(0 1px 6px rgba(0,0,0,.3))}
 .brand svg{display:block;width:56px;height:20px}
 .info{padding:16px 20px 0}
 /* Title, host line and Plan details follow the app's Event Details
    (EventDetailsScreen.styles.ts) and use its icons (assets/event-details). */
-h1{margin:0;font-size:29px;line-height:36px;font-weight:600;letter-spacing:-.5px;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+h1{margin:0;font-size:29px;line-height:36px;font-weight:600;letter-spacing:-.5px;overflow-wrap:anywhere;text-wrap:balance;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .host{margin:6px 0 0;color:#707070;font-size:15px;line-height:20px;letter-spacing:-.3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .details{margin-top:20px;padding-top:24px;border-top:1px solid #e6e6e6}
 .details h2{margin:0;font-size:17px;line-height:20px;font-weight:500;letter-spacing:-.3px}
@@ -511,8 +542,14 @@ h1{margin:0;font-size:29px;line-height:36px;font-weight:600;letter-spacing:-.5px
 .rows .text{min-width:0;overflow-wrap:anywhere}
 .clamp{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .desc{white-space:pre-line}
-.notice{margin:14px 0 0;font-weight:600;font-size:17px;text-align:center}
-.lead{margin:8px 0 0;color:#71717a;font-size:15px}
+/* The two-line clamp is for plan titles; a fixed message always shows in full. */
+h1.full{display:block;overflow:visible}
+/* Ended: a light frosted "Plan ended" chip centred at the bottom of the
+   greyed cover (the cover ends --pad above the hero's bottom), and a line
+   above the button saying what to do next. */
+.badge{position:absolute;bottom:calc(var(--pad) + 10px);left:50%;transform:translateX(-50%);padding:5px 12px;border-radius:999px;background:rgba(255,255,255,.65);-webkit-backdrop-filter:blur(20px) saturate(1.4);backdrop-filter:blur(20px) saturate(1.4);color:#000;font-size:13px;line-height:18px;font-weight:500;letter-spacing:-.1px;white-space:nowrap}
+.endnote{margin:0 0 10px;text-align:center;color:#707070;font-size:13px;line-height:18px;letter-spacing:-.1px}
+.lead{margin:8px 0 0;color:#71717a;font-size:15px;text-wrap:balance}
 .ended .hero .bg,.ended .hero .art{filter:grayscale(.7)}
 .ended .hero .bg{filter:blur(28px) grayscale(.7) brightness(.62)}
 .ended .details{opacity:.55}
@@ -520,17 +557,14 @@ h1{margin:0;font-size:29px;line-height:36px;font-weight:600;letter-spacing:-.5px
 .stores{display:flex;gap:10px}
 .stores a{flex:1;padding:13px 10px;border-radius:999px;background:#111113;color:#fff;text-align:center;font-weight:500;font-size:15px;text-decoration:none;white-space:nowrap}
 .foot{margin:8px 0 0;text-align:center;color:#71717a;font-size:13px}
-/* Phone: everything on one screen. The hero is sized for a 200px cover
-   (--hero-h) and is the only part that shrinks when the screen is short. */
-.phone{display:flex;flex-direction:column;height:100vh;height:100dvh;max-width:520px;margin:0 auto;background:#fff}
-.phone .hero{flex:0 1 var(--hero-h);min-height:120px;max-height:360px}
-.phone .info{flex:none}
-.phone .actions{flex:none;margin-top:auto;padding:12px 20px calc(14px + env(safe-area-inset-bottom))}
+/* Phone: the cover keeps its fixed size (--hero-h, a 200px cover) on every
+   screen. The button stays pinned to the bottom; when the screen is too
+   short for everything, the cover and details scroll beneath it. */
+.phone{display:flex;flex-direction:column;min-height:100vh;min-height:100dvh;max-width:520px;margin:0 auto;background:#fff}
+.phone .hero{flex:none;height:var(--hero-h)}
+.phone .info{flex:none;padding-bottom:40px}
+.phone .actions{flex:none;position:sticky;bottom:0;margin-top:auto;padding:12px 20px calc(14px + env(safe-area-inset-bottom));background:#fff}
 .phone.unavailable .info{padding-top:28px;text-align:center}
-/* Short screens: tighter spacing around the cover, so the shrinking hero
-   gives up padding before the cover itself. */
-@media (max-height:560px){.phone .hero{--pad:16px;--logo-gap:12px}.phone .info{padding-top:12px}h1{font-size:24px;line-height:30px}.details{margin-top:12px;padding-top:12px}.rows{padding-top:6px}.phone .rows li{padding:2px 0}}
-@media (max-height:420px){.phone{height:auto;min-height:100vh;min-height:100dvh}}
 @media (min-width:600px){body:has(.phone){background:#f4f4f5}}
 /* Desktop: the plan on the left, the QR code and store buttons on the right. */
 body:has(.desk){background:#f4f4f5}
@@ -571,6 +605,9 @@ body:has(.desk){background:#f4f4f5}
 <main class="page phone {{.State}}">
 {{template "plan" .}}
 <div class="actions">
+{{- if eq .State "ended"}}
+<p class="endnote">This plan has ended. See what else is on near you.</p>
+{{- end}}
 {{- if .PrimaryLabel}}
 <a class="cta" href="{{.PrimaryHref}}"{{if .CopyLink}} data-copy-link="{{.CopyLink}}"{{end}}>{{.PrimaryLabel}}</a>
 {{- end}}
@@ -618,19 +655,23 @@ document.querySelectorAll("a[data-copy-link]").forEach(function (a) {
 {{- end}}
 </body>
 </html>
+{{- define "logo"}}<svg width="56" height="20" aria-hidden="true" focusable="false" viewBox="0 0 187 67" fill="none" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" clip-rule="evenodd" d="M128.981 2.46868C126.351 1.97565 123.168 5.28881 120.375 11.0743C117.582 16.8598 115.023 25.7397 113.741 34.0227C112.46 42.3056 112.495 50.2389 113.383 56.2539C114.27 62.2689 115.986 66.4049 118.582 66.8316C121.178 67.2583 124.719 64.1065 127.546 58.5846C130.374 53.0626 132.686 44.9285 134.001 36.7119C135.315 28.4953 135.637 20.0421 134.718 13.7636C133.798 7.48504 131.611 2.96171 128.981 2.46868Z" fill="white"/><path d="M0.34295 23.4412C1.39535 13.2524 2.85292 1.03066 9.30715 1.03066C15.7614 1.03066 14.4167 21.729 19.3471 21.8276C24.2774 21.9262 25.8013 0.413177 35.7356 1.03066C42.4747 1.44954 39.5488 22.8674 42.4747 23.2619C45.4006 23.6563 48.9302 -3.03022 58.8052 0.285274C64.8738 2.32281 61.4941 26.0125 56.8174 39.0389C52.8409 50.115 44.9345 61.9011 39.2476 64.4972C33.5607 67.0932 30.6957 56.4778 26.3893 56.6087C22.0829 56.7396 19.8365 64.5904 15.7614 65.2143C11.6863 65.8382 6.39737 64.2677 3.57006 56.6087C0.742753 48.9497 -0.709447 33.6299 0.34295 23.4412Z" fill="white"/><path fill-rule="evenodd" clip-rule="evenodd" d="M182.715 2.0283C178.64 0.253391 169.385 -1.12172 163.173 1.31117C156.961 3.74405 152.774 8.19567 148.83 15.2953C144.886 22.395 141.79 31.1942 141.659 40.0365C141.528 48.8788 144.925 59.5785 148.113 63.5227C151.301 67.467 155.5 65.6598 159.049 61.5506C162.599 57.4414 163.662 45.8776 167.476 41.1122C171.289 36.3469 176.96 37.5374 179.846 35.5544C182.732 33.5714 182.349 28.9745 179.129 26.7695C175.909 24.5645 167.042 24.8207 168.193 21.9288C169.344 19.037 182.742 14.6409 185.404 10.9925C188.066 7.34407 186.79 3.80321 182.715 2.0283Z" fill="white"/><path fill-rule="evenodd" clip-rule="evenodd" d="M102.432 2.12285C97.7655 0.118457 89.574 0.25292 83.4282 3.73641C77.2823 7.2199 72.1924 13.009 68.9062 21.127C65.6199 29.2449 64.0529 40.1311 65.4998 48.0196C66.9466 55.9081 71.963 61.2633 76.7947 64.1551C81.6264 67.047 86.7593 66.1954 91.8545 63.7966C96.9498 61.3977 102.513 55.5369 104.584 51.0674C106.654 46.5978 106.253 41.0962 103.149 39.4139C100.046 37.7316 90.6318 41.4488 90.5995 39.7725C90.5673 38.0962 103.687 34.0354 102.97 30.2704C103.149 25.6987 92.2041 24.5244 93.2888 21.6648C94.3735 18.8052 107.289 18.9548 108.886 14.6727C110.484 10.3906 107.099 4.12725 102.432 2.12285Z" fill="white"/></svg>{{end}}
 {{- define "plan"}}
 <div class="hero">
 {{- if .HasCover}}
 <img class="bg" src="{{.CoverURL}}" alt="" aria-hidden="true">
 <img class="art" src="{{.CoverURL}}" alt="">
-<div class="brand" role="img" aria-label="weif"><svg width="56" height="20" aria-hidden="true" focusable="false" viewBox="0 0 187 67" fill="none" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" clip-rule="evenodd" d="M128.981 2.46868C126.351 1.97565 123.168 5.28881 120.375 11.0743C117.582 16.8598 115.023 25.7397 113.741 34.0227C112.46 42.3056 112.495 50.2389 113.383 56.2539C114.27 62.2689 115.986 66.4049 118.582 66.8316C121.178 67.2583 124.719 64.1065 127.546 58.5846C130.374 53.0626 132.686 44.9285 134.001 36.7119C135.315 28.4953 135.637 20.0421 134.718 13.7636C133.798 7.48504 131.611 2.96171 128.981 2.46868Z" fill="white"/><path d="M0.34295 23.4412C1.39535 13.2524 2.85292 1.03066 9.30715 1.03066C15.7614 1.03066 14.4167 21.729 19.3471 21.8276C24.2774 21.9262 25.8013 0.413177 35.7356 1.03066C42.4747 1.44954 39.5488 22.8674 42.4747 23.2619C45.4006 23.6563 48.9302 -3.03022 58.8052 0.285274C64.8738 2.32281 61.4941 26.0125 56.8174 39.0389C52.8409 50.115 44.9345 61.9011 39.2476 64.4972C33.5607 67.0932 30.6957 56.4778 26.3893 56.6087C22.0829 56.7396 19.8365 64.5904 15.7614 65.2143C11.6863 65.8382 6.39737 64.2677 3.57006 56.6087C0.742753 48.9497 -0.709447 33.6299 0.34295 23.4412Z" fill="white"/><path fill-rule="evenodd" clip-rule="evenodd" d="M182.715 2.0283C178.64 0.253391 169.385 -1.12172 163.173 1.31117C156.961 3.74405 152.774 8.19567 148.83 15.2953C144.886 22.395 141.79 31.1942 141.659 40.0365C141.528 48.8788 144.925 59.5785 148.113 63.5227C151.301 67.467 155.5 65.6598 159.049 61.5506C162.599 57.4414 163.662 45.8776 167.476 41.1122C171.289 36.3469 176.96 37.5374 179.846 35.5544C182.732 33.5714 182.349 28.9745 179.129 26.7695C175.909 24.5645 167.042 24.8207 168.193 21.9288C169.344 19.037 182.742 14.6409 185.404 10.9925C188.066 7.34407 186.79 3.80321 182.715 2.0283Z" fill="white"/><path fill-rule="evenodd" clip-rule="evenodd" d="M102.432 2.12285C97.7655 0.118457 89.574 0.25292 83.4282 3.73641C77.2823 7.2199 72.1924 13.009 68.9062 21.127C65.6199 29.2449 64.0529 40.1311 65.4998 48.0196C66.9466 55.9081 71.963 61.2633 76.7947 64.1551C81.6264 67.047 86.7593 66.1954 91.8545 63.7966C96.9498 61.3977 102.513 55.5369 104.584 51.0674C106.654 46.5978 106.253 41.0962 103.149 39.4139C100.046 37.7316 90.6318 41.4488 90.5995 39.7725C90.5673 38.0962 103.687 34.0354 102.97 30.2704C103.149 25.6987 92.2041 24.5244 93.2888 21.6648C94.3735 18.8052 107.289 18.9548 108.886 14.6727C110.484 10.3906 107.099 4.12725 102.432 2.12285Z" fill="white"/></svg></div>
+<div class="brand" role="img" aria-label="weif">{{template "logo"}}</div>
 {{- else}}
-<div class="art blank" aria-hidden="true">weif</div>
+<div class="splash" role="img" aria-label="weif">{{template "logo"}}</div>
+{{- end}}
+{{- if eq .State "ended"}}
+<span class="badge">Plan ended</span>
 {{- end}}
 </div>
 <div class="info">
 {{- if eq .State "unavailable"}}
-<h1>{{.Notice}}</h1>
+<h1 class="full">{{.Notice}}</h1>
 <p class="lead">See what people near you are up to on weif.</p>
 {{- else}}
 <h1>{{.Title}}</h1>
@@ -646,9 +687,6 @@ document.querySelectorAll("a[data-copy-link]").forEach(function (a) {
 {{- if .Description}}<li><span class="ic"><svg width="20" height="20" aria-hidden="true" focusable="false" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M3.5 5.69922H15.5" stroke="#707070" stroke-width="1.71189" stroke-linecap="round"/><path d="M3.5 10H15.5" stroke="#707070" stroke-width="1.71189" stroke-linecap="round"/><path d="M3.5 14.3008H11.6818" stroke="#707070" stroke-width="1.71189" stroke-linecap="round"/></svg></span><span class="text clamp desc">{{.Description}}</span></li>{{end}}
 </ul>
 </div>
-{{- if .Notice}}
-<p class="notice">{{.Notice}}</p>
-{{- end}}
 {{- end}}
 </div>
 {{- end}}
