@@ -125,14 +125,14 @@ describe('EventActionBadge', () => {
         <EventActionBadge
           visible
           label="Plan created"
-          detail="Invite friends who might want to come."
+          detail="Invite friends to join."
           action={{ label: 'Share with friends', onPress, testID: 'toast-action' }}
         />,
       );
       const surface = getByTestId('action-toast-surface');
-      expect(
-        surface.findAllByProps({ children: 'Invite friends who might want to come.' }),
-      ).toContain(getByText('Invite friends who might want to come.'));
+      expect(surface.findAllByProps({ children: 'Invite friends to join.' })).toContain(
+        getByText('Invite friends to join.'),
+      );
       expect(surface.findAllByProps({ testID: 'toast-action' }).length).toBeGreaterThan(0);
       fireEvent.press(getByTestId('toast-action'));
       expect(onPress).toHaveBeenCalledTimes(1);

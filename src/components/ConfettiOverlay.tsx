@@ -22,7 +22,7 @@ const CONFETTI_COLORS = [
 // Two cannons, one in each bottom corner, firing towards the top centre (the
 // library's default target). Rectangles mixed with round dots, flat colour,
 // fading out as they settle.
-const PIECES_PER_CANNON = 150;
+const PIECES_PER_CANNON = 90;
 const CANNON_SPEED = 3;
 // The library sizes the animation from its physics: pieces fall at a terminal speed
 // of gravity x height / drag, so half the default gravity (3) roughly doubles the

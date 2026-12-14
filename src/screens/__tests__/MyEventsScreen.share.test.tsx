@@ -98,7 +98,7 @@ describe('MyEventsScreen plan created toast', () => {
     render(<MyEventsScreen />);
 
     await waitFor(() => expect(screen.getByText('Plan created')).toBeTruthy());
-    expect(screen.getByText('Invite friends who might want to come.')).toBeTruthy();
+    expect(screen.getByText('Invite friends to join.')).toBeTruthy();
     expect(mockSetParams).toHaveBeenCalledWith({
       showEventCreatedBadge: false,
       createdEventId: undefined,

@@ -324,7 +324,7 @@ const MyEventsScreen = () => {
           <EventActionBadge
             visible={showEventCreatedBadge}
             label="Plan created"
-            detail="Invite friends who might want to come."
+            detail="Invite friends to join."
             action={createdBadgeAction}
             onHidden={() => {
               setShowEventCreatedBadge(false);
