@@ -39,8 +39,9 @@ const resolvePlanStart = ({
 };
 
 /**
- * Plan time for share messages, in the sharer's time zone: `Sun 14 Dec, 7 AM`
- * (`7:30 AM` keeps its minutes). Same weekday/day/month parts and 12-hour
+ * Plan time for share messages, in the sharer's time zone: `14 Dec, Sun, 7 AM`
+ * (`7:30 AM` keeps its minutes). Day first: "Sun 14 Dec" was misread as a
+ * weekday plus a different date. Matches the link preview's date. Same weekday/day/month parts and 12-hour
  * clock as the app's other date labels, written as prose for a chat message.
  */
 export const formatPlanShareDateTime = (
@@ -53,7 +54,7 @@ export const formatPlanShareDateTime = (
   const { date, hasTime } = start;
   const weekday = date.toLocaleString('en-US', { weekday: 'short' });
   const month = date.toLocaleString('en-US', { month: 'short' });
-  const dayLabel = `${weekday} ${date.getDate()} ${month}`;
+  const dayLabel = `${date.getDate()} ${month}, ${weekday}`;
   if (!hasTime) {
     return dayLabel;
   }
