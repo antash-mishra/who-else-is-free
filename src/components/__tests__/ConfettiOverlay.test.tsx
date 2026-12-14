@@ -58,7 +58,7 @@ describe('ConfettiOverlay', () => {
     ]);
     expect(view.getAllByTestId('cannon-flake')).toHaveLength(4);
     for (const origin of view.getAllByTestId('cannon-origin')) {
-      expect(origin.props.count).toBe(150);
+      expect(origin.props.count).toBe(90);
     }
   });
 
