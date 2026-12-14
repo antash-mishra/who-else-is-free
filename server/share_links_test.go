@@ -370,7 +370,6 @@ func TestSharePageLiveTagsAndStates(t *testing.T) {
 		`Sun, 15 Dec · 7:00 AM`,
 		`Cubbon Park, Kasturba Rd, Bengaluru`,
 		`Group · Female · 20 - 35`,
-		`This plan is for women aged 20–35`,
 		`Easy 5 km loop, then filter coffee.`,
 		`>Request to join</a>`,
 		`<main class="page phone live">`,
@@ -674,9 +673,6 @@ func TestShareDisplayFormatting(t *testing.T) {
 	if got := shareAudienceCardLine(legacy); got != "1:1 plan · Male" {
 		t.Errorf("legacy card = %q", got)
 	}
-	if got := shareAudienceStatement(legacy); got != "This plan is for men" {
-		t.Errorf("legacy statement = %q", got)
-	}
 	s := parseShareSchedule(legacy)
 	if s.pageDateTime() != "Mon, 14 Dec · 7:30 PM" || s.previewDateTime() != "14 Dec Mon, 7:30 PM" {
 		t.Errorf("schedule = %q / %q", s.pageDateTime(), s.previewDateTime())
@@ -689,19 +685,13 @@ func TestShareDisplayFormatting(t *testing.T) {
 	if got := shareAudienceCardLine(groups); got != "Group plan · 20-25, 30-35" {
 		t.Errorf("groups card = %q", got)
 	}
-	if got := shareAudienceStatement(groups); got != "This plan is for people aged 20–25, 30–35" {
-		t.Errorf("groups statement = %q", got)
-	}
 
 	openTop := &Event{GroupType: "Group", Gender: "any", MinAge: 25, MaxAge: 99, AgeSelectionMode: "range", Time: "12:00am", EventDate: "bad"}
 	if got := shareAudienceDetailLine(openTop); got != "Group · All genders · 25+" {
 		t.Errorf("open top detail = %q", got)
 	}
-	if got := shareAudienceStatement(openTop); got != "This plan is for people aged 25+" {
-		t.Errorf("open top statement = %q", got)
-	}
 	everyone := &Event{GroupType: "Group", Gender: "Any", MinAge: 18, MaxAge: 99, AgeSelectionMode: "range"}
-	if shareAudienceStatement(everyone) != "" || shareAudienceCardLine(everyone) != "Group plan" || shareAudienceDetailLine(everyone) != "Group · All genders · All ages" {
+	if shareAudienceCardLine(everyone) != "Group plan" || shareAudienceDetailLine(everyone) != "Group · All genders · All ages" {
 		t.Errorf("unrestricted audience: %q / %q", shareAudienceCardLine(everyone), shareAudienceDetailLine(everyone))
 	}
 	if s := parseShareSchedule(openTop); s.pageDateTime() != "bad · 12:00 AM" {

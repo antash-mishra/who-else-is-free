@@ -140,24 +140,23 @@ type sharePageData struct {
 	Desktop bool
 	// PageTitle is the browser tab; OGTitle is the link preview, which
 	// already shows weifapp.com under it.
-	PageTitle         string
-	OGTitle           string
-	OGDescription     string
-	OGImage           string
-	OGURL             string
-	SmartBanner       string
-	CoverURL          string
-	HasCover          bool
-	Title             string
-	HostFirstName     string
-	DateTime          string
-	Location          string
-	Audience          string
-	AudienceStatement string
-	Description       string
-	Notice            string
-	PrimaryLabel      string
-	PrimaryHref       template.URL
+	PageTitle     string
+	OGTitle       string
+	OGDescription string
+	OGImage       string
+	OGURL         string
+	SmartBanner   string
+	CoverURL      string
+	HasCover      bool
+	Title         string
+	HostFirstName string
+	DateTime      string
+	Location      string
+	Audience      string
+	Description   string
+	Notice        string
+	PrimaryLabel  string
+	PrimaryHref   template.URL
 	// CopyLink is copied to the clipboard when the iOS store button is
 	// tapped, so the app can reopen the plan on first launch.
 	CopyLink     string
@@ -217,21 +216,20 @@ func buildSharePageData(event *Event, code, platform string, now time.Time) shar
 	ogDescription := strings.Join(descParts, shareInfoSep)
 
 	data := sharePageData{
-		State:             sharePageStateLive,
-		PageTitle:         event.Title + " · weif",
-		OGTitle:           event.Title,
-		OGDescription:     ogDescription,
-		OGImage:           publicWebBaseURL() + sharePagePath(code) + "/card.jpg?v=" + shareCardVersion(event),
-		OGURL:             link,
-		CoverURL:          sharePagePath(code) + "/cover",
-		Title:             event.Title,
-		HostFirstName:     firstName,
-		DateTime:          schedule.pageDateTime(),
-		Location:          strings.TrimSpace(event.Location),
-		Audience:          shareAudienceDetailLine(event),
-		AudienceStatement: shareAudienceStatement(event),
-		Description:       strings.TrimSpace(event.Description),
-		PrimaryLabel:      "Request to join",
+		State:         sharePageStateLive,
+		PageTitle:     event.Title + " · weif",
+		OGTitle:       event.Title,
+		OGDescription: ogDescription,
+		OGImage:       publicWebBaseURL() + sharePagePath(code) + "/card.jpg?v=" + shareCardVersion(event),
+		OGURL:         link,
+		CoverURL:      sharePagePath(code) + "/cover",
+		Title:         event.Title,
+		HostFirstName: firstName,
+		DateTime:      schedule.pageDateTime(),
+		Location:      strings.TrimSpace(event.Location),
+		Audience:      shareAudienceDetailLine(event),
+		Description:   strings.TrimSpace(event.Description),
+		PrimaryLabel:  "Request to join",
 	}
 	if id := appStoreID(); id != "" {
 		data.SmartBanner = "app-id=" + id + ", app-argument=" + link
@@ -511,7 +509,6 @@ h1{margin:0;font-size:29px;line-height:36px;font-weight:600;letter-spacing:-.5px
 .rows .text{min-width:0;overflow-wrap:anywhere}
 .clamp{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .desc{white-space:pre-line}
-.statement{display:block;color:#707070;font-size:13px;line-height:18px;letter-spacing:-.2px}
 .notice{margin:14px 0 0;font-weight:600;font-size:17px;text-align:center}
 .lead{margin:8px 0 0;color:#71717a;font-size:15px}
 .ended .hero .bg,.ended .hero .art{filter:grayscale(.7)}
@@ -641,7 +638,7 @@ document.querySelectorAll("a[data-copy-link]").forEach(function (a) {
 <ul class="rows">
 {{- if .Location}}<li><span class="ic"><svg width="20" height="20" aria-hidden="true" focusable="false" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M10.7139 17.6021C14.2445 15.8017 17 12.8204 17 9.19531C17 5.32932 13.866 2.19531 10 2.19531C6.134 2.19531 3 5.32932 3 9.19531C3 12.8204 5.75545 15.8017 9.28609 17.6021C9.7347 17.8308 10.2653 17.8308 10.7139 17.6021Z" stroke="#707070" stroke-width="1.58308" stroke-linecap="round" stroke-linejoin="round"/><path d="M12.625 9.19531C12.625 10.6451 11.4498 11.8203 10 11.8203C8.55021 11.8203 7.375 10.6451 7.375 9.19531C7.375 7.74557 8.55021 6.57031 10 6.57031C11.4498 6.57031 12.625 7.74557 12.625 9.19531Z" stroke="#707070" stroke-width="1.58308" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="text clamp">{{.Location}}</span></li>{{end}}
 {{- if .DateTime}}<li><span class="ic"><svg width="20" height="20" aria-hidden="true" focusable="false" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M10 17C13.866 17 17 13.866 17 10C17 6.13401 13.866 3 10 3C6.13401 3 3 6.13401 3 10C3 13.866 6.13401 17 10 17Z" stroke="#707070" stroke-width="1.58667"/><path d="M10 6.11328V10.0015L11.9441 11.1682" stroke="#707070" stroke-width="1.58667" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="text">{{.DateTime}}</span></li>{{end}}
-{{- if .Audience}}<li><span class="ic"><svg width="20" height="20" aria-hidden="true" focusable="false" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M16.8 14.6559C16.8 16.4053 14.7546 17.8235 10.0501 17.8235C5.3455 17.8235 3.30005 16.4053 3.30005 14.6559C3.30005 12.9065 6.32214 11.4883 10.0501 11.4883C13.778 11.4883 16.8 12.9065 16.8 14.6559Z" stroke="#707070" stroke-width="1.59" stroke-linecap="round" stroke-linejoin="round"/><circle cx="10.05" cy="5.30387" r="3.132" stroke="#707070" stroke-width="1.5876"/></svg></span><span class="text">{{.Audience}}{{if .AudienceStatement}}<span class="statement">{{.AudienceStatement}}</span>{{end}}</span></li>{{end}}
+{{- if .Audience}}<li><span class="ic"><svg width="20" height="20" aria-hidden="true" focusable="false" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M16.8 14.6559C16.8 16.4053 14.7546 17.8235 10.0501 17.8235C5.3455 17.8235 3.30005 16.4053 3.30005 14.6559C3.30005 12.9065 6.32214 11.4883 10.0501 11.4883C13.778 11.4883 16.8 12.9065 16.8 14.6559Z" stroke="#707070" stroke-width="1.59" stroke-linecap="round" stroke-linejoin="round"/><circle cx="10.05" cy="5.30387" r="3.132" stroke="#707070" stroke-width="1.5876"/></svg></span><span class="text">{{.Audience}}</span></li>{{end}}
 {{- if .Description}}<li><span class="ic"><svg width="20" height="20" aria-hidden="true" focusable="false" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M3.5 5.69922H15.5" stroke="#707070" stroke-width="1.71189" stroke-linecap="round"/><path d="M3.5 10H15.5" stroke="#707070" stroke-width="1.71189" stroke-linecap="round"/><path d="M3.5 14.3008H11.6818" stroke="#707070" stroke-width="1.71189" stroke-linecap="round"/></svg></span><span class="text clamp desc">{{.Description}}</span></li>{{end}}
 </ul>
 </div>

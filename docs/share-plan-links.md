@@ -26,8 +26,8 @@ The weifapp.com Cloudflare Worker must forward `/p/*` and `/.well-known/*` to th
 
 The page shows the plan the way the app does: date and time come from the host-entered
 `event_date`/`time` (the host's wall clock, no timezone conversion), the full address, and the
-Event Details audience line (`formatEventDetailAudienceLine`). A restricted audience also gets a
-plain statement such as "This plan is for women aged 20–35". `og:description` uses the event-card
+Event Details audience line (`formatEventDetailAudienceLine`), with no extra "This plan is for ..."
+statement (the audience line already says it). `og:description` uses the event-card
 meta line (`formatEventCardMetaLine`) alone, without the host's name (it is already in the
 shared message). The card's `?v=` is a hash of everything drawn on it (events
 have no `updated_at`), so editing a plan changes the image URL and new shares get a new card.
