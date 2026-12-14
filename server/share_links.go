@@ -112,49 +112,48 @@ func joinRequestSourceFromBody(value any) string {
 	return ""
 }
 
-// EnsureEventShareCode returns the event's share code and title, assigning a
-// new random code when the event has none. Concurrent callers converge on the
-// first code written.
-func (r *EventRepository) EnsureEventShareCode(ctx context.Context, eventID int64) (string, string, error) {
+// EnsureEventShareCode returns the event's share code, assigning a new random
+// code when the event has none. Concurrent callers converge on the first code
+// written.
+func (r *EventRepository) EnsureEventShareCode(ctx context.Context, eventID int64) (string, error) {
 	var existing sql.NullString
-	var title string
-	if err := r.db.QueryRowContext(ctx, `SELECT share_code, title FROM events WHERE id = ?;`, eventID).Scan(&existing, &title); err != nil {
+	if err := r.db.QueryRowContext(ctx, `SELECT share_code FROM events WHERE id = ?;`, eventID).Scan(&existing); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return "", "", ErrEventNotFound
+			return "", ErrEventNotFound
 		}
-		return "", "", fmt.Errorf("load event share code: %w", err)
+		return "", fmt.Errorf("load event share code: %w", err)
 	}
 	if existing.Valid && existing.String != "" {
-		return existing.String, title, nil
+		return existing.String, nil
 	}
 
 	for attempt := 0; attempt < shareCodeMaxAttempts; attempt++ {
 		code, err := newShareCode()
 		if err != nil {
-			return "", "", err
+			return "", err
 		}
 		res, err := r.db.ExecContext(ctx, `UPDATE events SET share_code = ? WHERE id = ? AND share_code IS NULL;`, code, eventID)
 		if err != nil {
 			if isUniqueConstraintError(err) {
 				continue
 			}
-			return "", "", fmt.Errorf("assign share code: %w", err)
+			return "", fmt.Errorf("assign share code: %w", err)
 		}
 		if affected, err := res.RowsAffected(); err == nil && affected == 1 {
-			return code, title, nil
+			return code, nil
 		}
 		// Another request assigned a code first, or the event was deleted.
 		if err := r.db.QueryRowContext(ctx, `SELECT share_code FROM events WHERE id = ?;`, eventID).Scan(&existing); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
-				return "", "", ErrEventNotFound
+				return "", ErrEventNotFound
 			}
-			return "", "", fmt.Errorf("reload event share code: %w", err)
+			return "", fmt.Errorf("reload event share code: %w", err)
 		}
 		if existing.Valid && existing.String != "" {
-			return existing.String, title, nil
+			return existing.String, nil
 		}
 	}
-	return "", "", errShareCodeCollision
+	return "", errShareCodeCollision
 }
 
 func isUniqueConstraintError(err error) bool {
@@ -276,7 +275,7 @@ func (h *ShareHandler) createShare(c *gin.Context) {
 		return
 	}
 
-	code, _, err := h.repo.EnsureEventShareCode(ctx, eventID)
+	code, err := h.repo.EnsureEventShareCode(ctx, eventID)
 	if err != nil {
 		if errors.Is(err, ErrEventNotFound) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "event not found", "code": "event_not_found"})

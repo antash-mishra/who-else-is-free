@@ -55,7 +55,7 @@ describe('useSharePlan', () => {
       fetchImpl: mockAuth.authFetch,
     });
     expect(shareSpy).toHaveBeenCalledWith({
-      message: `Join me for Sunday walk and talk on Sun 14 Dec, 7 AM\n${url}`,
+      message: `Join me for Sunday walk and talk on 14 Dec Sun, 7 AM\n${url}`,
     });
     expect(mockTrack).toHaveBeenNthCalledWith(1, 'plan_share_open', {
       group_type: 'Group',

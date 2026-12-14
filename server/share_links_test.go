@@ -568,6 +568,11 @@ func TestShareQRCodeEncodesPlanURL(t *testing.T) {
 }
 
 func TestShareCardJPEG(t *testing.T) {
+	logo := loadShareLogo()
+	if logo == nil || logo.Bounds().Dy() != shareCardLogoHeight || logo.Bounds().Dx() <= 0 {
+		t.Fatalf("expected embedded share logo at height %d, got %v", shareCardLogoHeight, logo)
+	}
+
 	env := setupShareTestEnv(t)
 	avaToken := env.issueTokenForEmail(t, "ava@example.com")
 	eventID := createShareTestEvent(t, env, avaToken, CreateEventParams{
