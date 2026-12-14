@@ -132,7 +132,10 @@ type sharePageData struct {
 	State string
 	// Desktop switches to the two-column card with a QR code; phones get
 	// the one-screen layout.
-	Desktop           bool
+	Desktop bool
+	// PageTitle is the browser tab; OGTitle is the link preview, which
+	// already shows weifapp.com under it.
+	PageTitle         string
 	OGTitle           string
 	OGDescription     string
 	OGImage           string
@@ -196,7 +199,7 @@ func (h *ShareWebHandler) page(c *gin.Context) {
 
 func buildSharePageData(event *Event, code, platform string, now time.Time) sharePageData {
 	schedule := parseShareSchedule(event)
-	link := shareURL(code, event.Title)
+	link := shareURL(code)
 	firstName := hostFirstName(event.HostName)
 	place := shareLocationName(event.Location)
 
@@ -206,14 +209,14 @@ func buildSharePageData(event *Event, code, platform string, now time.Time) shar
 			descParts = append(descParts, part)
 		}
 	}
-	ogDescription := strings.Join(descParts, shareInfoSep) + "."
-	if firstName != "" {
-		ogDescription += " Hosted by " + firstName + "."
-	}
+	// Just the meta line: the host's name is already in the shared message, and
+	// adding it made the preview wrap onto a second line.
+	ogDescription := strings.Join(descParts, shareInfoSep)
 
 	data := sharePageData{
 		State:             sharePageStateLive,
-		OGTitle:           event.Title + " · weif",
+		PageTitle:         event.Title + " · weif",
+		OGTitle:           event.Title,
 		OGDescription:     ogDescription,
 		OGImage:           publicWebBaseURL() + sharePagePath(code) + "/card.jpg?v=" + shareCardVersion(event),
 		OGURL:             link,
@@ -453,7 +456,7 @@ var sharePageTemplate = template.Must(template.New("share").Parse(`<!doctype htm
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>{{.OGTitle}}</title>
+<title>{{if .PageTitle}}{{.PageTitle}}{{else}}{{.OGTitle}}{{end}}</title>
 <meta name="description" content="{{.OGDescription}}">
 {{- if .SmartBanner}}
 <meta name="apple-itunes-app" content="{{.SmartBanner}}">

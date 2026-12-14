@@ -2,10 +2,10 @@
 
 Product plan: `report/share-plan-links.html`. This page covers the Go server half.
 
-Links look like `https://weifapp.com/p/{code}/{slug}`. `code` is 8 random base62 characters
+Links look like `https://weifapp.com/p/{code}`, short enough to stay on one line in a chat. `code` is 8 random base62 characters
 (`crypto/rand`) stored in `events.share_code` (unique among non-NULL values) and assigned the
-first time anyone shares the plan. The slug is cosmetic and ignored when resolving, so renaming
-a plan never breaks a link. Deleting a plan deletes its code with it.
+first time anyone shares the plan. Links shared before December 2026 carry a title slug after the
+code (`/p/{code}/{slug}`); it is ignored when resolving, so those links keep working. Deleting a plan deletes its code with it.
 
 ## Routes
 
@@ -27,14 +27,19 @@ The page shows the plan the way the app does: date and time come from the host-e
 `event_date`/`time` (the host's wall clock, no timezone conversion), the full address, and the
 Event Details audience line (`formatEventDetailAudienceLine`). A restricted audience also gets a
 plain statement such as "This plan is for women aged 20–35". `og:description` uses the event-card
-meta line (`formatEventCardMetaLine`). The card's `?v=` is a hash of everything drawn on it (events
+meta line (`formatEventCardMetaLine`) alone, without the host's name (it is already in the
+shared message). The card's `?v=` is a hash of everything drawn on it (events
 have no `updated_at`), so editing a plan changes the image URL and new shares get a new card.
 
 The preview card carries no text, because WhatsApp shows either the whole wide image or only a
 centre square crop of it (where small text was unreadable) and prints `og:title`/`og:description`
-itself: the cover, blurred and darkened, fills the frame, the cover itself sits as a rounded 500px
-square in the middle, and a small "weif" wordmark sits in the bottom-left corner outside that square.
-Without a cover file it is the brand gradient with a gradient square carrying the wordmark. It is a
+itself: the cover, blurred and slightly darkened, fills the frame, the app's white logo
+(`server/share_assets/weif-logo-white.png`, a copy of `assets/weif/splash-logo-white.png`) sits centred
+at the top with a faint shadow, and the cover itself sits below it as a rounded 460px square with a
+soft shadow. Logo and cover stay inside the centre 630px column, so the square crop shows both.
+Without a cover file it is the brand gradient with a plain gradient square. `og:title` is the plan
+title alone (WhatsApp already prints weifapp.com under it; the browser tab adds " · weif"), and
+`og:description` is the meta line, where the type reads "Group plan" or "1:1 plan". It is a
 JPEG (the old PNG was ~577 KB, and WhatsApp skipped it for at least one link); the page also sends
 `og:image:type` and `og:image:secure_url`. `shareCardDesign` in `share_card.go` is part of the `?v=`
 hash: bump it whenever the drawing changes so crawlers fetch the new image.
@@ -87,5 +92,4 @@ All optional. Set them on Fly with `fly secrets set NAME=value -a who-else-is-fr
 | `ANDROID_CERT_SHA256` | unset                 | Comma-separated SHA-256 signing-cert fingerprints (`AB:CD:...`), Play app signing key and upload key. Unset: 404. |
 | `SHARE_CARDS_DIR`     | `/data/share-cards`   | Card cache directory (tests).                                                                                     |
 
-Fonts: Inter Bold (the card's wordmark) is embedded from `server/share_assets/` under the SIL Open Font
-License (`server/share_assets/OFL.txt`).
+The card draws no text, so it embeds no font.

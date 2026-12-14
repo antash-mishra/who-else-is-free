@@ -72,11 +72,12 @@ func (s shareSchedule) pageDateTime() string {
 	return strings.Join(parts, shareInfoSep)
 }
 
-// previewDateTime is "Sun 14 Dec, 7 AM" (og:description).
+// previewDateTime is "14 Dec Sun, 7 AM" (og:description): day first, so
+// "Sun 14 Dec" is not misread as the weekday of a different date.
 func (s shareSchedule) previewDateTime() string {
 	date := s.rawDate
 	if s.hasDate {
-		date = s.date.Format("Mon 02 Jan")
+		date = s.date.Format("2 Jan Mon")
 	}
 	clock := s.rawTime
 	if s.hasTime {
@@ -191,9 +192,10 @@ func shareAudienceDetailLine(event *Event) string {
 }
 
 // shareAudienceCardLine is formatEventCardMetaLine: unrestricted gender and
-// ages are omitted ("Group", "1:1 · Female · 20 - 35").
+// ages are omitted ("Group plan", "1:1 plan · Female · 20 - 35"). It feeds the
+// link preview, read by people without the app, so the type says "plan".
 func shareAudienceCardLine(event *Event) string {
-	parts := []string{shareEventTypeLabel(event.GroupType)}
+	parts := []string{shareEventTypeLabel(event.GroupType) + " plan"}
 	if g := strings.TrimSpace(event.Gender); g != "" && !shareIsAllGender(g) {
 		parts = append(parts, g)
 	}
