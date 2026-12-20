@@ -12,6 +12,7 @@ import {
   openPlanLink,
   queuePlanLink,
   queuePlanLinkUrl,
+  resetPlanLinksForTests,
   takePendingPlanLink,
 } from '@navigation/planLinks';
 import { consumeInstallReferrerPlanCode } from '@services/installReferrer';
@@ -51,7 +52,7 @@ const flush = async () => {
 beforeEach(() => {
   jest.clearAllMocks();
   resetPlanLinkCaptureForTests();
-  takePendingPlanLink();
+  resetPlanLinksForTests();
   mockTransitionComplete = false;
   urlListener = undefined;
   mockConsumeReferrer.mockResolvedValue(null);
@@ -78,6 +79,19 @@ describe('usePlanLinkCapture', () => {
     renderHook(() => usePlanLinkCapture());
     await flush();
     expect(hasPendingPlanLink()).toBe(false);
+  });
+
+  it('captures a new initial URL when an Android Activity is recreated in the same JS process', async () => {
+    (Linking.getInitialURL as jest.Mock).mockResolvedValueOnce(null);
+    const first = renderHook(() => usePlanLinkCapture());
+    await flush();
+    expect(hasPendingPlanLink()).toBe(false);
+    first.unmount();
+
+    (Linking.getInitialURL as jest.Mock).mockResolvedValueOnce('https://weifapp.com/p/recreate1');
+    renderHook(() => usePlanLinkCapture());
+    await flush();
+    expect(takePendingPlanLink()).toMatchObject({ code: 'recreate1', via: 'link' });
   });
 
   it('queues links tapped while the app runs', async () => {

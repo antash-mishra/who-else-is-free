@@ -185,3 +185,25 @@ test('a plan opened normally does not requeue after onboarding', () => {
 
   expect(mockQueuePlanLink).not.toHaveBeenCalled();
 });
+
+test('re-raises the join sheet when a share link re-targets an already-mounted EventDetails', () => {
+  const hook = renderHook(
+    (props: typeof shareProps & { openJoinSheetKey?: number }) => useEventDetailsActions(props),
+    { initialProps: { ...shareProps, openJoinSheetKey: 1 } },
+  );
+  flushInteractions();
+  expect(hook.result.current.shouldShowInvitePrompt).toBe(true);
+
+  act(() => hook.result.current.setShowInvitePrompt(false));
+  expect(hook.result.current.shouldShowInvitePrompt).toBe(false);
+
+  // Same key does not reopen after dismissal.
+  hook.rerender({ ...shareProps, openJoinSheetKey: 1 });
+  flushInteractions();
+  expect(hook.result.current.shouldShowInvitePrompt).toBe(false);
+
+  // Fresh openJoinSheetKey from tapping the share link again raises the sheet.
+  hook.rerender({ ...shareProps, openJoinSheetKey: 2 });
+  flushInteractions();
+  expect(hook.result.current.shouldShowInvitePrompt).toBe(true);
+});

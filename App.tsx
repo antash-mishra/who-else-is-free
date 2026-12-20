@@ -1,33 +1,36 @@
 import 'react-native-gesture-handler';
 
 import { useCallback, useEffect } from 'react';
-import { StatusBar } from 'expo-status-bar';
+
+import { StyleSheet } from 'react-native';
+
 import {
-  useFonts,
   Inter_400Regular,
   Inter_500Medium,
   Inter_600SemiBold,
   Inter_700Bold,
+  useFonts,
 } from '@expo-google-fonts/inter';
-import { StyleSheet } from 'react-native';
-import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
 import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
+import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
 
+import { AuthProvider } from '@context/AuthContext';
+import { BloomProvider } from '@context/BloomContext';
+import { ChatProvider } from '@context/ChatContext';
+import { CoversProvider } from '@context/CoversContext';
+import { EventsProvider } from '@context/EventsContext';
+import { NotificationsProvider } from '@context/NotificationsContext';
+import { PushProvider } from '@context/PushContext';
+import { usePlanLinkCapture } from '@hooks/usePlanLinks';
 import AppNavigator from '@navigation/AppNavigator';
 import { completeEventCreation } from '@navigation/completeEventCreation';
 import { navigationRef, resetToLogin } from '@navigation/navigationRef';
-import { colors } from '@theme/colors';
-import { BloomProvider } from '@context/BloomContext';
-import { EventsProvider } from '@context/EventsContext';
-import { AuthProvider } from '@context/AuthContext';
-import { ChatProvider } from '@context/ChatContext';
-import { PushProvider } from '@context/PushContext';
-import { NotificationsProvider } from '@context/NotificationsContext';
-import { CoversProvider } from '@context/CoversContext';
 import { initializeAnalytics } from '@services/analytics';
 import { initSentry, wrapWithSentry } from '@services/sentry';
+import { colors } from '@theme/colors';
 
 initSentry();
 
@@ -35,6 +38,9 @@ initSentry();
 SplashScreen.preventAutoHideAsync();
 
 const App = () => {
+  // Capture incoming plan links before font loading gates the navigator mount.
+  usePlanLinkCapture();
+
   const [fontsLoaded] = useFonts({
     Inter_400Regular,
     Inter_500Medium,

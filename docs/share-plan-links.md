@@ -62,16 +62,18 @@ inline SVG QR code of the canonical `https://weifapp.com/p/{code}` link (`server
 `rsc.io/qr`, rendered server-side, no JavaScript) and the store buttons; it collapses to one column
 below 760px.
 
-The button target depends on the user agent: iOS goes to `/p/:code/get?platform=ios` (never a
-same-site link the app could claim; the Smart App Banner handles "Open"), Android uses an
-`intent://` URL that opens the app if installed and otherwise falls back to the Play redirect,
-and desktop shows both store buttons.
+The button target depends on the user agent: on iOS live pages the single "Request to join" CTA tries
+`weif://p/{code}` first (so Chrome, Instagram and other non-Safari browsers without Smart App Banners
+open an installed app straight on the plan) and falls back after 2 seconds (or directly on a retry tap)
+to `/p/:code/get?platform=ios` when the app does not open (ended/unavailable iOS pages go straight to
+the store), Android uses an `intent://` URL that opens the app if installed and otherwise falls back to
+the Play redirect, and desktop shows both store buttons.
 
-On iOS the button also copies the canonical `https://weifapp.com/p/{code}` link to the clipboard,
-as both `text/uri-list` and `text/plain` (the app checks `UIPasteboard.hasURLs`, which a plain-text
-copy does not satisfy), inside the click handler with errors swallowed and navigation never
-waiting, so the app can offer the plan on its first launch after install. Android does not copy:
-the Play install referrer carries the code.
+On iOS live pages the button also copies the canonical `https://weifapp.com/p/{code}` link to the
+clipboard, as both `text/uri-list` and `text/plain` (the app checks `UIPasteboard.hasURLs`, which a
+plain-text copy does not satisfy), inside the click handler with errors swallowed while the 2-second
+app-open window keeps the page alive before any store redirect, so the app can offer the plan on its
+first launch after install. Android does not copy: the Play install referrer carries the code.
 
 iOS has no install referrer, so the page copies the plan URL to the clipboard when the App Store
 button is tapped. On the first launch after install (iOS 16+), Discover asks

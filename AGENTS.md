@@ -163,16 +163,22 @@ Read `report/shared-components-refactor-guide.md` before adding or refactoring U
   keeps the plan open and drops the queued request if you turn out to be its host or a member (#217).
 - Plan links (`https://weifapp.com/p/{code}[/{slug}]`, `www.` host, `weif://p/{code}`; slug ignored)
   open the plan in the app. There is no React Navigation `linking` config: `usePlanLinkCapture`
-  (`src/hooks/usePlanLinks.ts`, mounted in `AppNavigator`) captures `Linking.getInitialURL`, `url`
-  events and, on the first Android launch only, the Play install referrer's `plan={code}`
+  (`src/hooks/usePlanLinks.ts`, mounted in `App.tsx` above font loading so startup URL events are not
+  missed) captures `Linking.getInitialURL` (tracking the last consumed URL so recreated Android
+  Activities with a new link intent still open while JS remounts do not replay a stale launch URL),
+  `url` events and, on the first Android launch only, the Play install referrer's `plan={code}`
   (`consumeInstallReferrerPlanCode`, local `modules/install-referrer`, 3s timeout, SecureStore flag;
-  no-op on iOS) into one pending link in `src/navigation/planLinks.ts`, which starts resolving
+  no-op on iOS) into one pending link in `src/navigation/planLinks.ts` (rapid duplicate URL deliveries
+  for the same code within `PLAN_LINK_DEDUPE_MS` are ignored), which starts resolving
   `GET /api/share/:code` (`src/api/sharedPlan.ts`) at once. `usePendingPlanLinkOpener` (in
   `MainTabs`) opens it only once Main is mounted and `BloomContext.transitionComplete`, so links that
-  arrive during the splash or a new user's onboarding wait. `live` pushes `EventDetails` with
-  `shareCode` + `openJoinSheet` (the screen falls back to the share snapshot for signed-out
-  viewers); `ended`/404 land on Discover with the `notificationNotice: 'unavailable'` notice; a
-  network failure opens Discover quietly with a logged warning. Event Details raises the CTA's
+  arrive during the splash or a new user's onboarding wait. `live` always ends on a single
+  `[Main, EventDetails]` stack (`push` over `Main`, in-place `setParams` with `openJoinSheetKey` when
+  already viewing that same plan, `replace` over another depth-2 route, or `reset` preserving `Main`'s
+  route key/state over deeper stacks) with `shareCode` + `openJoinSheet` (the screen falls back to the
+  share snapshot for signed-out viewers); `ended`/404 land on Discover with the
+  `notificationNotice: 'unavailable'` notice; a network failure opens Discover quietly with a logged
+  warning. Event Details raises the CTA's
   join sheet after the transition settles unless the viewer is the host, a member or already
   requested, and every join request from it (including the one queued behind sign-in) sends
   `source: "share"`; a new account that must onboard re-queues the plan (untracked). Analytics:
@@ -363,8 +369,11 @@ Keep aliases aligned across `tsconfig.json`, `babel.config.js`, and `jest.config
   assetlinks answer 404 until `APPLE_TEAM_ID`/`ANDROID_CERT_SHA256` are set (`APP_STORE_ID`,
   `PUBLIC_WEB_BASE_URL` too). Display rules in `server/share_display.go` mirror `eventDisplay.ts`; keep
   them in step. Join requests store `source = 'share'` only; `share_link_events` keeps anonymous counts.
-  On iOS the page's store button copies the canonical `/p/{code}` link (as `text/uri-list` and
-  `text/plain`) for the app's first-launch Paste offer; Android relies on the install referrer.
+  On iOS live pages the single CTA copies the canonical `/p/{code}` link (`text/uri-list` and
+  `text/plain`) for the app's first-launch Paste offer, tries `weif://p/{code}` immediately to open an
+  installed app (Chrome/in-app browsers render no Smart App Banner), and falls back to the App Store
+  redirect after 2s (or directly on a retry tap) when the app does not open; Android uses `intent://`
+  plus the install referrer.
 - Server request logs (`requestLogger` in `server/router.go`) drop the query string: the chat socket
   sends its session token as `?token=` and place searches carry typed text. Keep `gin.New()` with this
   logger rather than `gin.Default()`.

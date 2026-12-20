@@ -14,6 +14,8 @@ export type RootStackParamList = {
     shareCode?: string;
     /** Raise the Request-to-join sheet once the screen settles (plan links). */
     openJoinSheet?: boolean;
+    /** Monotonic key so reopening a plan link on an already-mounted EventDetails re-raises the join sheet. */
+    openJoinSheetKey?: number;
   };
   EventDetailsOverlay: {
     eventId: string;

@@ -16,9 +16,10 @@ import {
 import { consumeInstallReferrerPlanCode } from '@services/installReferrer';
 import { logger } from '@services/logger';
 
-// The cold-start URL is reported again if the JS tree remounts in the same
-// process; it must only open its plan once.
-let initialUrlHandled = false;
+// Remember the last cold-start URL consumed in this JS process so a JS tree
+// remount does not reopen a stale launch URL, while a recreated Android
+// Activity launched by a new link intent is still captured.
+let lastHandledInitialUrl: string | null | undefined;
 
 /**
  * Captures plan links for the whole app lifetime: the URL that launched the
@@ -35,14 +36,14 @@ export const usePlanLinkCapture = () => {
 
     const captureLaunch = async () => {
       let launchedFromLink = false;
-      if (!initialUrlHandled) {
-        initialUrlHandled = true;
-        try {
-          const initialUrl = await Linking.getInitialURL();
+      try {
+        const initialUrl = await Linking.getInitialURL();
+        if (initialUrl !== lastHandledInitialUrl) {
+          lastHandledInitialUrl = initialUrl;
           launchedFromLink = !cancelled && queuePlanLinkUrl(initialUrl);
-        } catch (error) {
-          logger.warn('plan link: initial URL unavailable', error);
         }
+      } catch (error) {
+        logger.warn('plan link: initial URL unavailable', error);
       }
       // Always consume the first-launch referrer so it cannot fire later, but
       // a link the person tapped wins over the install that preceded it.
@@ -83,5 +84,5 @@ export const usePendingPlanLinkOpener = () => {
 
 /** Test-only reset of the cold-start guard. */
 export const resetPlanLinkCaptureForTests = () => {
-  initialUrlHandled = false;
+  lastHandledInitialUrl = undefined;
 };

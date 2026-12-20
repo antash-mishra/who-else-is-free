@@ -48,9 +48,9 @@ func (h *ShareWebHandler) RegisterRoutes(r *gin.Engine) {
 		// card.jpg (and the older card.png), cover and get are dispatched
 		// here; anything else is the cosmetic slug.
 		r.Handle(method, "/p/:code/:slug", h.subresource)
+		r.Handle(method, "/.well-known/apple-app-site-association", appleAppSiteAssociation)
+		r.Handle(method, "/.well-known/assetlinks.json", androidAssetLinks)
 	}
-	r.GET("/.well-known/apple-app-site-association", appleAppSiteAssociation)
-	r.GET("/.well-known/assetlinks.json", androidAssetLinks)
 }
 
 func (h *ShareWebHandler) subresource(c *gin.Context) {
@@ -97,6 +97,14 @@ func playStoreURL(code string) string {
 		u += "&referrer=" + url.QueryEscape("plan="+code)
 	}
 	return u
+}
+
+const appURLScheme = "weif"
+
+// iosSchemeURL opens the installed iOS app directly on the shared plan when
+// universal links did not intercept (Chrome, in-app browsers, pasted URLs).
+func iosSchemeURL(code string) string {
+	return appURLScheme + "://p/" + code
 }
 
 // androidIntentURL opens the app on the plan when it is installed and
@@ -157,8 +165,11 @@ type sharePageData struct {
 	Notice        string
 	PrimaryLabel  string
 	PrimaryHref   template.URL
-	// CopyLink is copied to the clipboard when the iOS store button is
-	// tapped, so the app can reopen the plan on first launch.
+	// AppLink is the custom-scheme URL tried first on iOS live pages before
+	// falling back to PrimaryHref (the App Store redirect).
+	AppLink string
+	// CopyLink is copied to the clipboard when the iOS CTA is tapped, so a
+	// new install can reopen the plan on first launch.
 	CopyLink     string
 	StoreButtons []shareStoreButton
 	Footnote     string
@@ -248,7 +259,10 @@ func buildSharePageData(event *Event, code, platform string, now time.Time) shar
 	switch platform {
 	case sharePlatformIOS:
 		data.PrimaryHref = template.URL(sharePagePath(code) + "/get?platform=" + sharePlatformIOS)
-		data.CopyLink = publicWebBaseURL() + sharePagePath(code)
+		if data.State == sharePageStateLive {
+			data.AppLink = iosSchemeURL(code)
+			data.CopyLink = publicWebBaseURL() + sharePagePath(code)
+		}
 	case sharePlatformAndroid:
 		data.PrimaryHref = template.URL(androidIntentURL(code))
 	default:
@@ -616,37 +630,76 @@ body:has(.desk){background:#f4f4f5}
 <p class="endnote">This plan has ended. See what else is on near you.</p>
 {{- end}}
 {{- if .PrimaryLabel}}
-<a class="cta" href="{{.PrimaryHref}}"{{if .CopyLink}} data-copy-link="{{.CopyLink}}"{{end}}>{{.PrimaryLabel}}</a>
+<a class="cta" href="{{.PrimaryHref}}"{{if .CopyLink}} data-copy-link="{{.CopyLink}}"{{end}}{{if .AppLink}} data-app-link="{{.AppLink}}"{{end}}>{{.PrimaryLabel}}</a>
 {{- end}}
 {{- if .CopyLink}}
 <script>
 document.querySelectorAll("a[data-copy-link]").forEach(function (a) {
-  a.addEventListener("click", function () {
+  a.addEventListener("click", function (e) {
     // Write the link as a URL (text/uri-list) as well as plain text: the app
     // checks UIPasteboard.hasURLs, which a plain-text copy does not satisfy.
     var link = a.getAttribute("data-copy-link");
     var c = navigator.clipboard;
-    if (!c) return;
-    var plain = function () {
+    if (c && link) {
+      var plain = function () {
+        try {
+          var q = c.writeText(link);
+          if (q && q.catch) q.catch(function () {});
+        } catch (e) {}
+      };
       try {
-        var q = c.writeText(link);
-        if (q && q.catch) q.catch(function () {});
-      } catch (e) {}
-    };
-    try {
-      if (window.ClipboardItem && c.write) {
-        var item = new ClipboardItem({
-          "text/uri-list": new Blob([link], { type: "text/uri-list" }),
-          "text/plain": new Blob([link], { type: "text/plain" })
-        });
-        var p = c.write([item]);
-        if (p && p.catch) p.catch(plain);
-      } else {
+        if (window.ClipboardItem && c.write) {
+          var item = new ClipboardItem({
+            "text/uri-list": new Blob([link], { type: "text/uri-list" }),
+            "text/plain": new Blob([link], { type: "text/plain" })
+          });
+          var p = c.write([item]);
+          if (p && p.catch) p.catch(plain);
+        } else {
+          plain();
+        }
+      } catch (e) {
         plain();
       }
-    } catch (e) {
-      plain();
     }
+
+    var appLink = a.getAttribute("data-app-link");
+    var storeHref = a.getAttribute("href");
+    if (!appLink) return;
+    e.preventDefault();
+    // Try the custom scheme once: if the app is not installed (or the prompt
+    // was cancelled) and the browser blocks the delayed redirect, a second tap
+    // goes straight to the App Store.
+    a.removeAttribute("data-app-link");
+
+    var opened = false;
+    var timer = null;
+    var cleanup = function () {
+      document.removeEventListener("visibilitychange", onHide);
+      document.removeEventListener("webkitvisibilitychange", onHide);
+      window.removeEventListener("pagehide", markOpened);
+      window.removeEventListener("blur", markOpened);
+    };
+    var markOpened = function () {
+      opened = true;
+      if (timer) clearTimeout(timer);
+      cleanup();
+    };
+    var onHide = function () {
+      if (document.hidden || document.webkitHidden) markOpened();
+    };
+
+    document.addEventListener("visibilitychange", onHide);
+    document.addEventListener("webkitvisibilitychange", onHide);
+    window.addEventListener("pagehide", markOpened);
+    window.addEventListener("blur", markOpened);
+    timer = setTimeout(function () {
+      cleanup();
+      if (!opened && !document.hidden && !document.webkitHidden && storeHref) {
+        window.location.href = storeHref;
+      }
+    }, 2000);
+    window.location.href = appLink;
   });
 });
 </script>

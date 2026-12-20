@@ -327,6 +327,9 @@ func TestSharedPlanEndedState(t *testing.T) {
 	if strings.Contains(page, ">Request to join<") {
 		t.Fatalf("ended page still offers Request to join")
 	}
+	if strings.Contains(page, "data-app-link") || strings.Contains(page, "data-copy-link") {
+		t.Fatalf("ended iOS page should go straight to the store without reopening or copying the ended plan")
+	}
 	// On desktop the QR code goes to the store (/p/app), not the ended plan.
 	_, desk := getWithUA(t, env, "/p/"+code, testDesktopUA)
 	if !strings.Contains(desk, "Scan with your phone camera to get weif") || !strings.Contains(desk, string(shareQRSVG("https://weifapp.com/p/app"))) {
@@ -418,13 +421,24 @@ func TestSharePagePlatformCTA(t *testing.T) {
 	code := shareEvent(t, env, eventID, "").Code
 
 	_, ios := getWithUA(t, env, "/p/"+code, testIPhoneUA)
-	if !strings.Contains(ios, `<a class="cta" href="/p/`+code+`/get?platform=ios" data-copy-link="https://weifapp.com/p/`+code+`">Request to join</a>`) {
+	if !strings.Contains(ios, `<a class="cta" href="/p/`+code+`/get?platform=ios" data-copy-link="https://weifapp.com/p/`+code+`" data-app-link="weif://p/`+code+`">Request to join</a>`) {
 		t.Errorf("iOS CTA missing")
 	}
-	// Tapping the iOS store button copies the plan link for the app's first launch.
-	for _, want := range []string{`navigator.clipboard`, `getAttribute("data-copy-link")`, `"text/uri-list"`, `writeText(link)`, `catch (e)`} {
+	// Tapping the iOS CTA copies the plan link, tries weif://p/{code} directly,
+	// and falls back to the App Store after 2s when the app does not open.
+	for _, want := range []string{
+		`navigator.clipboard`,
+		`getAttribute("data-copy-link")`,
+		`getAttribute("data-app-link")`,
+		`removeAttribute("data-app-link")`,
+		`"text/uri-list"`,
+		`writeText(link)`,
+		`catch (e)`,
+		`2000`,
+		`window.location.href = appLink`,
+	} {
 		if !strings.Contains(ios, want) {
-			t.Errorf("iOS page missing clipboard handoff %q", want)
+			t.Errorf("iOS page missing app-open/clipboard handoff %q", want)
 		}
 	}
 
@@ -679,6 +693,13 @@ func TestShareWellKnownFiles(t *testing.T) {
 		len(links[0].Target.Fingerprints) != 2 || links[0].Target.Fingerprints[1] != strings.ToUpper(fp2) ||
 		links[0].Relation[0] != "delegate_permission/common.handle_all_urls" {
 		t.Fatalf("assetlinks content: %s", body)
+	}
+	for _, path := range []string{"/.well-known/apple-app-site-association", "/.well-known/assetlinks.json"} {
+		headResp := env.doRequest(t, http.MethodHead, path, "", nil)
+		headResp.Body.Close()
+		if headResp.StatusCode != http.StatusOK {
+			t.Fatalf("HEAD %s = %d, want 200", path, headResp.StatusCode)
+		}
 	}
 }
 

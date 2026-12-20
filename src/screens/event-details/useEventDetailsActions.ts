@@ -46,6 +46,8 @@ type UseEventDetailsActionsArgs = {
   shareCode?: string;
   /** Raise the join sheet once the screen settles, unless there is nothing to ask for. */
   openJoinSheet?: boolean;
+  /** Monotonic key so reopening a share link on an already-mounted screen raises the join sheet again. */
+  openJoinSheetKey?: number;
   /** Adds "Share plan" as the first More actions item (upcoming, non-read-only plans). */
   canSharePlan?: boolean;
   onSharePlan?: (options: SharePlanOptions) => void;
@@ -75,6 +77,7 @@ export const useEventDetailsActions = ({
   setDisableHostRequestPolling,
   shareCode,
   openJoinSheet = false,
+  openJoinSheetKey,
   canSharePlan = false,
   onSharePlan,
 }: UseEventDetailsActionsArgs) => {
@@ -172,12 +175,15 @@ export const useEventDetailsActions = ({
     joinSheetBlockedRef.current = isOwner || isConversationMember || hasPendingRequest;
     joinSheetAnalyticsRef.current = eventAnalyticsParams;
   });
-  const autoOpenDoneRef = useRef(false);
+  const autoOpenHandledKeyRef = useRef<number | 'initial' | null>(null);
   const hasEvent = event != null;
+  const joinSheetTriggerKey = openJoinSheetKey ?? 'initial';
   useEffect(() => {
-    if (!openJoinSheet || !hasEvent || autoOpenDoneRef.current) return;
+    if (!openJoinSheet || !hasEvent || autoOpenHandledKeyRef.current === joinSheetTriggerKey) {
+      return;
+    }
     const task = InteractionManager.runAfterInteractions(() => {
-      autoOpenDoneRef.current = true;
+      autoOpenHandledKeyRef.current = joinSheetTriggerKey;
       if (joinSheetBlockedRef.current) return;
       trackEvent('join_request_started', {
         ...joinSheetAnalyticsRef.current,
@@ -186,7 +192,7 @@ export const useEventDetailsActions = ({
       setShowInvitePrompt(true);
     });
     return () => task.cancel();
-  }, [hasEvent, openJoinSheet]);
+  }, [hasEvent, joinSheetTriggerKey, openJoinSheet]);
 
   const handleCtaPress = () => {
     // Pending state: CTA is disabled, actions handled via three-dot menu

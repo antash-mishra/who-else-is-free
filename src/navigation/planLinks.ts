@@ -1,4 +1,10 @@
-import { StackActions } from '@react-navigation/native';
+import {
+  CommonActions,
+  StackActions,
+  type NavigationContainerRefWithCurrent,
+  type NavigationState,
+  type PartialState,
+} from '@react-navigation/native';
 
 import type { UserEvent } from '@api/mappers/events';
 import { fetchSharedPlan, SharedPlanResolution } from '@api/sharedPlan';
@@ -6,8 +12,6 @@ import type { RootStackParamList } from '@navigation/types';
 import { trackEvent } from '@services/analytics';
 import { logger } from '@services/logger';
 import { parsePlanLinkUrl, PlanLinkVia } from '@utils/planLink';
-
-import type { NavigationContainerRefWithCurrent } from '@react-navigation/native';
 
 /**
  * Plan links arrive at any point in the launch (during the splash, during a
@@ -29,12 +33,17 @@ export type PendingPlanLink = {
 
 type Listener = () => void;
 
+/** Ignore duplicate URL deliveries for the same share code within this window. */
+export const PLAN_LINK_DEDUPE_MS = 1_500;
+
 let pendingLink: PendingPlanLink | null = null;
 const listeners = new Set<Listener>();
 // Whether any plan link was queued since the app started, opened or not.
 let receivedPlanLink = false;
 // Settles once the launch URL and install referrer have been read.
 let launchCapture: Promise<void> = Promise.resolve();
+let lastQueuedLink: { code: string; at: number } | null = null;
+let nextOpenJoinSheetKey = 0;
 
 const resolvePlanCode = (code: string): Promise<PlanLinkResult> =>
   fetchSharedPlan(code).catch((error: unknown) => {
@@ -52,6 +61,7 @@ export const queuePlanLink = ({
   via: PlanLinkVia;
   track?: boolean;
 }) => {
+  lastQueuedLink = { code, at: Date.now() };
   pendingLink = { code, via, track, result: resolvePlanCode(code) };
   receivedPlanLink = true;
   listeners.forEach((listener) => listener());
@@ -61,6 +71,13 @@ export const queuePlanLink = ({
 export const queuePlanLinkUrl = (url: string | null | undefined): boolean => {
   const code = parsePlanLinkUrl(url);
   if (!code) return false;
+  if (
+    lastQueuedLink &&
+    lastQueuedLink.code === code &&
+    Date.now() - lastQueuedLink.at < PLAN_LINK_DEDUPE_MS
+  ) {
+    return true;
+  }
   queuePlanLink({ code, via: 'link' });
   return true;
 };
@@ -102,7 +119,78 @@ export const getSharedPlanSnapshot = (eventId: string): UserEvent | undefined =>
 export type PlanLinkNavigator = Pick<
   NavigationContainerRefWithCurrent<RootStackParamList>,
   'isReady' | 'navigate' | 'dispatch'
->;
+> & {
+  getRootState?: () => NavigationState | undefined;
+};
+
+const toPartialState = (
+  state: NavigationState | PartialState<NavigationState>,
+): PartialState<NavigationState> => ({
+  index: state.index,
+  history: state.history,
+  routeNames: state.routeNames,
+  type: state.type,
+  routes: state.routes.map((route) => ({
+    key: route.key,
+    name: route.name,
+    params: route.params,
+    path: route.path,
+    ...(route.state ? { state: toPartialState(route.state) } : {}),
+  })),
+});
+
+const openLivePlanOnSingleDetailsRoute = (
+  params: RootStackParamList['EventDetails'],
+  navigator: PlanLinkNavigator,
+) => {
+  const rootState = navigator.getRootState?.();
+  if (!rootState || rootState.routes.length <= 1) {
+    navigator.dispatch(StackActions.push('EventDetails', params));
+    return;
+  }
+
+  if (rootState.routes.length === 2 && rootState.routes[0]?.name === 'Main') {
+    const topRoute = rootState.routes[1];
+    const topParams = topRoute?.params as RootStackParamList['EventDetails'] | undefined;
+    if (
+      topRoute?.name === 'EventDetails' &&
+      topParams?.eventId === params.eventId &&
+      !topParams.readOnly &&
+      !topParams.hideBottomCTA
+    ) {
+      nextOpenJoinSheetKey += 1;
+      navigator.dispatch({
+        ...CommonActions.setParams({
+          ...params,
+          openJoinSheetKey: nextOpenJoinSheetKey,
+        }),
+        source: topRoute.key,
+      });
+      return;
+    }
+    navigator.dispatch(StackActions.replace('EventDetails', params));
+    return;
+  }
+
+  const mainRoute = rootState.routes.find((route) => route.name === 'Main');
+  navigator.dispatch(
+    CommonActions.reset({
+      index: 1,
+      routes: [
+        mainRoute
+          ? {
+              key: mainRoute.key,
+              name: mainRoute.name,
+              params: mainRoute.params,
+              path: mainRoute.path,
+              ...(mainRoute.state ? { state: toPartialState(mainRoute.state) } : {}),
+            }
+          : { name: 'Main' },
+        { name: 'EventDetails', params },
+      ],
+    }),
+  );
+};
 
 /** Routes a resolved plan link. Every outcome ends on a usable screen. */
 export const routePlanLinkResult = (
@@ -118,13 +206,14 @@ export const routePlanLinkResult = (
   switch (result.state) {
     case 'live':
       sharedPlanSnapshots.set(result.event.id, result.event);
-      navigator.dispatch(
-        StackActions.push('EventDetails', {
+      openLivePlanOnSingleDetailsRoute(
+        {
           eventId: result.event.id,
           origin: 'Events',
           shareCode: result.code,
           openJoinSheet: true,
-        }),
+        },
+        navigator,
       );
       break;
     case 'ended':
@@ -152,6 +241,8 @@ export const resetPlanLinksForTests = () => {
   pendingLink = null;
   receivedPlanLink = false;
   launchCapture = Promise.resolve();
+  lastQueuedLink = null;
+  nextOpenJoinSheetKey = 0;
   listeners.clear();
   sharedPlanSnapshots.clear();
 };

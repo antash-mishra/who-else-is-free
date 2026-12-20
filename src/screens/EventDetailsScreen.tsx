@@ -87,6 +87,8 @@ const EventDetailsScreenContent = ({
     .showEventUpdatedBadge;
   const shareCode = 'shareCode' in route.params ? route.params.shareCode : undefined;
   const openJoinSheet = 'openJoinSheet' in route.params && route.params.openJoinSheet === true;
+  const openJoinSheetKey =
+    'openJoinSheetKey' in route.params ? route.params.openJoinSheetKey : undefined;
 
   const {
     event,
@@ -200,6 +202,7 @@ const EventDetailsScreenContent = ({
     setDisableHostRequestPolling,
     shareCode,
     openJoinSheet,
+    openJoinSheetKey,
     canSharePlan,
     onSharePlan: handleSharePlan,
   });
