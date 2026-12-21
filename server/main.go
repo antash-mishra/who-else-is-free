@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"log"
+	"net/http"
 	"os"
 	"time"
 )
@@ -18,6 +19,11 @@ func getDatabasePath() string {
 var databasePath = getDatabasePath()
 
 func main() {
+	if len(os.Args) > 1 {
+		loadServerEnv()
+		os.Exit(runServerCommand(os.Args[1:], databasePath, os.Stdout, os.Stderr))
+	}
+
 	database, err := openDB(databasePath)
 	if err != nil {
 		log.Fatalf("failed to open database: %v", err)
@@ -80,9 +86,14 @@ func main() {
 	startReportRetentionJob(context.Background(), repo, 24*time.Hour)
 	startAuthCleanupJob(context.Background(), repo, 24*time.Hour)
 	go chatHub.Run()
-	srv := setupRouter(eventHandler, authHandler, profileHandler, chatHub, pushHandler, signer)
+	public := setupRouter(eventHandler, authHandler, profileHandler, chatHub, pushHandler, signer)
+	admin := setupAdminRouter(NewAdminSessionHandler(authHandler))
 
-	if err := srv.Run(); err != nil {
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "8080"
+	}
+	if err := http.ListenAndServe(":"+port, hostDispatcher(public, admin)); err != nil {
 		log.Fatalf("failed to start server: %v", err)
 	}
 }

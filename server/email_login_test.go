@@ -260,7 +260,7 @@ func TestEmailLoginVerifyRejectsMalformedCode(t *testing.T) {
 func TestPurgeExpiredEmailLoginCodes(t *testing.T) {
 	env := setupEmailLoginEnv(t)
 	env.start(t, "asha@example.com")
-	deleted, err := env.repo.PurgeExpiredEmailLoginCodes(context.Background(), env.now.Add(emailCodeTTL+25*time.Hour))
+	deleted, err := env.repo.PurgeExpiredEmailLoginCodes(context.Background(), appLoginCodes, env.now.Add(emailCodeTTL+25*time.Hour))
 	if err != nil || deleted != 1 {
 		t.Fatalf("expected 1 purged code, got %d (%v)", deleted, err)
 	}
@@ -271,7 +271,7 @@ func TestPurgeExpiredEmailLoginCodes(t *testing.T) {
 func (env *emailLoginTestEnv) seedEmailCodes(t *testing.T, email string, count int, at time.Time) {
 	t.Helper()
 	for i := 0; i < count; i++ {
-		if _, err := env.repo.CreateEmailLoginCode(context.Background(), email, fmt.Sprintf("seed-%d", i), at.Add(time.Duration(i)*time.Second)); err != nil {
+		if _, err := env.repo.CreateEmailLoginCode(context.Background(), appLoginCodes, email, fmt.Sprintf("seed-%d", i), at.Add(time.Duration(i)*time.Second)); err != nil {
 			t.Fatalf("seed code: %v", err)
 		}
 	}

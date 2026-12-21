@@ -887,10 +887,16 @@ func (r *EventRepository) Init(ctx context.Context) error {
 	if _, err := r.db.ExecContext(ctx, createTableAdminUsers); err != nil {
 		return fmt.Errorf("create admin_users table: %w", err)
 	}
+	if err := r.ensurePersonaSchema(ctx); err != nil {
+		return err
+	}
 	if err := r.ensureRefreshTokensTable(ctx); err != nil {
 		return err
 	}
-	if err := r.ensureEmailLoginCodesTable(ctx); err != nil {
+	if err := r.ensureLoginCodeTables(ctx); err != nil {
+		return err
+	}
+	if err := r.ensureAdminSessionsTable(ctx); err != nil {
 		return err
 	}
 	if _, err := r.db.ExecContext(ctx, createTableEvents); err != nil {

@@ -1,0 +1,174 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/gin-gonic/gin"
+)
+
+const (
+	personaNoteMaxLength = 120
+	personaMaxBodyBytes  = 4 << 10
+
+	// statusClientClosedRequest is nginx's code for a client that went away. It
+	// only shows in the request log.
+	statusClientClosedRequest = 499
+)
+
+// AdminPersonasHandler is the dashboard's persona API. Everything it returns
+// is scoped to the signed-in operator.
+type AdminPersonasHandler struct {
+	repo *EventRepository
+}
+
+func NewAdminPersonasHandler(repo *EventRepository) *AdminPersonasHandler {
+	return &AdminPersonasHandler{repo: repo}
+}
+
+// RegisterRoutes expects a group at /api/admin/personas behind
+// adminSessionMiddleware and requireAdminOrigin.
+func (h *AdminPersonasHandler) RegisterRoutes(group *gin.RouterGroup) {
+	group.GET("", h.list)
+	group.POST("", h.create)
+	group.GET("/events", h.events)
+	group.GET("/events/:id/workspace", h.workspace)
+}
+
+// usablePersonaBaseEmail is PERSONA_BASE_EMAIL, or "" when sign-in codes could
+// not be sent to its aliases.
+func usablePersonaBaseEmail() string {
+	base := personaBaseEmail()
+	if !validLoginEmail(aliasEmail(base, 1)) {
+		return ""
+	}
+	return base
+}
+
+func (h *AdminPersonasHandler) list(c *gin.Context) {
+	ctx, cancel := context.WithTimeout(c.Request.Context(), requestTimeout)
+	defer cancel()
+	personas, err := h.repo.ListPersonas(ctx, c.GetInt64(adminUserIDKey))
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	response := PersonaListResponse{Personas: personas, BaseEmail: usablePersonaBaseEmail(), Cities: personaCities()}
+	if response.BaseEmail != "" {
+		response.NextAliasEmail, err = h.repo.NextAliasEmail(ctx, response.BaseEmail)
+		if err != nil && !errors.Is(err, ErrNoFreePersonaAlias) {
+			h.fail(c, err)
+			return
+		}
+	}
+	h.respondRevalidated(c, response)
+}
+
+func (h *AdminPersonasHandler) create(c *gin.Context) {
+	base := usablePersonaBaseEmail()
+	if base == "" {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Set PERSONA_BASE_EMAIL on the server to add people."})
+		return
+	}
+	var payload struct {
+		City string `json:"city"`
+		Note string `json:"note"`
+	}
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, personaMaxBodyBytes)
+	if err := c.ShouldBindJSON(&payload); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "The request couldn't be read. Reload the page and try again."})
+		return
+	}
+	city, note := strings.TrimSpace(payload.City), strings.TrimSpace(payload.Note)
+	if cities := personaCities(); !slices.Contains(cities, city) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Choose one of these cities: " + strings.Join(cities, ", ") + "."})
+		return
+	}
+	if utf8.RuneCountInString(note) > personaNoteMaxLength {
+		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("Keep the note to %d characters or fewer.", personaNoteMaxLength)})
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(c.Request.Context(), requestTimeout)
+	defer cancel()
+	persona, err := h.repo.CreatePersona(ctx, c.GetInt64(adminUserIDKey), base, city, note)
+	if errors.Is(err, ErrNoFreePersonaAlias) {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "The next addresses for new people are already in use. Change PERSONA_BASE_EMAIL on the server."})
+		return
+	}
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, PersonaCreatedResponse{Persona: PersonaSummary{Persona: *persona}})
+}
+
+func (h *AdminPersonasHandler) events(c *gin.Context) {
+	ctx, cancel := context.WithTimeout(c.Request.Context(), requestTimeout)
+	defer cancel()
+	events, err := h.repo.ListPersonaEvents(ctx, c.GetInt64(adminUserIDKey), time.Now())
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	h.respondRevalidated(c, PersonaEventsResponse{Events: events})
+}
+
+// workspace answers the same for a plan that doesn't exist and one the
+// operator doesn't manage.
+func (h *AdminPersonasHandler) workspace(c *gin.Context) {
+	ctx, cancel := context.WithTimeout(c.Request.Context(), requestTimeout)
+	defer cancel()
+	eventID, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil {
+		h.fail(c, ErrNotManaged)
+		return
+	}
+	workspace, err := h.repo.PersonaWorkspace(ctx, c.GetInt64(adminUserIDKey), eventID)
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	h.respondRevalidated(c, workspace)
+}
+
+// fail logs only our own errors, which hold no message text, notes or emails.
+func (h *AdminPersonasHandler) fail(c *gin.Context, err error) {
+	// ErrEventNotFound: the plan was deleted while it was being read.
+	if errors.Is(err, ErrNotManaged) || errors.Is(err, ErrEventNotFound) {
+		c.JSON(http.StatusNotFound, gin.H{"error": "This plan isn't available."})
+		return
+	}
+	if c.Request.Context().Err() != nil { // the client went away
+		c.AbortWithStatus(statusClientClosedRequest)
+		return
+	}
+	log.Printf("admin personas: %v", err)
+	c.JSON(http.StatusInternalServerError, gin.H{"error": "Something went wrong. Please try again."})
+}
+
+// respondRevalidated answers a polled read. The body can be large, because
+// avatars may be inline images, so an unchanged one is answered with a 304.
+func (h *AdminPersonasHandler) respondRevalidated(c *gin.Context, response any) {
+	body, err := json.Marshal(response)
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	c.Header("Cache-Control", "private, no-cache")
+	c.Header("Content-Type", "application/json; charset=utf-8")
+	c.Header("ETag", fmt.Sprintf(`"%x"`, sha256.Sum256(body)))
+	c.Request.Header.Del("Range") // ServeContent would answer with a part
+	http.ServeContent(c.Writer, c.Request, "", time.Time{}, bytes.NewReader(body))
+}
