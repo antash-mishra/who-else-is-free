@@ -82,7 +82,7 @@ function logo(cls) {
 // ---------- Sign in ----------
 
 function signInView(state) {
-  const { step, error, busy } = state.signIn;
+  const { step, sent, error, busy } = state.signIn;
   const problem = error && h('div', { class: 'err', role: 'alert', key: 'err' }, error);
   const card =
     step === 'email'
@@ -113,7 +113,7 @@ function signInView(state) {
         ]
       : [
           h('h1', {}, 'Check your email'),
-          h('p', {}, 'If this email has access, we’ve sent a 6-digit code. It works for 10 minutes.'),
+          h('p', {}, sent ? 'If this email has access, we’ve sent a 6-digit code. It works for 10 minutes.' : 'Enter the latest 6-digit code we sent you. Codes work for 10 minutes.'),
           h(
             'form',
             { 'data-form': 'signInCode', key: 'code' },

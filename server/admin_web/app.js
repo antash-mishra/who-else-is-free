@@ -441,7 +441,7 @@ const actions = {
     const { form } = root.querySelector('[name="email"]');
     if (!form.reportValidity()) return;
     const email = form.elements.email.value.trim();
-    state.signIn = { ...state.signIn, step: 'code', email, error: '' };
+    state.signIn = { ...state.signIn, step: 'code', sent: false, email, error: '' };
     renderSignIn();
   },
   signInBack: () => {
@@ -504,7 +504,7 @@ const forms = {
     const email = form.elements.email.value.trim();
     await submitSignIn({ email }, async () => {
       await api('/api/session/start', { body: { email }, signedOut401: false });
-      state.signIn.step = 'code';
+      Object.assign(state.signIn, { step: 'code', sent: true });
     });
     if (state.signIn.step === 'code') focusSignIn();
   },
@@ -637,7 +637,7 @@ function startDashboard() {
   });
   document.addEventListener('visibilitychange', poll);
   // The Details tab exists only while the side panel is hidden.
-  window.matchMedia('(min-width: 1041px)').addEventListener('change', ({ matches }) => {
+  window.matchMedia('(min-width: 1121px)').addEventListener('change', ({ matches }) => {
     if (!matches || state.tab !== 'details') return;
     state.tab = state.workspace?.requests.length ? 'requests' : 'chat';
     render();
