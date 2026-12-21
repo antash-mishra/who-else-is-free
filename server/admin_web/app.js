@@ -436,6 +436,14 @@ const actions = {
     // Selecting text can start in the dialog and end outside it.
     if (event.target === el && pressedOn === el) closeDialog();
   },
+  // After a reload the code still works, but a new one can't be sent for a minute.
+  haveCode: () => {
+    const { form } = root.querySelector('[name="email"]');
+    if (!form.reportValidity()) return;
+    const email = form.elements.email.value.trim();
+    state.signIn = { ...state.signIn, step: 'code', email, error: '' };
+    renderSignIn();
+  },
   signInBack: () => {
     state.signIn = { ...state.signIn, step: 'email', error: '' };
     renderSignIn();

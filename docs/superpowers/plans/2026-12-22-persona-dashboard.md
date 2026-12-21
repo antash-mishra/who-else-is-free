@@ -111,7 +111,7 @@ cd server && ADMIN_HOST=admin.localhost ADMIN_COOKIE_INSECURE=1 \
   - `GET /api/admin/personas/events` → `{"events":[{"id","title","starts_at","group_type","location_name","cover_url","host":{"id","name","avatar_url","city"},"pending_requests","unread_messages"}]}`
   - `GET /api/admin/personas/events/:id/workspace` → `{"event":{"id","title","starts_at","group_type","location_name","description","audience_line","cover_url","share_url"},"host":{…},"members":[{"id","name","avatar_url"}],"requests":[{"user":{"id","name","avatar_url"},"message","from_share","created_at"}],"conversations":[{"id","partner":{…}|null,"unread","messages":[{"id","sender_id","kind","body","created_at"}]}]}`
 - `go run . seed-personas` (a subcommand, because `server` is `package main` and can't be imported by another command; refuses to run unless `DEV_LOGIN_ENABLED=1`; safe to run twice): creates the operator (bootstrap email), 3 personas (one not set up), 4 upcoming plans (Group and 1:1), 3 pending requests, 2 conversations with messages, all near `SEED_LAT`/`SEED_LNG` (default 12.97, 77.59). Seeds plans at least 24 hours ahead.
-- `go run . link-personas -manager <email> -city <city> <userID>...`: calls `LinkLegacyPersona` for each id, prints one line per account, exits non-zero if the manager is not an admin or an id doesn't exist. Works in production as `/app/server link-personas`.
+- `go run . link-personas -manager <email> [-city <city>] <userID>...`: calls `LinkLegacyPersona` for each id, prints one line per account, keeps the current city when `-city` is left out, exits non-zero if the manager is not an admin or an id doesn't exist. Works in production as `/app/server link-personas`.
 - `cover_url` is a same-origin path (`/api/event-covers/{id}` or `/assets/covers/{file}`).
 
 - [ ] **Step 1:** Write `TestCreatePersonaAllocatesSequentialAliases` (two calls → `+weif1`, `+weif2`; second user has `profile_complete=0`) and `TestCreatePersonaConcurrent` (20 goroutines → 20 distinct `alias_index`, no error).
@@ -190,7 +190,7 @@ cd server && ADMIN_HOST=admin.localhost ADMIN_COOKIE_INSECURE=1 \
 
 - [x] **Step 1:** Proof run. Save each screenshot to `report/persona-dashboard-evidence/r1/`:
   - `01-sign-in.png`: sign-in page with the code step (web, 1440).
-  - `02-people.png`: People table with seeded personas, one "Set up in the app" (1440).
+  - `02-people.png`: People table with seeded personas, one "Not set up" (1440).
   - `03-add-person.png` and `04-setup-steps.png`: Add person dialog, then "Account created" with the new `+weifN` email (1440).
   - `05-emulator-onboarding.png`: emulator signed in with that `+weifN` email (code from the server log, `EMAIL_LOGIN_DEV_LOG_CODES=1`), on the onboarding screen.
   - `06-emulator-plan-created.png`: the persona's new plan in the app.
@@ -258,7 +258,7 @@ cd server && ADMIN_HOST=admin.localhost ADMIN_COOKIE_INSECURE=1 \
 
 Screenshots to `report/persona-dashboard-evidence/r2/`:
 - `01-request-from-app.png`: emulator, signed in as a regular user, sends a join request to a persona's plan.
-- `02-request-in-dashboard.png`: it appears under Needs reply.
+- `02-request-in-dashboard.png`: it appears under Waiting.
 - `03-accepted.png`: dashboard after Accept.
 - `04-app-approved.png`: emulator shows the approval (push or Event Details) from the persona.
 - `05-reply-dashboard.png` and `06-reply-in-app.png`: a message sent from the dashboard shows in the app's thread as the persona.

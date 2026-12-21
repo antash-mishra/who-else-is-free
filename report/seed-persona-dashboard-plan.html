@@ -949,7 +949,7 @@ footer.doc-foot {
         <rect x="624" y="32" width="102" height="22" rx="11" fill="#111216"/>
         <text x="675" y="47" text-anchor="middle" fill="#FFFFFF" font-family="Inter, sans-serif" font-size="11" font-weight="600">3 · DESKTOP - 3</text>
         <text x="624" y="76" fill="#111216" font-family="Inter, sans-serif" font-size="15.5" font-weight="700">Operate all accounts in 1 tab</text>
-        <text x="624" y="100" fill="#5E606B" font-family="Inter, sans-serif" font-size="12.5">• "Needs reply" list across all plans</text>
+        <text x="624" y="100" fill="#5E606B" font-family="Inter, sans-serif" font-size="12.5">• "Waiting" list across all plans</text>
         <text x="624" y="121" fill="#5E606B" font-family="Inter, sans-serif" font-size="12.5">• Details: cover, share link, members</text>
         <text x="624" y="142" fill="#5E606B" font-family="Inter, sans-serif" font-size="12.5">• Requests: Accept, Decline, or Block</text>
         <text x="624" y="163" fill="#5E606B" font-family="Inter, sans-serif" font-size="12.5">• Chat: Group &amp; 1:1 replies AS persona</text>
@@ -972,7 +972,7 @@ footer.doc-foot {
     <h2 class="sec-title">Prototype</h2>
     <p class="intro">Built from the app's own tokens: Inter with the app's tracking, black primary buttons, <code>#F4F4F4</code> inputs and incoming bubbles, the 28px sheet radius for dialogs, and the seeded gradient avatars. It's a working mock: accept, decline, reply, report, remove, delete and add a person all change the data.</p>
     <ul class="clean">
-      <li><b>Built around "who's waiting for me".</b> The sidebar opens on <i>Needs reply</i> and tells requests (black) apart from unread messages (blue), instead of one combined number.</li>
+      <li><b>Built around "who's waiting for me".</b> The sidebar opens on <i>Waiting</i> and tells requests (black) apart from unread messages (blue), instead of one combined number.</li>
       <li><b>You always know who you're speaking as.</b> Every plan shows "You're acting as …" with the host's face, and the composer carries the same avatar and says "Message the group as Nora".</li>
       <li><b>Decisions have words, not just icons.</b> Requests show the intro, when they asked and whether they came from a shared link (the same details a host sees in the app, so no age or gender), with <i>Accept</i>, <i>Decline</i> and a quieter <i>Report &amp; block</i>.</li>
       <li><b>Plan details stay in view</b> in a right-hand panel while you chat. In narrower windows it becomes a <i>Details</i> tab.</li>
@@ -1361,7 +1361,7 @@ CREATE TABLE IF NOT EXISTS admin_persona_audit_logs (
       <figure><a href="persona-dashboard-evidence/r1/04-setup-steps.png"><img loading="lazy" src="persona-dashboard-evidence/r1/04-setup-steps.png" alt="Setup steps with the new +weifN address"></a><figcaption>Setup steps with the new +weifN address</figcaption></figure>
       <figure><a href="persona-dashboard-evidence/r1/05-emulator-onboarding.png"><img loading="lazy" src="persona-dashboard-evidence/r1/05-emulator-onboarding.png" alt="The new account in the app (emulator)"></a><figcaption>The new account in the app (emulator)</figcaption></figure>
       <figure><a href="persona-dashboard-evidence/r1/06-emulator-plan-created.png"><img loading="lazy" src="persona-dashboard-evidence/r1/06-emulator-plan-created.png" alt="Its first plan, created in the app"></a><figcaption>Its first plan, created in the app</figcaption></figure>
-      <figure><a href="persona-dashboard-evidence/r1/07-plan-appears.png"><img loading="lazy" src="persona-dashboard-evidence/r1/07-plan-appears.png" alt="The same plan in the open dashboard, 5 seconds later"></a><figcaption>The same plan in the open dashboard, 5 seconds later</figcaption></figure>
+      <figure><a href="persona-dashboard-evidence/r1/07-plan-appears.png"><img loading="lazy" src="persona-dashboard-evidence/r1/07-plan-appears.png" alt="The same plan in the open dashboard, 5 seconds later (taken before the final styling)"></a><figcaption>The same plan in the open dashboard, 5 seconds later (taken before the final styling)</figcaption></figure>
       <figure><a href="persona-dashboard-evidence/r1/08-requests-readonly.png"><img loading="lazy" src="persona-dashboard-evidence/r1/08-requests-readonly.png" alt="A join request (read-only in Release 1)"></a><figcaption>A join request (read-only in Release 1)</figcaption></figure>
       <figure><a href="persona-dashboard-evidence/r1/09-chat-readonly.png"><img loading="lazy" src="persona-dashboard-evidence/r1/09-chat-readonly.png" alt="A group chat (read-only in Release 1)"></a><figcaption>A group chat (read-only in Release 1)</figcaption></figure>
       <figure><a href="persona-dashboard-evidence/r1/10-phone-width.png"><img loading="lazy" src="persona-dashboard-evidence/r1/10-phone-width.png" alt="Phone width"></a><figcaption>Phone width</figcaption></figure>
@@ -1691,7 +1691,7 @@ CREATE TABLE IF NOT EXISTS admin_persona_audit_logs (
     return '<aside class="ad-side" aria-label="Plans">' +
       '<div class="ad-side-head">' +
         '<div class="ad-seg" role="group" aria-label="Show">' +
-          '<button type="button" data-act="listFilter" data-v="attention" aria-pressed="' + (state.listFilter === 'attention') + '">Needs reply <span class="n">' + attention.length + '</span></button>' +
+          '<button type="button" data-act="listFilter" data-v="attention" aria-pressed="' + (state.listFilter === 'attention') + '">Waiting <span class="n">' + attention.length + '</span></button>' +
           '<button type="button" data-act="listFilter" data-v="all" aria-pressed="' + (state.listFilter === 'all') + '">All plans <span class="n">' + list.length + '</span></button>' +
         '</div>' +
         '<div class="ad-side-filters">' +
@@ -1857,7 +1857,7 @@ CREATE TABLE IF NOT EXISTS admin_persona_audit_logs (
           '<div class="e"><span class="txt">' + esc(p.email) + '</span><button type="button" class="ad-copy-inline" data-act="copyEmail" data-id="' + p.id + '" aria-label="Copy login email">' + ICONS.copy + '</button></div>' +
         '</div></div></td>' +
         '<td class="hide-sm">' + p.city + '</td>' +
-        '<td>' + (p.ready ? '<span class="ad-status">Ready</span>' : '<span class="ad-status setup">Set up in the app</span>') + '</td>' +
+        '<td>' + (p.ready ? '<span class="ad-status">Ready</span>' : '<span class="ad-status setup">Not set up</span>') + '</td>' +
         '<td class="hide-sm">' + (hosted.length ? '<span class="ad-num">' + hosted.length + '</span>' : '<span class="ad-dash">–</span>') + '</td>' +
         '<td><div class="ad-waiting">' + (waiting || '<span class="ad-dash">–</span>') + '</div></td>' +
       '</tr>';

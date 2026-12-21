@@ -5,9 +5,8 @@ import { avatar, button, firstName, timeAgo } from './parts.js';
 import { needsReply, openEvent, plansView } from './plans.js';
 import { codeInbox, peopleView } from './people.js';
 
-/** Characters allowed in a persona's note and city; the server has the same limits. */
+/** Characters allowed in a persona's note; the server has the same limit. */
 export const NOTE_MAX_LENGTH = 120;
-const CITY_MAX_LENGTH = 60;
 
 // ---------- Top bar ----------
 
@@ -109,11 +108,12 @@ function signInView(state) {
               { type: 'submit', class: 'ad-btn primary', 'aria-disabled': busy },
               'Send code',
             ),
+            button('ad-btn quiet', 'haveCode', { disabled: busy }, 'I already have a code'),
           ),
         ]
       : [
           h('h1', {}, 'Check your email'),
-          h('p', {}, 'If this email has access, we’ve sent a 6-digit code.'),
+          h('p', {}, 'If this email has access, we’ve sent a 6-digit code. It works for 10 minutes.'),
           h(
             'form',
             { 'data-form': 'signInCode', key: 'code' },
@@ -177,7 +177,6 @@ function addDialog(state, dialog) {
       class: 'ad-field',
       type: 'text',
       autocomplete: 'off',
-      maxlength: CITY_MAX_LENGTH,
       readonly: dialog.busy,
     }),
     // Keyed, so the fields after it stay put when the first city arrives.

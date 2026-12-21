@@ -7,8 +7,7 @@ import {
   empty,
   loadError,
   loading,
-  plural,
-  requestAndMessageFlags,
+  waitingFlags,
 } from './parts.js';
 
 const personaLabel = (persona) => {
@@ -32,11 +31,7 @@ export const codeInbox = (state, persona) =>
 function personRow(state, persona) {
   const label = personaLabel(persona);
   const dash = () => h('span', { class: 'ad-dash' }, '–');
-  const waiting = requestAndMessageFlags(
-    persona.pending_requests,
-    persona.unread_messages,
-    plural(persona.unread_messages, 'message', 'messages'),
-  );
+  const waiting = waitingFlags(persona);
   // The whole row is a mouse target; the name is the keyboard one.
   return h(
     'tr',
@@ -72,7 +67,7 @@ function personRow(state, persona) {
       {},
       persona.ready
         ? h('span', { class: 'ad-status' }, 'Ready')
-        : h('span', { class: 'ad-status setup' }, 'Set up in the app'),
+        : h('span', { class: 'ad-status setup' }, 'Not set up'),
     ),
     h(
       'td',

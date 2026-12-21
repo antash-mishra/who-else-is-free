@@ -13,8 +13,8 @@ import {
   messageTime,
   planTime,
   planType,
-  requestAndMessageFlags,
   timeAgo,
+  waitingFlags,
 } from './parts.js';
 import { nameOf } from './people.js';
 
@@ -51,11 +51,7 @@ export function hostOptions(state) {
 
 function planRow(state, event) {
   const { host } = event;
-  const flags = requestAndMessageFlags(
-    event.pending_requests,
-    event.unread_messages,
-    `${event.unread_messages} new`,
-  );
+  const flags = waitingFlags(event);
   return button(
     'ad-plan-row',
     'open',
@@ -131,7 +127,7 @@ function sidebar(state) {
       h(
         'div',
         { class: 'ad-seg', role: 'group', 'aria-label': 'Show' },
-        segment('attention', 'Needs reply', all.filter(needsReply).length),
+        segment('attention', 'Waiting', all.filter(needsReply).length),
         segment('all', 'All plans', all.length),
       ),
       select('personFilter', 'Host', state.personFilter, hostOptions(state)),
@@ -142,7 +138,7 @@ function sidebar(state) {
 
 // ---------- Plans: the open plan ----------
 
-const TABS = { requests: 'Requests', chat: 'Chat', details: 'Details' };
+const TABS = { requests: 'Join requests', chat: 'Chat', details: 'Details' };
 
 function tabButton(state, tab, count) {
   const selected = state.tab === tab;
@@ -165,7 +161,7 @@ function tabButton(state, tab, count) {
 function requestsBody(state, { event, requests }) {
   if (!requests.length) {
     return empty(
-      'No requests waiting',
+      'No join requests',
       `When someone asks to join ${event.title}, their request shows up here.`,
     );
   }

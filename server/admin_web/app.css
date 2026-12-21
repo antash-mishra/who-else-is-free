@@ -102,8 +102,8 @@ h2:focus-visible,
   height: 60px;
   display: flex;
   align-items: center;
-  gap: 28px;
-  padding: 0 20px;
+  gap: 24px;
+  padding: 0 16px;
   border-bottom: 1px solid var(--ad-border);
   background: var(--ad-bg);
 }
@@ -140,7 +140,7 @@ h2:focus-visible,
   color: var(--ad-muted);
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
 }
 .ad-nav a[aria-current='page'] {
   color: var(--ad-text);
@@ -159,14 +159,14 @@ h2:focus-visible,
   margin-left: auto;
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 16px;
 }
 .ad-sync {
   font-size: 13px;
   color: var(--ad-muted);
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 .ad-sync::before {
   content: '';
@@ -270,8 +270,8 @@ h2:focus-visible,
 .ad-count {
   min-width: 20px;
   height: 20px;
-  padding: 0 6px;
-  border-radius: 10px;
+  padding: 0 4px;
+  border-radius: 999px;
   background: var(--ad-text);
   color: #ffffff;
   font-size: 12px;
@@ -289,14 +289,14 @@ h2:focus-visible,
   border: 0;
   cursor: pointer;
   height: 40px;
-  padding: 0 18px;
-  border-radius: 20px;
+  padding: 0 16px;
+  border-radius: 999px;
   font-size: 15px;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: 8px;
   white-space: nowrap;
   transition:
     background-color 0.15s ease,
@@ -322,15 +322,15 @@ h2:focus-visible,
 .ad-btn.quiet {
   background: none;
   color: var(--ad-row);
-  padding: 0 10px;
+  padding: 0 12px;
   font-weight: 500;
 }
 .ad-btn.quiet:hover {
   background: var(--ad-fill);
 }
 .ad-btn.sm {
-  height: 34px;
-  padding: 0 14px;
+  height: 32px;
+  padding: 0 16px;
   font-size: 14px;
 }
 .ad-btn:disabled,
@@ -369,17 +369,17 @@ h2:focus-visible,
 }
 .ad-chip {
   appearance: none;
-  border: 1px solid rgba(0, 0, 0, 0.12);
+  border: 1px solid var(--ad-border);
   background: var(--ad-bg);
   cursor: pointer;
   height: 32px;
   padding: 0 12px;
-  border-radius: 16px;
+  border-radius: 999px;
   font-size: 14px;
   font-weight: 500;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   white-space: nowrap;
   color: var(--ad-text);
 }
@@ -397,13 +397,13 @@ h2:focus-visible,
 }
 .ad-select {
   appearance: none;
-  height: 32px;
+  height: 36px;
   border: 0;
-  border-radius: 16px;
+  border-radius: 10px;
   background: var(--ad-fill)
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23707070' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
     no-repeat right 12px center;
-  padding: 0 30px 0 12px;
+  padding: 0 32px 0 12px;
   font: 500 14px/1 var(--ad-font);
   letter-spacing: var(--ad-track);
   color: var(--ad-text);
@@ -417,7 +417,7 @@ h2:focus-visible,
   padding: 40px 0;
 }
 .ad-empty h2 {
-  margin: 0 0 6px;
+  margin: 0 0 8px;
   font-size: 17px;
   line-height: 24px;
   font-weight: 500;
@@ -436,7 +436,7 @@ h2:focus-visible,
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 300px minmax(0, 1fr) 296px;
+  grid-template-columns: 360px minmax(0, 1fr) 296px;
 }
 .ad-side {
   background: var(--ad-surface);
@@ -446,32 +446,32 @@ h2:focus-visible,
   min-height: 0;
 }
 .ad-side-head {
-  padding: 16px 16px 10px;
+  padding: 16px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 .ad-seg {
   display: grid;
   grid-template-columns: 1fr 1fr;
   background: var(--ad-fill);
   border-radius: 10px;
-  padding: 3px;
+  padding: 4px;
 }
 .ad-seg button {
   appearance: none;
   border: 0;
   background: none;
   cursor: pointer;
-  height: 30px;
-  border-radius: 8px;
+  height: 28px;
+  border-radius: 6px;
   font-size: 14px;
   font-weight: 500;
   color: var(--ad-row);
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 8px;
 }
 .ad-seg button[aria-pressed='true'] {
   background: var(--ad-bg);
@@ -485,12 +485,19 @@ h2:focus-visible,
 .ad-list {
   flex: 1;
   overflow-y: auto;
-  padding: 4px 8px 16px;
+  padding: 1px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ad-list-label:first-child {
+  padding-top: 0;
 }
 .ad-list-label {
   font-size: 13px;
   color: var(--ad-muted);
-  padding: 12px 8px 6px;
+  padding: 12px 0 4px;
+  line-height: 18px;
 }
 .ad-plan-row {
   width: 100%;
@@ -503,7 +510,8 @@ h2:focus-visible,
   grid-template-columns: 48px minmax(0, 1fr);
   gap: 12px;
   align-items: start;
-  padding: 10px 8px;
+  flex: none;
+  padding: 12px;
   border-radius: 16px;
 }
 .ad-plan-row:hover {
@@ -552,7 +560,7 @@ h2:focus-visible,
 .ad-plan-row .h {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   font-size: 13px;
   line-height: 18px;
   color: var(--ad-row);
@@ -579,16 +587,17 @@ h2:focus-visible,
 .ad-plan-flags {
   display: flex;
   gap: 4px;
-  margin-top: 6px;
+  flex-wrap: wrap;
+  margin-top: 8px;
 }
 .ad-flag {
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0;
   white-space: nowrap;
-  border-radius: 10px;
+  border-radius: 999px;
   height: 20px;
-  padding: 0 7px;
+  padding: 0 8px;
   display: inline-flex;
   align-items: center;
 }
@@ -633,17 +642,17 @@ h2:focus-visible,
 .ad-main-title .acts {
   margin-left: auto;
   display: flex;
-  gap: 6px;
+  gap: 8px;
 }
 .ad-acting {
-  margin-top: 14px;
+  margin-top: 16px;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   padding: 8px 12px 8px 8px;
   border-radius: 16px;
   background: var(--ad-surface);
-  box-shadow: inset 0 0 0 1px var(--ad-divider);
+  box-shadow: inset 0 0 0 1px var(--ad-border);
 }
 .ad-acting .who {
   font-size: 14px;
@@ -659,23 +668,23 @@ h2:focus-visible,
 }
 .ad-tabs {
   display: flex;
-  gap: 22px;
+  gap: 24px;
   border-bottom: 1px solid var(--ad-border);
-  margin-top: 6px;
+  margin-top: 8px;
 }
 .ad-tabs button {
   appearance: none;
   border: 0;
   background: none;
   cursor: pointer;
-  padding: 12px 0 11px;
+  padding: 12px 0 12px;
   position: relative;
   font-size: 15px;
   font-weight: 500;
   color: var(--ad-muted);
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
 }
 .ad-tabs button[aria-selected='true'] {
   color: var(--ad-text);
@@ -709,7 +718,7 @@ h2:focus-visible,
   padding: 8px 24px 24px;
 }
 .ad-request {
-  padding: 18px 0;
+  padding: 16px 0;
   border-bottom: 1px solid var(--ad-divider);
   display: grid;
   grid-template-columns: 40px minmax(0, 1fr);
@@ -738,10 +747,11 @@ h2:focus-visible,
 .ad-request .intro {
   overflow-wrap: anywhere;
   white-space: pre-line;
-  margin-top: 10px;
+  margin-top: 12px;
   background: var(--ad-input);
-  border-radius: 4px 13px 13px 13px;
-  padding: 10px 14px;
+  border-radius: 16px;
+  padding: 8px 12px;
+  width: fit-content;
   font-size: 15px;
   line-height: 21px;
   max-width: 520px;
@@ -751,28 +761,29 @@ h2:focus-visible,
 .ad-threads {
   flex: none;
   display: flex;
-  gap: 6px;
+  gap: 8px;
   padding: 12px 24px 0;
   overflow-x: auto;
 }
 .ad-thread {
   appearance: none;
-  border: 1px solid rgba(0, 0, 0, 0.12);
+  border: 1px solid var(--ad-border);
   background: var(--ad-bg);
   cursor: pointer;
   height: 36px;
   padding: 0 12px 0 4px;
-  border-radius: 18px;
+  border-radius: 999px;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   font-size: 14px;
   font-weight: 500;
   white-space: nowrap;
 }
 .ad-thread[aria-pressed='true'] {
+  background: var(--ad-text);
   border-color: var(--ad-text);
-  box-shadow: inset 0 0 0 1px var(--ad-text);
+  color: #ffffff;
 }
 .ad-thread .dot {
   width: 8px;
@@ -792,7 +803,7 @@ h2:focus-visible,
   align-self: center;
   font-size: 13px;
   color: var(--ad-muted);
-  margin: 10px 0;
+  margin: 4px 0;
   text-align: center;
 }
 .ad-msg {
@@ -813,7 +824,8 @@ h2:focus-visible,
 .ad-msg .from {
   font-size: 13px;
   color: var(--ad-muted);
-  margin: 10px 0 3px 4px;
+  margin: 12px 0 4px 12px;
+  line-height: 18px;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -822,8 +834,8 @@ h2:focus-visible,
   overflow-wrap: anywhere;
   white-space: pre-line;
   background: var(--ad-input);
-  border-radius: 13px;
-  padding: 9px 13px;
+  border-radius: 16px;
+  padding: 8px 12px;
   font-size: 15px;
   line-height: 21px;
 }
@@ -834,14 +846,15 @@ h2:focus-visible,
 }
 .ad-msg .time {
   font-size: 12px;
+  line-height: 16px;
   color: var(--ad-muted);
-  margin: 3px 4px 0;
+  margin: 4px 12px 0;
 }
 .ad-msg.own .time {
   text-align: right;
 }
 .ad-msg > .ad-avatar {
-  margin-bottom: 21px;
+  margin-bottom: 20px;
 }
 
 /* Read-only release: sits where the composer goes */
@@ -849,7 +862,7 @@ h2:focus-visible,
   flex: none;
   margin: 0;
   padding: 12px 24px;
-  border-top: 1px solid var(--ad-divider);
+  border-top: 1px solid var(--ad-border);
   font-size: 13px;
   line-height: 18px;
   color: var(--ad-muted);
@@ -861,7 +874,7 @@ h2:focus-visible,
 .ad-context {
   border-left: 1px solid var(--ad-border);
   overflow-y: auto;
-  padding: 20px;
+  padding: 16px;
   display: flex;
   flex-direction: column;
   gap: 20px;
@@ -886,8 +899,8 @@ h2:focus-visible,
   letter-spacing: 0;
   background: rgba(255, 255, 255, 0.6);
   color: #000;
-  padding: 4px 9px;
-  border-radius: 10px;
+  padding: 4px 8px;
+  border-radius: 999px;
   backdrop-filter: blur(12px);
 }
 .ad-thumb img,
@@ -899,19 +912,16 @@ h2:focus-visible,
 .ad-rows {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 .ad-info {
   overflow-wrap: anywhere;
   display: grid;
   grid-template-columns: 20px minmax(0, 1fr);
-  gap: 10px;
+  gap: 12px;
   font-size: 14px;
   line-height: 20px;
   color: var(--ad-row);
-}
-.ad-info svg {
-  margin-top: 0;
 }
 .ad-h {
   font-size: 15px;
@@ -931,7 +941,8 @@ h2:focus-visible,
   gap: 8px;
   background: var(--ad-input);
   border-radius: 16px;
-  padding: 6px 6px 6px 14px;
+  min-height: 48px;
+  padding: 8px 8px 8px 16px;
 }
 .ad-link span {
   flex: 1;
@@ -944,8 +955,8 @@ h2:focus-visible,
 .ad-person {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 7px 0;
+  gap: 12px;
+  padding: 8px 0;
 }
 .ad-person .n {
   font-size: 14px;
@@ -964,15 +975,15 @@ h2:focus-visible,
   font-weight: 600;
   letter-spacing: 0;
   background: var(--ad-fill);
-  border-radius: 8px;
-  padding: 3px 7px;
+  border-radius: 999px;
+  padding: 4px 8px;
 }
 
 /* ---------- People ---------- */
 .ad-people {
   flex: 1;
   overflow-y: auto;
-  padding: 28px 32px 32px;
+  padding: 32px max(32px, (100% - 1200px) / 2);
 }
 .ad-page-head {
   display: flex;
@@ -1001,7 +1012,7 @@ h2:focus-visible,
 .ad-people-filters {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
   margin: 20px 0 8px;
 }
 .ad-people-main {
@@ -1036,7 +1047,7 @@ h2:focus-visible,
 }
 .ad-table td:first-child,
 .ad-table th:first-child {
-  padding-left: 4px;
+  padding-left: 0;
 }
 .ad-table .who > div {
   min-width: 0;
@@ -1071,9 +1082,9 @@ h2:focus-visible,
   gap: 4px;
 }
 .ad-status {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   font-size: 13px;
   font-weight: 500;
 }
@@ -1092,7 +1103,7 @@ h2:focus-visible,
 }
 .ad-waiting {
   display: flex;
-  gap: 6px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 .ad-num {
@@ -1119,7 +1130,7 @@ h2:focus-visible,
   cursor: pointer;
   color: var(--ad-icon);
   padding: 2px;
-  border-radius: 6px;
+  border-radius: 8px;
   display: inline-flex;
 }
 .ad-copy-inline:hover {
@@ -1141,7 +1152,7 @@ h2:focus-visible,
   width: 380px;
   background: var(--ad-bg);
   border-radius: 28px;
-  padding: 36px 32px 32px;
+  padding: 32px 32px 32px;
   box-shadow:
     0 0 0 1px var(--ad-border),
     0 12px 40px rgba(0, 0, 0, 0.06);
@@ -1152,7 +1163,7 @@ h2:focus-visible,
   height: auto;
 }
 .ad-signin-card h1 {
-  margin: 18px 0 6px;
+  margin: 16px 0 8px;
   font-size: 22px;
   line-height: 28px;
   font-weight: 600;
@@ -1160,7 +1171,7 @@ h2:focus-visible,
 }
 .ad-signin-card p {
   text-wrap: balance;
-  margin: 0 0 22px;
+  margin: 0 0 24px;
   font-size: 15px;
   line-height: 22px;
   color: var(--ad-muted);
@@ -1171,7 +1182,7 @@ h2:focus-visible,
   border: 0;
   border-radius: 16px;
   background: var(--ad-input);
-  padding: 0 20px;
+  padding: 0 16px;
   font: 400 16px/1 var(--ad-font);
   letter-spacing: var(--ad-track);
   color: var(--ad-text);
@@ -1200,14 +1211,13 @@ h2:focus-visible,
   box-shadow: inset 0 0 0 1.5px var(--ad-text);
 }
 .ad-signin-card .ad-btn.quiet {
-  margin-top: 6px;
+  margin-top: 8px;
 }
 .ad-signin-card .ad-btn {
   width: 100%;
   height: 52px;
-  border-radius: 26px;
   font-size: 16px;
-  margin-top: 14px;
+  margin-top: 16px;
 }
 .ad-signin-card .ad-signin-note {
   font-size: 13px;
@@ -1226,6 +1236,7 @@ h2:focus-visible,
   animation: adFade 0.18s ease;
 }
 .ad-dialog {
+  position: relative;
   width: 440px;
   max-width: calc(100% - 32px);
   max-height: calc(100% - 48px);
@@ -1237,9 +1248,9 @@ h2:focus-visible,
   animation: adRise 0.24s cubic-bezier(0.2, 0.9, 0.3, 1.1);
 }
 .ad-dialog-top {
-  display: flex;
-  justify-content: flex-end;
-  margin: -8px -8px 0 0;
+  position: absolute;
+  top: 20px;
+  right: 20px;
 }
 .ad-dialog-top button {
   width: 32px;
@@ -1254,14 +1265,15 @@ h2:focus-visible,
   color: #3c3c43;
 }
 .ad-dialog h2 {
-  margin: 4px 0 8px;
+  margin: 0 40px 8px 0;
+  overflow-wrap: anywhere;
   font-size: 18px;
   line-height: 24px;
   font-weight: 600;
   letter-spacing: var(--ad-track-title);
 }
 .ad-dialog .desc {
-  margin: 0 0 18px;
+  margin: 0 0 16px;
   font-size: 15px;
   line-height: 22px;
   color: var(--ad-row);
@@ -1283,27 +1295,26 @@ h2:focus-visible,
   text-align: left;
   font-size: 13px;
   color: var(--ad-muted);
-  margin-top: 6px;
+  margin-top: 8px;
 }
 .ad-signin-card .err,
 .ad-dialog .err {
   text-align: left;
   color: var(--ad-error);
   font-size: 13px;
-  margin-top: 6px;
+  margin-top: 8px;
 }
 .ad-dialog-acts {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10px;
-  margin-top: 22px;
+  gap: 12px;
+  margin-top: 24px;
 }
 .ad-dialog-acts.one {
   grid-template-columns: 1fr;
 }
 .ad-dialog-acts .ad-btn {
   height: 48px;
-  border-radius: 24px;
 }
 .ad-options {
   display: flex;
@@ -1327,6 +1338,7 @@ h2:focus-visible,
   gap: 8px;
   background: var(--ad-input);
   border-radius: 16px;
+  min-height: 52px;
   padding: 8px 8px 8px 16px;
   text-align: left;
 }
@@ -1341,12 +1353,12 @@ h2:focus-visible,
 .ad-steps {
   list-style: none;
   counter-reset: s;
-  margin: 6px 0 0;
+  margin: 8px 0 0;
   padding: 0;
   text-align: left;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
 }
 .ad-steps li {
   counter-increment: s;
@@ -1373,7 +1385,7 @@ h2:focus-visible,
 }
 .ad-menu {
   list-style: none;
-  margin: 6px 0 0;
+  margin: 8px 0 -8px;
   padding: 0;
 }
 .ad-menu button {
@@ -1383,7 +1395,7 @@ h2:focus-visible,
   background: none;
   cursor: pointer;
   text-align: left;
-  padding: 14px 4px;
+  padding: 16px 0;
   font-size: 16px;
   font-weight: 500;
   border-bottom: 1px solid var(--ad-divider);
@@ -1406,8 +1418,8 @@ h2:focus-visible,
   color: #ffffff;
   backdrop-filter: blur(16px);
   max-width: calc(100% - 32px);
-  border-radius: 20px;
-  padding: 11px 18px;
+  border-radius: 16px;
+  padding: 12px 16px;
   font-size: 14px;
   font-weight: 500;
   display: flex;
@@ -1451,9 +1463,9 @@ h2:focus-visible,
 }
 
 /* Narrower windows: the plan summary moves into a Details tab, then the list narrows. */
-@container admin (max-width: 1040px) {
+@container admin (max-width: 1120px) {
   .ad-plans {
-    grid-template-columns: 280px minmax(0, 1fr);
+    grid-template-columns: 360px minmax(0, 1fr);
   }
   .ad-context {
     display: none;
@@ -1498,10 +1510,13 @@ h2:focus-visible,
     display: none;
   }
   .ad-top {
-    gap: 6px;
+    gap: 8px;
   }
 }
 @container admin (max-width: 900px) {
+  .ad-plans {
+    grid-template-columns: 300px minmax(0, 1fr);
+  }
   .ad-main-title > div {
     min-width: 0;
     flex: 1;
@@ -1518,7 +1533,7 @@ h2:focus-visible,
     display: none;
   }
   .ad-acting {
-    padding: 6px 10px 6px 6px;
+    padding: 8px 12px 8px 8px;
   }
 }
 @container admin (max-width: 720px) {
@@ -1555,6 +1570,12 @@ h2:focus-visible,
     gap: 4px;
   }
 
+  .ad-body .ad-context {
+    padding: 16px;
+  }
+  .ad-icon-btn.ad-back {
+    margin-left: -8px;
+  }
   /* Plan header: one-line meta and a compact "acting as" strip, so chat keeps its room */
   .ad-main-head {
     padding: 12px 16px 0;
@@ -1584,8 +1605,8 @@ h2:focus-visible,
     gap: 4px;
   }
   .ad-acting {
-    margin-top: 10px;
-    padding: 6px 10px 6px 6px;
+    margin-top: 12px;
+    padding: 8px 12px 8px 8px;
     gap: 8px;
   }
   .ad-acting .ad-avatar {
@@ -1597,7 +1618,7 @@ h2:focus-visible,
     display: none;
   }
   .ad-tabs {
-    gap: 18px;
+    gap: 16px;
     margin-top: 2px;
   }
 
@@ -1606,8 +1627,8 @@ h2:focus-visible,
   }
   .ad-request {
     grid-template-columns: 32px minmax(0, 1fr);
-    gap: 10px;
-    padding: 14px 0;
+    gap: 12px;
+    padding: 16px 0;
   }
   .ad-request > .ad-avatar {
     width: 32px;
@@ -1616,13 +1637,13 @@ h2:focus-visible,
   }
 
   .ad-threads {
-    padding: 10px 16px 0;
+    padding: 12px 16px 0;
   }
   .ad-messages {
     padding: 12px 16px;
   }
   .ad-note {
-    padding: 10px 16px;
+    padding: 12px 16px;
   }
   .ad-msg {
     max-width: 90%;
@@ -1650,8 +1671,9 @@ h2:focus-visible,
   .ad-table tr.row {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
-    column-gap: 10px;
-    row-gap: 6px;
+    align-items: center;
+    column-gap: 12px;
+    row-gap: 8px;
     padding: 12px 0;
     border-bottom: 1px solid var(--ad-divider);
   }
@@ -1664,7 +1686,7 @@ h2:focus-visible,
     grid-column: 1 / -1;
   }
   .ad-table td:nth-child(3) {
-    padding-left: 56px;
+    padding-left: 52px;
   }
   .ad-table tr.row:hover td {
     background: none;
@@ -1678,10 +1700,10 @@ h2:focus-visible,
 
   .ad-signin-card {
     width: calc(100% - 32px);
-    padding: 28px 20px 24px;
+    padding: 24px 20px 24px;
   }
   .ad-code {
-    gap: 6px;
+    gap: 8px;
   }
   .ad-code input {
     height: 50px;

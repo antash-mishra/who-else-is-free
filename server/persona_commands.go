@@ -222,7 +222,7 @@ type seedPlan struct {
 var seedPersonaAccounts = []seedPersona{
 	{note: "Hikes and coffee", name: "Vicki Moran", age: 29, sex: "Female"},
 	{note: "Board games and food", name: "Daniel Reyes", age: 33, sex: "Male"},
-	{note: "Not set up yet"},
+	{note: "Austin social host"},
 }
 
 var seedGuests = []seedGuest{

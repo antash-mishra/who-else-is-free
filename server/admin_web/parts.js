@@ -99,9 +99,12 @@ export const loadError = (title) =>
     button('ad-btn secondary sm', 'retry', {}, 'Try again'),
   );
 
-export function requestAndMessageFlags(requests, messages, messageText) {
+/** What is waiting on a plan or person, in full words so the counts explain themselves. */
+export function waitingFlags({ pending_requests: requests, unread_messages: unread }) {
   return [
-    requests > 0 && h('span', { class: 'ad-flag req' }, plural(requests, 'request', 'requests')),
-    messages > 0 && h('span', { class: 'ad-flag msg' }, messageText),
+    requests > 0 &&
+      h('span', { class: 'ad-flag req' }, plural(requests, 'join request', 'join requests')),
+    unread > 0 &&
+      h('span', { class: 'ad-flag msg' }, plural(unread, 'unread message', 'unread messages')),
   ].filter(Boolean);
 }
