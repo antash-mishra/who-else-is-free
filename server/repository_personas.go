@@ -197,20 +197,6 @@ func personaBaseEmail() string {
 	return normalizeEmail(os.Getenv("PERSONA_BASE_EMAIL"))
 }
 
-// personaCities are the city tags the dashboard offers (PERSONA_CITIES).
-func personaCities() []string {
-	cities := []string{}
-	for _, part := range strings.Split(os.Getenv("PERSONA_CITIES"), ",") {
-		if city := strings.TrimSpace(part); city != "" {
-			cities = append(cities, city)
-		}
-	}
-	if len(cities) == 0 {
-		return []string{"Dublin", "London", "Austin"}
-	}
-	return cities
-}
-
 // aliasEmail returns local+weif{n}@domain, or "" when base is not an address.
 func aliasEmail(base string, n int) string {
 	normalized := normalizeEmail(base)
@@ -261,13 +247,17 @@ func (r *EventRepository) CreatePersona(ctx context.Context, managerID int64, ba
 	}
 	defer tx.Rollback()
 
+	city, err = resolvePersonaCity(ctx, tx, managerID, city)
+	if err != nil {
+		return nil, err
+	}
 	index, email, err := nextPersonaAlias(ctx, tx, baseEmail)
 	if err != nil {
 		return nil, err
 	}
 	persona := &Persona{
 		Email: email,
-		City:  strings.TrimSpace(city),
+		City:  city,
 		Note:  strings.TrimSpace(note),
 	}
 	res, err := tx.ExecContext(ctx, insertUser, "", email, uuid.NewString())
@@ -293,7 +283,8 @@ func (r *EventRepository) CreatePersona(ctx context.Context, managerID int64, ba
 }
 
 // LinkLegacyPersona puts an existing account under the operator's management.
-// Linking it again updates the city and brings a retired persona back.
+// Linking it again brings a retired persona back and updates the city, unless
+// the given one is empty.
 func (r *EventRepository) LinkLegacyPersona(ctx context.Context, managerID, userID int64, city string) error {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -304,13 +295,18 @@ func (r *EventRepository) LinkLegacyPersona(ctx context.Context, managerID, user
 	if err := ensureUserExistsTx(ctx, tx, userID); err != nil {
 		return err
 	}
+	city, err = resolvePersonaCity(ctx, tx, managerID, city)
+	if err != nil {
+		return err
+	}
 	res, err := tx.ExecContext(ctx, `
 		INSERT INTO managed_personas (persona_user_id, manager_user_id, city_tag, is_legacy_linked)
 		VALUES (?, ?, ?, 1)
 		ON CONFLICT(persona_user_id) DO UPDATE
-		SET city_tag = excluded.city_tag, retired_at = NULL
+		SET city_tag = CASE WHEN excluded.city_tag = '' THEN city_tag ELSE excluded.city_tag END,
+		    retired_at = NULL
 		WHERE manager_user_id = excluded.manager_user_id;
-	`, userID, managerID, strings.TrimSpace(city))
+	`, userID, managerID, city)
 	if err != nil {
 		return fmt.Errorf("link persona: %w", err)
 	}

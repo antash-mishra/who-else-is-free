@@ -183,7 +183,6 @@ func TestSeedPersonasCommandPrintsCounts(t *testing.T) {
 	t.Setenv("DEV_LOGIN_ENABLED", "1")
 	t.Setenv("ADMIN_BOOTSTRAP_EMAILS", "op@example.test")
 	t.Setenv("PERSONA_BASE_EMAIL", "op@example.test")
-	t.Setenv("PERSONA_CITIES", "")
 	t.Setenv("SEED_LAT", "")
 	t.Setenv("SEED_LNG", "")
 	var stdout, stderr bytes.Buffer
@@ -238,36 +237,49 @@ func TestUnknownServerCommand(t *testing.T) {
 	}
 }
 
-func TestLinkPersonasUsesConfiguredCities(t *testing.T) {
-	t.Setenv("PERSONA_CITIES", "Dublin,New York")
+func TestLinkPersonasCity(t *testing.T) {
 	repo, _ := newPersonaTestRepo(t)
 	ctx := context.Background()
-	id := seedNotificationActionUser(t, repo, "alpha")
-	run := func(city string) (string, error) {
+	alpha := seedNotificationActionUser(t, repo, "alpha")
+	beta := seedNotificationActionUser(t, repo, "beta")
+	run := func(id int64, flags ...string) (string, error) {
 		var out bytes.Buffer
-		err := linkPersonas(ctx, repo, []string{"-manager", "tester@example.test", "-city", city, fmt.Sprint(id)}, &out)
+		args := append([]string{"-manager", "tester@example.test"}, flags...)
+		err := linkPersonas(ctx, repo, append(args, fmt.Sprint(id)), &out)
 		return out.String(), err
 	}
+	expect := func(label string, id int64, city string, flags ...string) {
+		t.Helper()
+		out, err := run(id, flags...)
+		line := fmt.Sprintf("user %d: linked", id)
+		if city != "" {
+			line += " (" + city + ")"
+		}
+		if err != nil || out != line+"\n" {
+			t.Fatalf("%s: out = %q, %v; want %q", label, out, err, line)
+		}
+		if n := countRows(t, repo, `SELECT COUNT(*) FROM managed_personas WHERE persona_user_id = ? AND city_tag = ?`, id, city); n != 1 {
+			t.Fatalf("%s: %q was not stored", label, city)
+		}
+	}
 
-	_, err := run("Paris")
-	if err == nil || !strings.Contains(err.Error(), "Dublin, New York") {
-		t.Fatalf("unknown city: err = %v, want one listing the allowed cities", err)
-	}
-	if n := countRows(t, repo, `SELECT COUNT(*) FROM managed_personas`); n != 0 {
-		t.Fatalf("an unknown city linked %d accounts", n)
-	}
+	expect("no city", alpha, "")
+	expect("new city", alpha, "New York", "-city", "  New   York ")
+	expect("relink without city", alpha, "New York")
+	expect("existing spelling", beta, "New York", "-city", "nEW yORK")
+	expect("update", alpha, "Málaga", "-city", "Málaga")
+	expect("non-ASCII spelling", beta, "Málaga", "-city", "MÁLAGA")
+	expect("blank keeps", beta, "Málaga", "-city", " ")
 
-	out, err := run("  nEW yORK ")
-	if err != nil || !strings.Contains(out, "linked (New York)") {
-		t.Fatalf("link = %q, %v", out, err)
+	if _, err := run(alpha, "-city", strings.Repeat("a", 61)); err == nil || !strings.Contains(err.Error(), "60") {
+		t.Fatalf("long city: err = %v", err)
 	}
-	if n := countRows(t, repo, `SELECT COUNT(*) FROM managed_personas WHERE city_tag = 'New York'`); n != 1 {
-		t.Fatal("the configured spelling was not stored")
+	if _, err := run(alpha, "-city", "a\x07b"); err == nil || !strings.Contains(err.Error(), "control") {
+		t.Fatalf("control city: err = %v", err)
 	}
 }
 
 func TestLinkPersonas(t *testing.T) {
-	t.Setenv("PERSONA_CITIES", "")
 	repo, operator := newPersonaTestRepo(t)
 	ctx := context.Background()
 	a := seedNotificationActionUser(t, repo, "alpha")
@@ -282,7 +294,6 @@ func TestLinkPersonas(t *testing.T) {
 	for name, args := range map[string][]string{
 		"non-admin manager": append([]string{"-manager", "alpha@notification-actions.test", "-city", "Dublin"}, ids...),
 		"unknown manager":   append([]string{"-manager", "nobody@example.test", "-city", "Dublin"}, ids...),
-		"no city":           append([]string{"-manager", "tester@example.test"}, ids...),
 		"no ids":            {"-manager", "tester@example.test", "-city", "Dublin"},
 		"malformed id":      {"-manager", "tester@example.test", "-city", "Dublin", fmt.Sprint(a), "x"},
 	} {

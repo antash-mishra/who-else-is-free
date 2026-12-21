@@ -167,7 +167,7 @@ cd server && ADMIN_HOST=admin.localhost ADMIN_COOKIE_INSECURE=1 \
   - `TestWorkspaceOmitsAgeAndGender` (no `age`/`gender` keys anywhere in the response).
   - `TestPublicEventsHideManagedPersonas` (`GET /api/events` and `/api/share/:code` responses contain no `managed`, `alias`, `persona` keys or `+weif` strings).
 - [ ] **Step 2:** Run them. Expected: FAIL.
-- [ ] **Step 3:** Implement the handlers. City must be one of the cities in config (`PERSONA_CITIES`, comma-separated, default `Dublin,London,Austin`); otherwise 400.
+- [ ] **Step 3:** Implement the handlers. City is optional free text of at most 60 characters (see `docs/persona-dashboard.md`); longer or with control characters is 400.
 - [ ] **Step 4:** Run them. Expected: PASS.
 - [ ] **Step 5:** Commit: `feat(server): admin persona list, create and plan workspace API`.
 
@@ -198,7 +198,7 @@ cd server && ADMIN_HOST=admin.localhost ADMIN_COOKIE_INSECURE=1 \
   - `08-requests-readonly.png` and `09-chat-readonly.png`: a seeded pending request and a chat (1440).
   - `10-phone-width.png`: the plan list at 390 wide.
 - [x] **Step 2:** Add the R1 screenshots to the HTML plan's Proof section.
-- [ ] **Step 3:** PR, review, merge. After the Fly deploy: set `ADMIN_HOST`, `PERSONA_BASE_EMAIL` and `PERSONA_CITIES` with `fly secrets set`; run `fly certs add admin.weifapp.com`; add the DNS record in the `weifapp.com` Cloudflare zone; grant `admin_users` to the operator; link the 5 legacy accounts with `/app/server link-personas` through `fly ssh console` (the image has no Go toolchain).
+- [ ] **Step 3:** PR, review, merge. After the Fly deploy: set `ADMIN_HOST` and `PERSONA_BASE_EMAIL` with `fly secrets set`; run `fly certs add admin.weifapp.com`; add the DNS record in the `weifapp.com` Cloudflare zone; grant `admin_users` to the operator; link the 5 legacy accounts with `/app/server link-personas` through `fly ssh console` (the image has no Go toolchain).
 - [ ] **Step 4:** Production smoke test: sign in at `https://admin.weifapp.com` with a real code; `curl https://<app>.fly.dev/api/admin/personas` → 404; `curl -I https://admin.weifapp.com/api/events` → 404. Screenshot `11-production.png`.
 
 ---

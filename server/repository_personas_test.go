@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -610,14 +609,6 @@ func TestInsertAdminAudit(t *testing.T) {
 }
 
 func TestPersonaConfigFromEnv(t *testing.T) {
-	t.Setenv("PERSONA_CITIES", "")
-	if got := strings.Join(personaCities(), "|"); got != "Dublin|London|Austin" {
-		t.Fatalf("default cities = %q", got)
-	}
-	t.Setenv("PERSONA_CITIES", " Paris, ,New York ")
-	if got := strings.Join(personaCities(), "|"); got != "Paris|New York" {
-		t.Fatalf("cities = %q", got)
-	}
 	t.Setenv("PERSONA_BASE_EMAIL", " Operator@Example.test ")
 	if got := personaBaseEmail(); got != personaTestBase {
 		t.Fatalf("base email = %q", got)

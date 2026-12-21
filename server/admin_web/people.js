@@ -93,10 +93,9 @@ function peopleTable(state) {
       'Add a person to create their weif account, then set it up in the app.',
     );
   }
-  const rows = state.personas.filter((persona) => {
-    if (state.peopleFilter === 'setup') return !persona.ready;
-    return state.peopleFilter === 'all' || state.peopleFilter === `city:${persona.city}`;
-  });
+  const rows = state.personas.filter(
+    (persona) => state.peopleFilter !== 'setup' || !persona.ready,
+  );
   if (!rows.length) return empty('No one here yet', 'People you add for this filter show up here.');
   return h(
     'table',
@@ -175,9 +174,6 @@ export function peopleView(state) {
           key: 'filters',
         },
         chip('all', 'All', personas.length),
-        state.cities.map((city) =>
-          chip(`city:${city}`, city, personas.filter((persona) => persona.city === city).length),
-        ),
         pending > 0 && chip('setup', 'Not set up', pending),
       ),
     h('div', { class: 'ad-people-main', key: 'people-main' }, peopleTable(state)),

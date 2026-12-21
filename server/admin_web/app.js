@@ -29,7 +29,6 @@ const state = {
   // Plans
   listFilter: 'attention',
   personFilter: 'all',
-  cityFilter: 'all',
   listOpen: true, // narrow windows show either the list or the open plan
   eventId: null,
   openEvent: null, // the open plan's list entry, kept if it leaves the list
@@ -312,7 +311,6 @@ function applyFilters() {
 function dropMissingFilters() {
   if (!state.personas || !state.events) return;
   if (!hostOptions(state).some(([id]) => id === state.personFilter)) state.personFilter = 'all';
-  if (!state.cities.includes(state.cityFilter)) state.cityFilter = 'all';
 }
 
 // ---------- Views and dialogs ----------
@@ -419,7 +417,6 @@ const actions = {
       return;
     }
     state.personFilter = String(persona.id);
-    state.cityFilter = 'all';
     state.listFilter = 'all';
     state.listOpen = true;
     applyFilters();
@@ -427,9 +424,10 @@ const actions = {
     focusIfLost('.ad-plan-row', '.ad-seg button');
   },
   copyEmail: (el) => copy(personaById(el.dataset.id).email, 'Email copied'),
-  addPerson: () => openDialog({ type: 'add', city: state.cities[0] }),
+  addPerson: () => openDialog({ type: 'add', city: '' }),
   newCity: (el) => {
     state.dialog.city = el.dataset.v;
+    el.closest('form').elements.city.value = el.dataset.v;
     render();
   },
 
@@ -536,7 +534,7 @@ const forms = {
     render();
     try {
       const { persona } = await api(PERSONAS_PATH, {
-        body: { city: dialog.city, note },
+        body: { city: form.elements.city.value, note },
       });
       state.personas = [...(state.personas || []).filter(({ id }) => id !== persona.id), persona];
       state.peopleFilter = 'all';
@@ -590,6 +588,10 @@ function enterDigits(first, text) {
 
 root.addEventListener('input', (event) => {
   const input = event.target;
+  if (input.name === 'city') {
+    state.dialog.city = input.value;
+    render();
+  }
   if (!input.dataset.digit) return;
   const text = input.value;
   input.value = '';

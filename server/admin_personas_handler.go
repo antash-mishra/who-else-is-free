@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -64,7 +63,7 @@ func (h *AdminPersonasHandler) list(c *gin.Context) {
 		h.fail(c, err)
 		return
 	}
-	response := PersonaListResponse{Personas: personas, BaseEmail: usablePersonaBaseEmail(), Cities: personaCities()}
+	response := PersonaListResponse{Personas: personas, BaseEmail: usablePersonaBaseEmail(), Cities: personaCityList(personas)}
 	if response.BaseEmail != "" {
 		response.NextAliasEmail, err = h.repo.NextAliasEmail(ctx, response.BaseEmail)
 		if err != nil && !errors.Is(err, ErrNoFreePersonaAlias) {
@@ -90,11 +89,7 @@ func (h *AdminPersonasHandler) create(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "The request couldn't be read. Reload the page and try again."})
 		return
 	}
-	city, note := strings.TrimSpace(payload.City), strings.TrimSpace(payload.Note)
-	if cities := personaCities(); !slices.Contains(cities, city) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Choose one of these cities: " + strings.Join(cities, ", ") + "."})
-		return
-	}
+	note := strings.TrimSpace(payload.Note)
 	if utf8.RuneCountInString(note) > personaNoteMaxLength {
 		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("Keep the note to %d characters or fewer.", personaNoteMaxLength)})
 		return
@@ -102,7 +97,15 @@ func (h *AdminPersonasHandler) create(c *gin.Context) {
 
 	ctx, cancel := context.WithTimeout(c.Request.Context(), requestTimeout)
 	defer cancel()
-	persona, err := h.repo.CreatePersona(ctx, c.GetInt64(adminUserIDKey), base, city, note)
+	persona, err := h.repo.CreatePersona(ctx, c.GetInt64(adminUserIDKey), base, payload.City, note)
+	if errors.Is(err, ErrPersonaCityTooLong) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("Keep the city to %d characters or fewer.", personaCityMaxLength)})
+		return
+	}
+	if errors.Is(err, ErrPersonaCityControl) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "The city can't contain control characters."})
+		return
+	}
 	if errors.Is(err, ErrNoFreePersonaAlias) {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "The next addresses for new people are already in use. Change PERSONA_BASE_EMAIL on the server."})
 		return

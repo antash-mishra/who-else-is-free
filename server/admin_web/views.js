@@ -5,8 +5,9 @@ import { avatar, button, firstName, timeAgo } from './parts.js';
 import { needsReply, openEvent, plansView } from './plans.js';
 import { codeInbox, peopleView } from './people.js';
 
-/** Characters allowed in a persona's note; the server has the same limit. */
+/** Characters allowed in a persona's note and city; the server has the same limits. */
 export const NOTE_MAX_LENGTH = 120;
+const CITY_MAX_LENGTH = 60;
 
 // ---------- Top bar ----------
 
@@ -152,6 +153,9 @@ function signInView(state) {
 
 // ---------- Dialogs ----------
 
+/** How the server compares cities: spacing and case don't matter. */
+const cityKey = (city) => city.trim().replace(/\s+/g, ' ').toLowerCase();
+
 const dialogTitle = (text) => h('h2', { id: 'dialog-title', tabindex: -1 }, text);
 
 function addDialog(state, dialog) {
@@ -164,19 +168,37 @@ function addDialog(state, dialog) {
       { class: 'desc' },
       'This creates a new weif account. You’ll add their photo, name and plans in the app.',
     ),
-    h('div', { class: 'lbl', id: 'city-label' }, 'City'),
-    h(
-      'div',
-      { class: 'ad-options', role: 'group', 'aria-labelledby': 'city-label' },
-      state.cities.map((city) =>
-        button(
-          'ad-chip',
-          'newCity',
-          { 'data-v': city, 'aria-pressed': dialog.city === city, disabled: dialog.busy },
-          city,
+    h('label', { class: 'lbl', for: 'new-city' }, 'City ', h('span', {}, '(optional)')),
+    // No value attribute: the input keeps its own text, and app.js copies it
+    // to dialog.city to mark the matching button.
+    h('input', {
+      id: 'new-city',
+      name: 'city',
+      class: 'ad-field',
+      type: 'text',
+      autocomplete: 'off',
+      maxlength: CITY_MAX_LENGTH,
+      readonly: dialog.busy,
+    }),
+    // Keyed, so the fields after it stay put when the first city arrives.
+    state.cities.length > 0 &&
+      h(
+        'div',
+        { class: 'ad-options', role: 'group', 'aria-label': 'Cities you use', key: 'cities' },
+        state.cities.map((city) =>
+          button(
+            'ad-chip',
+            'newCity',
+            {
+              key: city,
+              'data-v': city,
+              'aria-pressed': cityKey(dialog.city) === cityKey(city),
+              disabled: dialog.busy,
+            },
+            city,
+          ),
         ),
       ),
-    ),
     h(
       'label',
       { class: 'lbl', for: 'new-note' },

@@ -94,7 +94,7 @@ func TestContractPersonaList(t *testing.T) {
 		t.Fatalf("next alias: %v", err)
 	}
 	assertContractShape(t, PersonaListResponse{
-		Personas: personas, NextAliasEmail: next, BaseEmail: personaTestBase, Cities: personaCities(),
+		Personas: personas, NextAliasEmail: next, BaseEmail: personaTestBase, Cities: personaCityList(personas),
 	}, personaListShape)
 }
 

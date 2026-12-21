@@ -15,15 +15,21 @@ there, and the persona and session routes are 404 on the public hosts. The page 
 Sign-in is an emailed 6-digit code for accounts in `admin_users`. The session is an HttpOnly,
 Secure, SameSite=Strict cookie valid for 12 hours, and changes also need a matching `Origin`.
 
+## Cities
+
+A persona's city is optional free text: trimmed, inner whitespace collapsed, at most 60
+characters, no control characters. If one of the operator's active personas already uses the
+same city (ignoring case), that spelling is stored. Add person offers the cities in use as
+buttons; there is no city filter.
+
 ## Environment
 
-| Name | Meaning |
-| --- | --- |
-| `ADMIN_HOST` | Hostname of the dashboard, e.g. `admin.weifapp.com`, with an optional port. Unset, or a value with a scheme or path (logged at startup), turns it off. |
-| `PERSONA_BASE_EMAIL` | Inbox behind the `+weifN` addresses. Unset disables Add person. |
-| `PERSONA_CITIES` | Comma-separated city list. Default `Dublin,London,Austin`. |
-| `ADMIN_BOOTSTRAP_EMAILS` | Existing: grants initial admins. |
-| `ADMIN_COOKIE_INSECURE` | Local only: `1` allows http, and only when `ADMIN_HOST` is `localhost` or `*.localhost`. |
+| Name                     | Meaning                                                                                                                                                |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ADMIN_HOST`             | Hostname of the dashboard, e.g. `admin.weifapp.com`, with an optional port. Unset, or a value with a scheme or path (logged at startup), turns it off. |
+| `PERSONA_BASE_EMAIL`     | Inbox behind the `+weifN` addresses. Unset disables Add person.                                                                                        |
+| `ADMIN_BOOTSTRAP_EMAILS` | Existing: grants initial admins.                                                                                                                       |
+| `ADMIN_COOKIE_INSECURE`  | Local only: `1` allows http, and only when `ADMIN_HOST` is `localhost` or `*.localhost`.                                                               |
 
 Never set `DEV_LOGIN_ENABLED`, `EMAIL_LOGIN_DEV_LOG_CODES` or `ADMIN_COOKIE_INSECURE` in production.
 
@@ -31,7 +37,8 @@ Never set `DEV_LOGIN_ENABLED`, `EMAIL_LOGIN_DEV_LOG_CODES` or `ADMIN_COOKIE_INSE
 
 Both are subcommands of the server binary, because the production image has no Go toolchain.
 
-- `link-personas -manager <email> -city <city> <userID>...` puts existing accounts under an operator; the city must be one of `PERSONA_CITIES` (any case).
+- `link-personas -manager <email> [-city <city>] <userID>...` puts existing accounts under an operator.
+  `-city` sets their city; without it, an account that is already linked keeps its own.
 - `seed-personas` fills a local database with sample personas. It refuses to run unless
   `DEV_LOGIN_ENABLED=1`. `SEED_LAT`/`SEED_LNG` place the plans.
 

@@ -28,7 +28,6 @@ func workspacePath(eventID any) string {
 func newPersonaAPIEnv(t *testing.T) (*adminTestEnv, *http.Cookie) {
 	t.Helper()
 	t.Setenv("PERSONA_BASE_EMAIL", personaTestBase)
-	t.Setenv("PERSONA_CITIES", "")
 	env := setupAdminTestEnv(t)
 	cfg := testSeedConfig()
 	cfg.operatorEmail = adminTestEmail
@@ -110,7 +109,7 @@ func TestPersonasListShape(t *testing.T) {
 	if len(list.Personas) != 3 || list.NextAliasEmail != "operator+weif4@example.test" || list.BaseEmail != personaTestBase {
 		t.Fatalf("%d personas, next %q, base %q", len(list.Personas), list.NextAliasEmail, list.BaseEmail)
 	}
-	if got := strings.Join(list.Cities, "|"); got != "Dublin|London|Austin" {
+	if got := strings.Join(list.Cities, "|"); got != "Austin|Dublin|London" {
 		t.Fatalf("cities = %q", got)
 	}
 
@@ -197,8 +196,8 @@ func TestCreatePersonaRejectsBadInput(t *testing.T) {
 		body any
 		want string
 	}{
-		"no city":        {gin.H{"note": "x"}, "Dublin, London, Austin"},
-		"unknown city":   {gin.H{"city": "Paris"}, "Dublin, London, Austin"},
+		"long city":      {gin.H{"city": strings.Repeat("é", 61)}, "60 characters"},
+		"control city":   {gin.H{"city": "Dub\x00lin"}, "control"},
 		"long note":      {gin.H{"city": "Dublin", "note": strings.Repeat("é", 121)}, "120"},
 		"wrong type":     {gin.H{"city": 5}, "read"},
 		"not an object":  {"Dublin", "read"},
@@ -219,9 +218,91 @@ func TestCreatePersonaRejectsBadInput(t *testing.T) {
 	note := strings.Repeat("é", 120)
 	expectStatus(t, "longest note", env.createPersona(t, cookie, gin.H{"city": "Dublin", "note": " " + note + " "}), http.StatusCreated)
 
-	t.Setenv("PERSONA_CITIES", "Paris")
-	expectStatus(t, "configured city", env.createPersona(t, cookie, gin.H{"city": "Paris"}), http.StatusCreated)
-	expectStatus(t, "city no longer configured", env.createPersona(t, cookie, gin.H{"city": "Dublin"}), http.StatusBadRequest)
+}
+
+func (env *adminTestEnv) createCity(t *testing.T, cookie *http.Cookie, city string) string {
+	t.Helper()
+	rec := env.createPersona(t, cookie, gin.H{"city": city})
+	expectStatus(t, "create in "+city, rec, http.StatusCreated)
+	return decodeBody[PersonaCreatedResponse](t, rec).Persona.City
+}
+
+func (env *adminTestEnv) listCities(t *testing.T, cookie *http.Cookie) (string, string) {
+	t.Helper()
+	rec := env.get(t, personasPath, cookie)
+	expectStatus(t, "list", rec, http.StatusOK)
+	return strings.Join(decodeBody[PersonaListResponse](t, rec).Cities, "|"), rec.Header().Get("ETag")
+}
+
+func TestCreatePersonaTakesAnyCity(t *testing.T) {
+	env, cookie := newPersonaAPIEnv(t)
+	_, before := env.listCities(t, cookie)
+	for _, tc := range []struct{ in, want string }{
+		{"  New \t  York ", "New York"}, // new, normalised
+		{"new york", "New York"},        // the existing spelling wins
+		{" DUBLIN ", "Dublin"},
+		{"Málaga", "Málaga"},
+		{"MÁLAGA", "Málaga"}, // SQLite's LOWER would miss the Á
+		{"", ""},
+		{"   ", ""},
+		{strings.Repeat("é", 60), strings.Repeat("é", 60)},
+	} {
+		if got := env.createCity(t, cookie, tc.in); got != tc.want {
+			t.Errorf("city %q stored as %q, want %q", tc.in, got, tc.want)
+		}
+	}
+	expectStatus(t, "no city key", env.createPersona(t, cookie, gin.H{"note": "x"}), http.StatusCreated)
+
+	got, after := env.listCities(t, cookie)
+	if want := "Austin|Dublin|London|Málaga|New York|" + strings.Repeat("é", 60); got != want {
+		t.Errorf("cities = %q, want %q", got, want)
+	}
+	if after == before {
+		t.Error("the ETag did not change with the cities")
+	}
+}
+
+func TestPersonaCitiesAreSortedIgnoringCaseAndNeverNull(t *testing.T) {
+	t.Setenv("PERSONA_BASE_EMAIL", personaTestBase)
+	env := setupAdminTestEnv(t)
+	cookie := env.signIn(t)
+	rec := env.get(t, personasPath, cookie)
+	expectStatus(t, "empty list", rec, http.StatusOK)
+	if !strings.Contains(rec.Body.String(), `"cities":[]`) {
+		t.Fatalf("body = %s", rec.Body)
+	}
+	env.createCity(t, cookie, "")
+	env.createCity(t, cookie, "cork")
+	env.createCity(t, cookie, "Berlin")
+	env.createCity(t, cookie, "austin")
+	if got, _ := env.listCities(t, cookie); got != "austin|Berlin|cork" {
+		t.Fatalf("cities = %q", got)
+	}
+}
+
+func TestPersonaCitiesStayWithTheirOperator(t *testing.T) {
+	env, cookie := newPersonaAPIEnv(t)
+	ctx := context.Background()
+	other, err := env.repo.CreateUserWithPassword(ctx, "Other", "other@example.test", "x")
+	if err != nil {
+		t.Fatalf("other operator: %v", err)
+	}
+	mustCreatePersona(t, env.repo, other.ID, "PARIS")
+	mustCreatePersona(t, env.repo, other.ID, "Oslo")
+	if got := env.createCity(t, cookie, "paris"); got != "paris" {
+		t.Errorf("another operator's spelling was used: %q", got)
+	}
+	if got, _ := env.listCities(t, cookie); got != "Austin|Dublin|London|paris" {
+		t.Errorf("cities = %q", got)
+	}
+
+	// A retired persona no longer owns a spelling or a list entry.
+	if _, err := env.repo.db.Exec(`UPDATE managed_personas SET retired_at = CURRENT_TIMESTAMP WHERE city_tag = 'paris'`); err != nil {
+		t.Fatalf("retire: %v", err)
+	}
+	if got := env.createCity(t, cookie, "Paris"); got != "Paris" {
+		t.Errorf("a retired spelling was used: %q", got)
+	}
 }
 
 func TestWorkspaceOfOtherOperatorsPlanIs404(t *testing.T) {

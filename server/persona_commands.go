@@ -74,22 +74,21 @@ func runServerCommand(args []string, dbPath string, stdout, stderr io.Writer) in
 	return 0
 }
 
-// linkPersonas implements link-personas -manager <email> -city <city> <userID>...
+// linkPersonas implements link-personas -manager <email> [-city <city>] <userID>...
 // It links every id it can, prints one line for each, and fails if any failed.
 func linkPersonas(ctx context.Context, repo *EventRepository, args []string, out io.Writer) error {
 	flags := flag.NewFlagSet("link-personas", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	manager := flags.String("manager", "", "email of the admin who manages the accounts")
-	city := flags.String("city", "", "city tag for the accounts")
-	const usage = "usage: link-personas -manager <email> -city <city> <userID>..."
+	city := flags.String("city", "", "city of the accounts; omitted, a linked account keeps its own")
+	const usage = "usage: link-personas -manager <email> [-city <city>] <userID>..."
 	if err := flags.Parse(args); err != nil {
 		return fmt.Errorf("%w\n%s", err, usage)
 	}
-	if strings.TrimSpace(*manager) == "" || strings.TrimSpace(*city) == "" || flags.NArg() == 0 {
+	if strings.TrimSpace(*manager) == "" || flags.NArg() == 0 {
 		return errors.New(usage)
 	}
-	cityTag, err := configuredPersonaCity(*city)
-	if err != nil {
+	if _, err := normalizePersonaCity(*city); err != nil {
 		return err
 	}
 	userIDs := make([]int64, 0, flags.NArg())
@@ -115,29 +114,22 @@ func linkPersonas(ctx context.Context, repo *EventRepository, args []string, out
 
 	failed := 0
 	for _, id := range userIDs {
-		if err := repo.LinkLegacyPersona(ctx, user.ID, id, cityTag); err != nil {
+		if err := repo.LinkLegacyPersona(ctx, user.ID, id, *city); err != nil {
 			failed++
 			fmt.Fprintf(out, "user %d: not linked: %v\n", id, err)
 			continue
 		}
-		fmt.Fprintf(out, "user %d: linked (%s)\n", id, cityTag)
+		// Read back, because the stored spelling can differ from the typed one.
+		if persona, err := repo.ManagedPersona(ctx, user.ID, id); err == nil && persona.City != "" {
+			fmt.Fprintf(out, "user %d: linked (%s)\n", id, persona.City)
+		} else {
+			fmt.Fprintf(out, "user %d: linked\n", id)
+		}
 	}
 	if failed > 0 {
 		return fmt.Errorf("%d of %d accounts not linked", failed, len(userIDs))
 	}
 	return nil
-}
-
-// configuredPersonaCity returns the configured spelling of a city, because the
-// dashboard's filters only match those.
-func configuredPersonaCity(value string) (string, error) {
-	cities := personaCities()
-	for _, city := range cities {
-		if strings.EqualFold(city, strings.TrimSpace(value)) {
-			return city, nil
-		}
-	}
-	return "", fmt.Errorf("unknown city %q: allowed cities are %s", strings.TrimSpace(value), strings.Join(cities, ", "))
 }
 
 type personaSeedConfig struct {
@@ -149,7 +141,7 @@ type personaSeedConfig struct {
 }
 
 func personaSeedConfigFromEnv() (personaSeedConfig, error) {
-	cfg := personaSeedConfig{baseEmail: personaBaseEmail(), cities: personaCities()}
+	cfg := personaSeedConfig{baseEmail: personaBaseEmail(), cities: []string{"Dublin", "London", "Austin"}}
 	admins := parseAdminBootstrapEmails(os.Getenv("ADMIN_BOOTSTRAP_EMAILS"))
 	if len(admins) == 0 {
 		return cfg, errors.New("set ADMIN_BOOTSTRAP_EMAILS to the operator's email")

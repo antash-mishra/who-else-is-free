@@ -22,9 +22,7 @@ export const needsReply = (event) => event.pending_requests > 0 || event.unread_
 
 export function visibleEvents(state) {
   return (state.events || []).filter(
-    ({ host }) =>
-      (state.personFilter === 'all' || String(host.id) === state.personFilter) &&
-      (state.cityFilter === 'all' || host.city === state.cityFilter),
+    ({ host }) => state.personFilter === 'all' || String(host.id) === state.personFilter,
   );
 }
 
@@ -124,7 +122,6 @@ function sidebar(state) {
       label,
       h('span', { class: 'n' }, count),
     );
-  const cities = [['all', 'All cities'], ...state.cities.map((city) => [city, city])];
   return h(
     'aside',
     { class: 'ad-side', 'aria-label': 'Plans' },
@@ -137,12 +134,7 @@ function sidebar(state) {
         segment('attention', 'Needs reply', all.filter(needsReply).length),
         segment('all', 'All plans', all.length),
       ),
-      h(
-        'div',
-        { class: 'ad-side-filters' },
-        select('personFilter', 'Host', state.personFilter, hostOptions(state)),
-        select('cityFilter', 'City', state.cityFilter, cities),
-      ),
+      select('personFilter', 'Host', state.personFilter, hostOptions(state)),
     ),
     h('div', { class: 'ad-list' }, planList(state, all)),
   );

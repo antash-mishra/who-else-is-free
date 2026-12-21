@@ -482,11 +482,6 @@ h2:focus-visible,
   color: var(--ad-muted);
   font-weight: 400;
 }
-.ad-side-filters {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-}
 .ad-list {
   flex: 1;
   overflow-y: auto;
@@ -1314,6 +1309,17 @@ h2:focus-visible,
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+.ad-field + .ad-options {
+  margin-top: 8px;
+}
+.ad-options .ad-chip {
+  max-width: 100%;
+  height: auto;
+  min-height: 32px;
+  padding-block: 4px;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .ad-email-box {
   display: flex;
