@@ -1,0 +1,2135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>weif · Seed Persona &amp; Plan Operations Dashboard — Product Plan</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* ==========================================================================
+   1. EDITORIAL PLAN TOKENS (matches report/share-plan-links.html)
+   ========================================================================== */
+:root {
+  --bg: #F6F6F9;
+  --surface: #FFFFFF;
+  --fg: #111216;
+  --muted: #5E606B;
+  --faint: #8A8C97;
+  --line: #E3E3EA;
+  --accent: #4338CA;
+  --accent-soft: #ECEBFB;
+  --new: #0F7B55;
+  --new-soft: #E3F4EC;
+  --warn: #A15C00;
+  --warn-soft: #FBF0DF;
+  --code-bg: #EFEFF4;
+  --board: #E9E9EF;
+
+  --display: "Space Grotesk", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --body: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* ========================================================================
+     2. AUTHENTIC WEIF APP & WEB TOKENS (src/theme/* & server/share_page.go)
+     Always renders in weif's crisp light editorial palette, never dark-grey
+     ======================================================================== */
+  --w-bg: #FFFFFF;
+  --w-surface: #F8F9FC;          /* colors.surface */
+  --w-text: #000000;             /* colors.text / primary */
+  --w-muted: #707070;            /* colors.iconColor / Hosted by */
+  --w-sub: #808080;              /* colors.subText / tabs inactive */
+  --w-row: #494949;              /* colors.eventDetailRowText */
+  --w-placeholder: #8B8B8B;      /* colors.placeholder */
+  --w-border: #E6E6E6;           /* colors.borderSubtle */
+  --w-divider: #F2F2F2;          /* colors.divider (1px subtle separator) */
+  --w-input: #F4F4F4;            /* colors.inputSurface & incoming chat bubble */
+  --w-secondary-btn: #E6E6E6;    /* colors.secondaryButtonBackground */
+  --w-sheet-fill: rgba(0, 0, 0, 0.05); /* colors.sheetFill */
+  --w-action-fill: rgba(0, 0, 0, 0.07);
+  --w-error: #FF1519;            /* colors.error & tabBarUnreadDot */
+  --w-unread: #2F81E6;           /* colors.unreadIndicator */
+  --w-splash: linear-gradient(180deg, #4798F3 0%, #5097EA 25%, #3B81EA 45%, #2961E4 72%, #2151DF 100%);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #121318;
+    --surface: #1A1B22;
+    --fg: #ECECF1;
+    --muted: #A3A5B1;
+    --faint: #7D7F8B;
+    --line: #2C2D36;
+    --accent: #A5A0FF;
+    --accent-soft: #25234A;
+    --new: #5DD3A2;
+    --new-soft: #15302A;
+    --warn: #F0B15C;
+    --warn-soft: #33270F;
+    --code-bg: #22232C;
+    --board: #1D1E26;
+  }
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--body);
+  font-size: 15.5px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+.wrap {
+  max-width: 780px;
+  margin: 0 auto;
+  padding-left: max(18px, env(safe-area-inset-left, 0px));
+  padding-right: max(18px, env(safe-area-inset-right, 0px));
+}
+.wide {
+  max-width: 1160px;
+  margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+
+header.top { padding-block: 52px 28px; }
+.eyebrow {
+  font: 600 12px/1 var(--body);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+h1.doc-title {
+  font: 700 clamp(32px, 5.4vw, 48px)/1.06 var(--display);
+  letter-spacing: -0.025em;
+  margin: 14px 0 14px;
+  text-wrap: balance;
+}
+h2.sec-title {
+  font: 700 28px/1.15 var(--display);
+  letter-spacing: -0.015em;
+  margin: 6px 0 10px;
+  text-wrap: balance;
+}
+h3.sub-title {
+  font: 600 18px/1.3 var(--display);
+  margin: 26px 0 8px;
+}
+p { margin: 0 0 14px; }
+.lede { font-size: 18px; color: var(--muted); max-width: 64ch; }
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  color: var(--faint);
+  font-size: 13.5px;
+  margin-top: 18px;
+}
+.meta b { color: var(--fg); font-weight: 600; }
+
+section.doc-sec { padding-block: 44px; border-top: 1px solid var(--line); }
+section.doc-sec .intro { color: var(--muted); max-width: 65ch; }
+
+code, .mono { font-family: var(--mono); font-size: 0.86em; }
+code { background: var(--code-bg); padding: 2px 6px; border-radius: 5px; }
+p code, li code, .callout code, td code { overflow-wrap: anywhere; }
+a { color: var(--accent); }
+ul.clean { margin: 0; padding-left: 20px; }
+ul.clean li { margin-bottom: 7px; }
+
+.toc { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
+.toc a {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--fg);
+  text-decoration: none;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  padding: 6px 12px;
+  border-radius: 999px;
+  transition: border-color 0.15s ease;
+}
+.toc a:hover { border-color: var(--accent); }
+
+.summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 26px;
+}
+.summary div {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+.summary span {
+  display: block;
+  font-size: 11.5px;
+  color: var(--faint);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-weight: 600;
+}
+.summary strong {
+  display: block;
+  font: 600 14.5px/1.38 var(--body);
+  margin-top: 5px;
+}
+@media (max-width: 640px) { .summary { grid-template-columns: 1fr; } }
+
+.tag {
+  display: inline-block;
+  font: 600 11px/1 var(--body);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 4px 7px;
+  border-radius: 5px;
+  white-space: nowrap;
+}
+.tag.new { background: var(--new-soft); color: var(--new); }
+.tag.fig { background: var(--accent-soft); color: var(--accent); }
+.tag.later { background: var(--warn-soft); color: var(--warn); }
+
+.callout {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 12px;
+  padding: 14px 16px;
+  margin: 18px 0;
+  font-size: 14.5px;
+}
+.callout b { color: var(--fg); }
+
+.tbl {
+  overflow-x: auto;
+  margin-top: 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+table.doc-tbl { border-collapse: collapse; width: 100%; min-width: 620px; font-size: 14px; }
+table.doc-tbl th, table.doc-tbl td {
+  text-align: left;
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+table.doc-tbl th {
+  font-size: 11.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--faint);
+  font-weight: 600;
+  background: var(--bg);
+}
+table.doc-tbl tr:last-child td { border-bottom: 0; }
+table.doc-tbl td:first-child { font-weight: 600; width: 27%; }
+table.doc-tbl td.why { color: var(--muted); }
+
+.diagram-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 18px;
+  margin: 18px 0;
+  overflow-x: auto;
+}
+.diagram-card svg { display: block; width: 100%; height: auto; min-width: 660px; }
+
+.phase {
+  display: grid;
+  grid-template-columns: 126px minmax(0, 1fr);
+  gap: 18px;
+  padding: 22px 0;
+  border-bottom: 1px solid var(--line);
+}
+.phase:last-child { border-bottom: 0; }
+.phase .when { font: 600 13px/1.3 var(--body); color: var(--faint); }
+.phase .when strong {
+  display: block;
+  font: 700 21px/1.1 var(--display);
+  color: var(--fg);
+  margin-bottom: 4px;
+}
+.phase h3 { margin: 0 0 8px; font: 600 17.5px/1.3 var(--display); }
+.tasks { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 9px; }
+.tasks li { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 10px; align-items: baseline; font-size: 14.5px; }
+.area {
+  font: 600 10.5px/1 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 4px 0;
+  text-align: center;
+  border-radius: 4px;
+  background: var(--code-bg);
+  color: var(--muted);
+}
+@media (max-width: 600px) { .phase { grid-template-columns: 1fr; gap: 6px; } }
+
+.qs {
+  counter-reset: q;
+  list-style: none;
+  padding: 0;
+  margin: 16px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.qs li {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 13px 15px 13px 48px;
+  position: relative;
+  font-size: 14.5px;
+}
+.qs li::before {
+  counter-increment: q;
+  content: "✓";
+  position: absolute;
+  left: 15px;
+  top: 13px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--new-soft);
+  color: var(--new);
+  font: 700 12px/22px var(--body);
+  text-align: center;
+}
+.qs li span { display: block; color: var(--muted); font-size: 13.5px; margin-top: 3px; }
+pre.code {
+  background: var(--code-bg);
+  border-radius: 10px;
+  padding: 14px 16px;
+  overflow-x: auto;
+  font: 12.5px/1.55 var(--mono);
+  margin: 14px 0;
+}
+footer.doc-foot {
+  padding-block: 30px 60px;
+  color: var(--faint);
+  font-size: 13px;
+  border-top: 1px solid var(--line);
+}
+
+/* ==========================================================================
+   3. BOARD & EMBEDDED WEIF ADMIN PROTOTYPE (100% WEIF MOBILE + WEB LANGUAGE)
+   ========================================================================== */
+.board {
+  background: var(--board);
+  padding-block: 28px 38px;
+  margin-top: 16px;
+}
+.preset-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.preset-bar .hint {
+  font-size: 12.5px;
+  color: var(--muted);
+  font-weight: 500;
+}
+.preset-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.preset-pills button {
+  appearance: none;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--fg);
+  font: 500 12px/1 var(--body);
+  letter-spacing: -0.2px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+.preset-pills button:hover {
+  border-color: var(--fg);
+}
+
+/* Browser Window Frame */
+.weif-browser {
+  position: relative;
+  width: 100%;
+  border-radius: 20px;
+  overflow: hidden;
+  background: var(--w-bg);
+  color: var(--w-text);
+  font-family: var(--body);
+  box-shadow: 0 24px 60px -22px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(0, 0, 0, 0.08);
+}
+.browser-chrome {
+  height: 36px;
+  background: #F1F1F4;
+  border-bottom: 1px solid #E4E4E8;
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+  gap: 7px;
+}
+.browser-dot { width: 10px; height: 10px; border-radius: 50%; background: #D0D0D6; }
+.browser-dot.r { background: #FF5F57; }
+.browser-dot.y { background: #FEBC2E; }
+.browser-dot.g { background: #28C840; }
+.browser-url {
+  margin: 0 auto;
+  background: #FFFFFF;
+  border: 1px solid #E2E2E7;
+  border-radius: 7px;
+  height: 22px;
+  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: #55555C;
+  letter-spacing: -0.2px;
+}
+
+/* ==========================================================================
+   4. WEIF ADMIN PROTOTYPE
+   Tokens come straight from the app: Inter with -0.5 / -0.3 tracking
+   (typography.ts), black primary + #F4F4F4 inputs (colors.ts), radii 10 / 16 /
+   20 / 28 (radii.ts), avatar 32 / 40 / 52 and the 0.4 sheet backdrop
+   (components.ts). Desktop sizes step the app's scale down by one notch.
+   ========================================================================== */
+.weif-browser {
+  --ad-bg: #FFFFFF;
+  --ad-surface: #F8F9FC;
+  --ad-text: #000000;
+  --ad-row: #494949;
+  --ad-muted: #7C7C7C;
+  --ad-icon: #707070;
+  --ad-border: #E6E6E6;
+  --ad-divider: #F2F2F2;
+  --ad-input: #F4F4F4;
+  --ad-secondary: #E6E6E6;
+  --ad-fill: rgba(0, 0, 0, 0.05);
+  --ad-error: #FF1519;
+  --ad-unread: #2F81E6;
+  --ad-backdrop: rgba(0, 0, 0, 0.4);
+  --ad-close: rgba(120, 120, 128, 0.16);
+  --ad-track: -0.3px;
+  --ad-track-title: -0.5px;
+  container-type: inline-size;
+  container-name: admin;
+  font-family: var(--body);
+  letter-spacing: var(--ad-track);
+  -webkit-font-smoothing: antialiased;
+}
+.weif-browser *, .weif-browser *::before, .weif-browser *::after { box-sizing: border-box; }
+:where(.weif-browser) button { font: inherit; letter-spacing: inherit; color: inherit; }
+.weif-browser :focus-visible { outline: 2px solid var(--ad-unread); outline-offset: 2px; }
+
+.ad-app { position: relative; height: 700px; display: flex; flex-direction: column; background: var(--ad-bg); color: var(--ad-text); overflow: hidden; }
+
+/* ---------- Top bar ---------- */
+.ad-top {
+  flex: none; height: 60px; display: flex; align-items: center; gap: 28px;
+  padding: 0 20px; border-bottom: 1px solid var(--ad-border); background: var(--ad-bg);
+}
+.ad-brand { display: flex; align-items: center; gap: 8px; }
+.ad-brand svg { width: 52px; height: auto; display: block; }
+.ad-brand-label { font-size: 13px; font-weight: 500; color: var(--ad-muted); }
+.ad-nav { display: flex; gap: 4px; height: 100%; }
+.ad-nav button {
+  appearance: none; border: 0; background: none; cursor: pointer; position: relative;
+  padding: 0 12px; font-size: 15px; font-weight: 500; color: var(--ad-muted);
+  display: flex; align-items: center; gap: 7px;
+}
+.ad-nav button[aria-current="page"] { color: var(--ad-text); }
+.ad-nav button[aria-current="page"]::after {
+  content: ""; position: absolute; left: 12px; right: 12px; bottom: -1px; height: 2px; background: var(--ad-text); border-radius: 2px;
+}
+.ad-top-end { margin-left: auto; display: flex; align-items: center; gap: 14px; }
+.ad-sync { font-size: 13px; color: var(--ad-muted); display: flex; align-items: center; gap: 6px; }
+.ad-sync::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #34C759; }
+.ad-me { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; }
+
+/* ---------- Shared bits ---------- */
+.ad-avatar {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%;
+  color: #FFFFFF; font-weight: 600; letter-spacing: 0; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.12); user-select: none;
+}
+.ad-count {
+  min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--ad-text); color: #FFFFFF;
+  font-size: 12px; font-weight: 600; letter-spacing: 0; display: inline-flex; align-items: center; justify-content: center;
+}
+.ad-count.unread { background: var(--ad-unread); }
+.ad-btn {
+  appearance: none; border: 0; cursor: pointer; height: 40px; padding: 0 18px; border-radius: 20px;
+  font-size: 15px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  white-space: nowrap; transition: background-color .15s ease, transform .1s ease;
+}
+.ad-btn:active { transform: scale(0.97); }
+.ad-btn.primary { background: var(--ad-text); color: #FFFFFF; }
+.ad-btn.primary:hover { background: #2F3036; }
+.ad-btn.secondary { background: var(--ad-secondary); color: var(--ad-text); }
+.ad-btn.secondary:hover { background: #DCDCDC; }
+.ad-btn.quiet { background: none; color: var(--ad-row); padding: 0 10px; font-weight: 500; }
+.ad-btn.quiet:hover { background: var(--ad-fill); }
+.ad-btn.danger { background: none; color: var(--ad-error); padding: 0 10px; font-weight: 500; }
+.ad-btn.danger:hover { background: rgba(255, 21, 25, 0.07); }
+.ad-btn.sm { height: 34px; padding: 0 14px; font-size: 14px; }
+.ad-btn:disabled { background: #E5E5E5; color: #9CA3AF; cursor: default; transform: none; }
+.ad-icon-btn {
+  appearance: none; border: 0; cursor: pointer; width: 36px; height: 36px; border-radius: 50%;
+  background: var(--ad-fill); color: var(--ad-text); display: inline-flex; align-items: center; justify-content: center; flex: none;
+}
+.ad-icon-btn:hover { background: rgba(0, 0, 0, 0.09); }
+.ad-icon-btn.ghost { background: none; color: var(--ad-icon); }
+.ad-icon-btn.ghost:hover { background: var(--ad-fill); color: var(--ad-text); }
+.ad-chip {
+  appearance: none; border: 1px solid rgba(0, 0, 0, 0.12); background: var(--ad-bg); cursor: pointer;
+  height: 32px; padding: 0 12px; border-radius: 16px; font-size: 14px; font-weight: 500;
+  display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; color: var(--ad-text);
+}
+.ad-chip .n { color: var(--ad-muted); font-weight: 400; }
+.ad-chip[aria-pressed="true"] { background: var(--ad-text); border-color: var(--ad-text); color: #FFFFFF; }
+.ad-chip[aria-pressed="true"] .n { color: rgba(255, 255, 255, 0.7); }
+.ad-select {
+  appearance: none; height: 32px; border: 0; border-radius: 16px; background: var(--ad-fill)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23707070' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 12px center;
+  padding: 0 30px 0 12px; font: 500 14px/1 var(--body); letter-spacing: var(--ad-track); color: var(--ad-text); cursor: pointer; min-width: 0;
+}
+.ad-empty { margin: auto; max-width: 280px; text-align: center; padding: 40px 0; }
+.ad-empty h4 { margin: 0 0 6px; font-size: 17px; line-height: 24px; font-weight: 500; letter-spacing: var(--ad-track-title); }
+.ad-empty p { margin: 0; font-size: 14px; line-height: 20px; color: var(--ad-muted); text-wrap: balance; }
+
+/* ---------- Plans workspace ---------- */
+.ad-plans { flex: 1; min-height: 0; display: grid; grid-template-columns: 300px minmax(0, 1fr) 296px; }
+.ad-side { background: var(--ad-surface); border-right: 1px solid var(--ad-border); display: flex; flex-direction: column; min-height: 0; }
+.ad-side-head { padding: 16px 16px 10px; display: flex; flex-direction: column; gap: 10px; }
+.ad-seg { display: grid; grid-template-columns: 1fr 1fr; background: var(--ad-fill); border-radius: 10px; padding: 3px; }
+.ad-seg button {
+  appearance: none; border: 0; background: none; cursor: pointer; height: 30px; border-radius: 8px;
+  font-size: 14px; font-weight: 500; color: var(--ad-row); display: flex; align-items: center; justify-content: center; gap: 6px;
+}
+.ad-seg button[aria-pressed="true"] { background: var(--ad-bg); color: var(--ad-text); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1); }
+.ad-seg .n { color: var(--ad-muted); font-weight: 400; }
+.ad-side-filters { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.ad-list { flex: 1; overflow-y: auto; padding: 4px 8px 16px; }
+.ad-list-label { font-size: 13px; color: var(--ad-muted); padding: 12px 8px 6px; }
+.ad-plan-row {
+  width: 100%; appearance: none; border: 0; background: none; cursor: pointer; text-align: left;
+  display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 12px; align-items: start;
+  padding: 10px 8px; border-radius: 16px;
+}
+.ad-plan-row:hover { background: rgba(0, 0, 0, 0.03); }
+.ad-plan-row[aria-current="true"] { background: var(--ad-bg); box-shadow: 0 0 0 1px var(--ad-border), 0 2px 8px rgba(0, 0, 0, 0.04); }
+.ad-thumb {
+  width: 48px; height: 48px; border-radius: 10px; display: flex; align-items: center; justify-content: center; text-align: center;
+  color: #FFFFFF; font-size: 9px; line-height: 10px; font-weight: 700; letter-spacing: 0; white-space: pre-line; overflow: hidden;
+}
+.ad-plan-row .t { font-size: 15px; line-height: 20px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ad-plan-row .m { font-size: 13px; line-height: 18px; color: var(--ad-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ad-plan-row .h { display: flex; align-items: center; gap: 5px; font-size: 13px; line-height: 18px; color: var(--ad-row); margin-top: 2px; min-width: 0; }
+.ad-plan-row .h > span:nth-child(2) { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ad-plan-row .top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ad-plan-row .top .t { flex: 1; min-width: 0; }
+.ad-plan-flags { display: flex; gap: 4px; margin-top: 6px; }
+.ad-flag { font-size: 12px; font-weight: 600; letter-spacing: 0; white-space: nowrap; border-radius: 10px; height: 20px; padding: 0 7px; display: inline-flex; align-items: center; }
+.ad-flag.req { background: var(--ad-text); color: #FFFFFF; }
+.ad-flag.msg { background: rgba(47, 129, 230, 0.12); color: #1F6CCB; }
+
+/* Centre column */
+.ad-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.ad-main-head { flex: none; padding: 16px 24px 0; }
+.ad-main-title { display: flex; align-items: flex-start; gap: 12px; }
+.ad-main-title h3 { margin: 0; font-size: 20px; line-height: 26px; font-weight: 600; letter-spacing: var(--ad-track-title); }
+.ad-main-title .m { font-size: 14px; color: var(--ad-muted); margin-top: 1px; }
+.ad-main-title .acts { margin-left: auto; display: flex; gap: 6px; }
+.ad-acting {
+  margin-top: 14px; display: flex; align-items: center; gap: 10px; padding: 8px 12px 8px 8px;
+  border-radius: 16px; background: var(--ad-surface); box-shadow: inset 0 0 0 1px var(--ad-divider);
+}
+.ad-acting .who { font-size: 14px; line-height: 19px; }
+.ad-acting .who b { font-weight: 600; }
+.ad-acting .sub { font-size: 13px; line-height: 18px; color: var(--ad-muted); }
+.ad-acting .switch { margin-left: auto; }
+.ad-tabs { display: flex; gap: 22px; border-bottom: 1px solid var(--ad-border); margin-top: 6px; }
+.ad-tabs button {
+  appearance: none; border: 0; background: none; cursor: pointer; padding: 12px 0 11px; position: relative;
+  font-size: 15px; font-weight: 500; color: var(--ad-muted); display: flex; align-items: center; gap: 7px;
+}
+.ad-tabs button[aria-selected="true"] { color: var(--ad-text); }
+.ad-tabs button[aria-selected="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--ad-text); border-radius: 2px; }
+.ad-tabs .details-tab { display: none; }
+.ad-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
+.ad-body.chat { overflow: hidden; }
+
+/* Requests */
+.ad-requests { padding: 8px 24px 24px; }
+.ad-request { padding: 18px 0; border-bottom: 1px solid var(--ad-divider); display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; }
+.ad-request:last-child { border-bottom: 0; }
+.ad-request .n { font-size: 15px; line-height: 20px; font-weight: 600; }
+.ad-request .m { font-size: 13px; line-height: 18px; color: var(--ad-muted); }
+.ad-request .m .src { color: var(--ad-row); }
+.ad-request .intro { margin-top: 10px; background: var(--ad-input); border-radius: 4px 13px 13px 13px; padding: 10px 14px; font-size: 15px; line-height: 21px; max-width: 520px; }
+.ad-request .acts { margin-top: 12px; display: flex; align-items: center; gap: 8px; }
+.ad-request .acts .grow { flex: 1; }
+
+/* Chat */
+.ad-threads { flex: none; display: flex; gap: 6px; padding: 12px 24px 0; overflow-x: auto; }
+.ad-thread {
+  appearance: none; border: 1px solid rgba(0, 0, 0, 0.12); background: var(--ad-bg); cursor: pointer;
+  height: 36px; padding: 0 12px 0 4px; border-radius: 18px; display: inline-flex; align-items: center; gap: 7px; font-size: 14px; font-weight: 500; white-space: nowrap;
+}
+.ad-thread[aria-pressed="true"] { border-color: var(--ad-text); box-shadow: inset 0 0 0 1px var(--ad-text); }
+.ad-thread .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ad-unread); }
+.ad-messages { flex: 1; overflow-y: auto; padding: 16px 24px; display: flex; flex-direction: column; gap: 4px; }
+.ad-sys { align-self: center; font-size: 13px; color: var(--ad-muted); margin: 10px 0; text-align: center; }
+.ad-msg { display: flex; align-items: flex-end; gap: 8px; max-width: 78%; }
+.ad-msg.own { align-self: flex-end; flex-direction: row-reverse; }
+.ad-msg .col { display: flex; flex-direction: column; min-width: 0; }
+.ad-msg .from { font-size: 13px; color: var(--ad-muted); margin: 10px 0 3px 4px; display: flex; align-items: center; gap: 4px; }
+.ad-msg .from button { appearance: none; border: 0; background: none; cursor: pointer; color: var(--ad-icon); border-radius: 6px; padding: 0 3px; line-height: 1; opacity: 0; }
+.ad-msg:hover .from button, .ad-msg .from button:focus-visible { opacity: 1; }
+.ad-msg .bubble { background: var(--ad-input); border-radius: 13px; padding: 9px 13px; font-size: 15px; line-height: 21px; }
+.ad-msg.own .bubble { background: var(--ad-text); color: #FFFFFF; margin-top: 8px; }
+.ad-msg .time { font-size: 12px; color: var(--ad-muted); margin: 3px 4px 0; }
+.ad-msg.own .time { text-align: right; }
+.ad-msg > .ad-avatar { margin-bottom: 21px; }
+.ad-composer { flex: none; display: flex; align-items: center; gap: 10px; padding: 12px 24px 16px; border-top: 1px solid var(--ad-divider); }
+.ad-composer form { flex: 1; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 5px 0 18px; border-radius: 22px; background: var(--ad-input); }
+.ad-composer input { flex: 1; border: 0; background: none; outline: none; font: 400 15px/1 var(--body); letter-spacing: var(--ad-track); color: var(--ad-text); min-width: 0; }
+.ad-composer input::placeholder { color: #8B8B8B; }
+.ad-send { width: 34px; height: 34px; border-radius: 50%; border: 0; background: var(--ad-text); color: #FFFFFF; display: flex; align-items: center; justify-content: center; cursor: pointer; flex: none; }
+.ad-send:disabled { background: #D0D0D0; cursor: default; }
+
+/* Right context panel */
+.ad-context { border-left: 1px solid var(--ad-border); overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 20px; }
+.ad-cover {
+  flex: none; position: relative; aspect-ratio: 16 / 10; border-radius: 16px; overflow: hidden; display: flex; align-items: center; justify-content: center;
+  color: #FFFFFF; text-align: center; white-space: pre-line; font-size: 22px; line-height: 24px; font-weight: 700; letter-spacing: -0.5px;
+}
+.ad-cover .badge { position: absolute; left: 10px; bottom: 10px; font-size: 12px; font-weight: 600; letter-spacing: 0; background: rgba(255, 255, 255, 0.6); color: #000; padding: 4px 9px; border-radius: 10px; backdrop-filter: blur(12px); }
+.ad-rows { display: flex; flex-direction: column; gap: 10px; }
+.ad-info { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 10px; font-size: 14px; line-height: 20px; color: var(--ad-row); }
+.ad-info svg { margin-top: 0; }
+.ad-desc { font-size: 14px; line-height: 20px; color: var(--ad-row); margin: 0; }
+.ad-h { font-size: 15px; font-weight: 600; margin: 0 0 8px; display: flex; align-items: center; justify-content: space-between; }
+.ad-h .n { color: var(--ad-muted); font-weight: 400; }
+.ad-link { display: flex; align-items: center; gap: 8px; background: var(--ad-input); border-radius: 16px; padding: 6px 6px 6px 14px; }
+.ad-link span { flex: 1; font-size: 14px; color: var(--ad-row); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ad-person { display: flex; align-items: center; gap: 10px; padding: 7px 0; }
+.ad-person .n { font-size: 14px; font-weight: 500; line-height: 19px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ad-person .s { font-size: 13px; color: var(--ad-muted); line-height: 18px; }
+.ad-person .grow { flex: 1; min-width: 0; }
+.ad-host-tag { font-size: 12px; font-weight: 600; letter-spacing: 0; background: var(--ad-fill); border-radius: 8px; padding: 3px 7px; }
+.ad-context-foot { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--ad-divider); }
+
+/* ---------- People ---------- */
+.ad-people { flex: 1; overflow-y: auto; padding: 28px 32px 32px; }
+.ad-page-head { display: flex; align-items: flex-start; gap: 20px; }
+.ad-page-head h3 { margin: 0; font-size: 24px; line-height: 30px; font-weight: 600; letter-spacing: var(--ad-track-title); }
+.ad-page-head p { margin: 4px 0 0; font-size: 15px; line-height: 22px; color: var(--ad-muted); max-width: 560px; }
+.ad-page-head .ad-btn { margin-left: auto; }
+.ad-people-filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 20px 0 8px; }
+.ad-table { width: 100%; border-collapse: collapse; }
+.ad-table th { text-align: left; font-size: 13px; font-weight: 500; color: var(--ad-muted); padding: 12px 12px 8px; border-bottom: 1px solid var(--ad-border); }
+.ad-table td { padding: 12px; border-bottom: 1px solid var(--ad-divider); font-size: 14px; color: var(--ad-row); vertical-align: middle; }
+.ad-table tr.row { cursor: pointer; }
+.ad-table tr.row:hover td { background: var(--ad-surface); }
+.ad-table td:first-child, .ad-table th:first-child { padding-left: 4px; }
+.ad-table .who { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.ad-table .who .n { font-size: 15px; font-weight: 600; color: var(--ad-text); }
+.ad-table .who .n.pending { color: var(--ad-muted); font-weight: 500; }
+.ad-table .who .e { font-size: 13px; color: var(--ad-muted); display: flex; align-items: center; gap: 4px; }
+.ad-status { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; }
+.ad-status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #34C759; }
+.ad-status.setup { color: #9A5B00; }
+.ad-status.setup::before { background: #F5A524; }
+.ad-waiting { display: flex; gap: 6px; flex-wrap: wrap; }
+.ad-num { color: var(--ad-text); font-weight: 500; }
+.ad-dash { color: #B5B5B5; }
+.ad-signout svg { display: none; }
+.ad-table .who .e .txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ad-copy-inline { flex: none; appearance: none; border: 0; background: none; cursor: pointer; color: var(--ad-icon); padding: 2px; border-radius: 6px; display: inline-flex; }
+.ad-copy-inline:hover { color: var(--ad-text); background: var(--ad-fill); }
+
+/* ---------- Sign in ---------- */
+.ad-signin { flex: 1; display: flex; align-items: center; justify-content: center; background: var(--ad-surface); }
+.ad-signin-card { width: 380px; background: var(--ad-bg); border-radius: 28px; padding: 36px 32px 32px; box-shadow: 0 0 0 1px var(--ad-border), 0 12px 40px rgba(0, 0, 0, 0.06); text-align: center; }
+.ad-signin-card svg.logo { width: 76px; height: auto; }
+.ad-signin-card h3 { margin: 18px 0 6px; font-size: 22px; line-height: 28px; font-weight: 600; letter-spacing: var(--ad-track-title); }
+.ad-signin-card p { margin: 0 0 22px; font-size: 15px; line-height: 22px; color: var(--ad-muted); }
+.ad-field { width: 100%; height: 52px; border: 0; border-radius: 16px; background: var(--ad-input); padding: 0 20px; font: 400 16px/1 var(--body); letter-spacing: var(--ad-track); color: var(--ad-text); outline: none; }
+.ad-field:focus { box-shadow: inset 0 0 0 1.5px var(--ad-text); }
+.weif-browser .ad-field:focus-visible, .weif-browser .ad-code input:focus-visible, .weif-browser .ad-composer input:focus-visible { outline: none; }
+.ad-code { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+.ad-code input { height: 56px; border-radius: 16px; border: 0; background: var(--ad-input); text-align: center; font: 600 22px/1 var(--body); outline: none; width: 100%; color: var(--ad-text); }
+.ad-code input:focus { box-shadow: inset 0 0 0 1.5px var(--ad-text); }
+.ad-signin-card .ad-btn { width: 100%; height: 52px; border-radius: 26px; font-size: 16px; margin-top: 14px; }
+.ad-signin-note { font-size: 13px !important; margin: 16px 0 0 !important; }
+
+/* ---------- Dialogs (sheet language: 28 radius, 0.4 backdrop) ---------- */
+.ad-backdrop { position: absolute; inset: 0; background: var(--ad-backdrop); display: flex; align-items: center; justify-content: center; z-index: 20; animation: adFade .18s ease; }
+.ad-dialog { width: 440px; max-width: calc(100% - 32px); max-height: calc(100% - 48px); overflow-y: auto; background: var(--ad-bg); border-radius: 28px; padding: 24px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.25); animation: adRise .24s cubic-bezier(.2, .9, .3, 1.1); }
+.ad-dialog.center { text-align: center; }
+.ad-dialog-top { display: flex; justify-content: flex-end; margin: -8px -8px 0 0; }
+.ad-dialog-top button { width: 32px; height: 32px; border-radius: 50%; border: 0; background: var(--ad-close); cursor: pointer; display: flex; align-items: center; justify-content: center; color: #3C3C43; }
+.ad-dialog h4 { margin: 4px 0 8px; font-size: 18px; line-height: 24px; font-weight: 600; letter-spacing: var(--ad-track-title); }
+.ad-dialog .desc { margin: 0 auto 18px; font-size: 15px; line-height: 22px; color: var(--ad-row); max-width: 340px; text-wrap: balance; }
+.ad-dialog label.lbl { display: block; text-align: left; font-size: 14px; font-weight: 500; margin: 16px 0 8px; }
+.ad-dialog .hint { text-align: left; font-size: 13px; color: var(--ad-muted); margin-top: 6px; }
+.ad-dialog textarea.ad-field { height: 110px; padding: 14px 18px; resize: none; line-height: 22px; font-size: 15px; }
+.ad-dialog .err { text-align: left; color: var(--ad-error); font-size: 13px; margin-top: 6px; }
+.ad-dialog-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 22px; }
+.ad-dialog-acts .ad-btn { height: 48px; border-radius: 24px; }
+.ad-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.ad-email-box { display: flex; align-items: center; gap: 8px; background: var(--ad-input); border-radius: 16px; padding: 8px 8px 8px 16px; text-align: left; }
+.ad-email-box span { flex: 1; font-size: 15px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ad-steps { list-style: none; counter-reset: s; margin: 6px 0 0; padding: 0; text-align: left; display: flex; flex-direction: column; gap: 14px; }
+.ad-steps li { counter-increment: s; display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 12px; font-size: 15px; line-height: 22px; }
+.ad-steps li::before { content: counter(s); width: 26px; height: 26px; border-radius: 50%; background: var(--ad-fill); font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center; }
+.ad-steps .ad-email-box { margin-top: 8px; }
+.ad-menu { list-style: none; margin: 6px 0 0; padding: 0; }
+.ad-menu button { width: 100%; appearance: none; border: 0; background: none; cursor: pointer; text-align: left; padding: 14px 4px; font-size: 16px; font-weight: 500; border-bottom: 1px solid var(--ad-divider); }
+.ad-menu li:last-child button { border-bottom: 0; }
+.ad-menu button:hover { color: var(--ad-row); }
+.ad-menu button.warn { color: var(--ad-error); }
+
+/* Toast (ActionToastSurface) */
+.ad-toast {
+  position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 30;
+  background: rgba(11, 11, 11, 0.86); color: #FFFFFF; backdrop-filter: blur(16px);
+  border-radius: 20px; padding: 11px 18px; font-size: 14px; font-weight: 500; display: flex; align-items: center; gap: 8px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2); animation: adToast .26s cubic-bezier(.2, .9, .3, 1.1); white-space: nowrap;
+}
+
+@keyframes adFade { from { opacity: 0; } }
+@keyframes adRise { from { opacity: 0; transform: translateY(16px) scale(0.98); } }
+@keyframes adToast { from { opacity: 0; transform: translate(-50%, 12px); } }
+@media (prefers-reduced-motion: reduce) {
+  .ad-backdrop, .ad-dialog, .ad-toast { animation: none; }
+  .ad-btn:active { transform: none; }
+}
+
+/* Narrower windows: the plan summary moves into a Details tab, then the list narrows. */
+@container admin (max-width: 1040px) {
+  .ad-plans { grid-template-columns: 280px minmax(0, 1fr); }
+  .ad-context { display: none; }
+  .ad-tabs .details-tab { display: flex; }
+  .ad-body .ad-context { display: flex; flex: none; overflow: visible; border-left: 0; padding: 20px 24px; }
+  .ad-body .ad-cover { aspect-ratio: auto; height: 160px; }
+  .ad-sync { display: none; }
+}
+@container admin (max-width: 400px) {
+  .ad-signout { width: 36px; padding: 0; }
+  .ad-signout svg { display: block; }
+  .ad-signout span { display: none; }
+  .weif-browser .ad-top { gap: 6px; }
+}
+@container admin (max-width: 900px) {
+  .ad-main-title > div { min-width: 0; flex: 1; }
+  .ad-main-title .m { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ad-acting .sub { display: none; }
+  .ad-acting { padding: 6px 10px 6px 6px; }
+}
+@container admin (max-width: 720px) {
+  .ad-plans { grid-template-columns: 1fr; }
+  .ad-side { display: none; }
+  .ad-plans.list-open .ad-side { display: flex; }
+  .ad-plans.list-open .ad-main { display: none; }
+  .ad-back { display: inline-flex !important; }
+  /* Top bar: brand, two tabs and Sign out only */
+  .ad-top { gap: 12px; padding: 0 12px 0 16px; }
+  .ad-brand-label, .ad-me { display: none; }
+  .ad-nav button { padding: 0 8px; }
+  .ad-nav button[aria-current="page"]::after { left: 8px; right: 8px; }
+  .ad-top-end { gap: 4px; }
+
+  /* Plan header: one-line meta and a compact "acting as" strip, so chat keeps its room */
+  .ad-main-head { padding: 12px 16px 0; }
+  .ad-main-title { gap: 8px; align-items: center; }
+  .ad-main-title h3 { font-size: 18px; line-height: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ad-main-title .m { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
+  .ad-main-title > div { min-width: 0; flex: 1; }
+  .ad-main-title .acts { gap: 4px; }
+  .ad-acting { margin-top: 10px; padding: 6px 10px 6px 6px; gap: 8px; }
+  .ad-acting .ad-avatar { width: 24px !important; height: 24px !important; font-size: 9px !important; }
+  .ad-acting .sub { display: none; }
+  .ad-tabs { gap: 18px; margin-top: 2px; }
+
+  .ad-requests { padding: 0 16px 16px; }
+  .ad-request { grid-template-columns: 32px minmax(0, 1fr); gap: 10px; padding: 14px 0; }
+  .ad-request > .ad-avatar { width: 32px !important; height: 32px !important; font-size: 12px !important; }
+  .ad-request .acts { flex-wrap: wrap; gap: 6px; }
+  .ad-request .acts .grow { display: none; }
+  .ad-request .acts .quiet { padding: 0 8px; }
+
+  .ad-threads { padding: 10px 16px 0; }
+  .ad-messages { padding: 12px 16px; }
+  .ad-msg { max-width: 90%; }
+  .ad-composer { padding: 10px 12px 12px; }
+  .ad-composer > .ad-avatar { display: none; }
+
+  /* People: the table becomes one card per person */
+  .ad-people { padding: 20px 16px; }
+  .ad-page-head { flex-wrap: wrap; }
+  .ad-page-head .ad-btn { margin-left: 0; }
+  .ad-table, .ad-table tbody { display: block; }
+  .ad-table thead, .ad-table .hide-sm { display: none; }
+  .ad-table tr.row {
+    display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; row-gap: 6px;
+    padding: 12px 0; border-bottom: 1px solid var(--ad-divider);
+  }
+  .ad-table td { display: block; padding: 0; border: 0; }
+  .ad-table td:first-child { grid-column: 1 / -1; }
+  .ad-table td:nth-child(3) { padding-left: 52px; }
+  .ad-table tr.row:hover td { background: none; }
+  .ad-table td .ad-waiting .ad-dash { display: none; }
+  .ad-table .who > div { min-width: 0; }
+  .ad-table .who .e { min-width: 0; }
+
+
+  .ad-signin-card { width: calc(100% - 32px); padding: 28px 20px 24px; }
+  .ad-code { gap: 6px; }
+  .ad-code input { height: 50px; font-size: 20px; }
+  .ad-dialog { padding: 20px; }
+}
+.ad-back { display: none !important; }
+@container admin (max-width: 720px) { .ad-back { display: inline-flex !important; } }
+
+/* Preset bar inside the board */
+.preset-pills button[aria-pressed="true"] { background: var(--fg); color: var(--surface); border-color: var(--fg); }
+
+.proof-h{margin:32px 0 4px;font-size:18px;font-weight:600}
+.proof-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:20px;margin-top:16px}
+.proof-grid figure{margin:0}
+.proof-grid img{display:block;width:100%;height:220px;object-fit:contain;object-position:center;background:#f4f4f5;border-radius:12px}
+.proof-grid figcaption{margin-top:8px;font-size:14px;color:#6b6b70}
+</style>
+</head>
+<body>
+
+<!-- ========================================================================
+     HEADER & EXECUTIVE SUMMARY
+     ======================================================================== -->
+<div class="wrap">
+  <header class="top">
+    <div class="eyebrow">weif · Cold-Start Growth &amp; Ops · Feature Plan</div>
+    <h1 class="doc-title">Seed persona &amp; plan operations dashboard</h1>
+    <p class="lede">Keep the 5 existing seed accounts, create unlimited new persona accounts from <code>operator@example.com</code> (<code>+weif1</code>, <code>+weif2</code>, …), onboard and publish localized plans in the mobile app, and manage every persona's plans, join requests, chats, and safety actions from one desktop workspace.</p>
+    <div class="meta">
+      <span>Based on <b>Sumit's Figma</b> (<code>Weif Insta · 3840-3329</code>)</span>
+      <span>Base email <b>operator@example.com</b></span>
+      <span>Status <b>Revised after code review · 2 decisions open</b></span>
+    </div>
+    <div class="summary">
+      <div><span>Why we need it</span><strong>Eliminate empty-city cold start across 3+ launch cities (~20+ personas)</strong></div>
+      <div><span>Ships as</span><strong><code>admin.weifapp.com</code>, served by the Go server in four releases, about 9–12 days. One small app change (analytics opt-out) rides the next store build</strong></div>
+      <div><span>North-star KPI</span><strong>Organic user join requests &amp; chats on seeded plans (isolated from organic metrics)</strong></div>
+    </div>
+    <nav class="toc" aria-label="Sections">
+      <a href="#why">Why we're doing this</a>
+      <a href="#journey">1 · The 3-step flow</a>
+      <a href="#prototype">2 · Interactive prototype</a>
+      <a href="#accounts">3 · Account model (+weifN)</a>
+      <a href="#architecture">4 · Architecture, sign-in &amp; schema</a>
+      <a href="#moderation">5 · Block &amp; report</a>
+      <a href="#phases">6 · Releases</a>
+      <a href="#proof">Proof</a>
+      <a href="#measure">7 · Metrics guardrails</a>
+      <a href="#decisions">8 · Decisions</a>
+    </nav>
+    <div class="callout" style="margin-top:22px">
+      <b>What changed in this revision (22 Dec 2026).</b> We checked the first draft against <code>server/</code> and found these changes were needed:
+      <ul class="clean" style="margin-top:8px">
+        <li><b>Service extraction before reuse:</b> report, remove, unblock and delete logic lives inside HTTP handlers, so it has to be moved into services that take an actor ID before the dashboard can reuse it.</li>
+        <li><b>Blocking a pending requester is new behaviour.</b> <code>reportMember</code> rejects anyone not yet accepted today.</li>
+        <li><b>Dropped:</b> the OTP rate-limit exemption (not needed for ~7 codes) and server-side OTP forwarding for the legacy accounts (their inboxes are already reachable). Also dropped "Report plan", which hosts can't do in the app either.</li>
+        <li><b>Live updates</b> poll in the MVP. The multi-persona socket comes after Release 4.</li>
+        <li><b>Added:</b> admin web sign-in design, persona read-state and push handling, Firebase analytics separation, a seeded/organic split of pending safety reports, a <code>retired_at</code> column instead of cascade deletes, and the base email in config.</li>
+        <li><b>Delivery is now four releases</b>, each live and useful on its own with screenshot proof (detail in <code>docs/superpowers/plans/2026-12-22-persona-dashboard.md</code>). Approve, deny and message sending also need extracting: they live inside handlers and the chat socket, not only in repository calls.</li>
+        <li><b>The dashboard shows requesters as hosts see them in the app</b>: name, avatar, intro, and whether they came from a shared link. No age or gender.</li>
+        <li><b>The dashboard moves to <code>admin.weifapp.com</code></b> instead of a <code>/admin</code> path. weifapp.com is the marketing site's Worker, and a separate host gives the admin session its own browser origin.</li>
+        <li><b>Redesigned the dashboard prototype</b> to match the app's type and components, built around what's waiting for a reply.</li>
+        <li><b>Open decision:</b> the policy for real people turning up to seeded plans.</li>
+      </ul>
+    </div>
+  </header>
+</div>
+
+<!-- ========================================================================
+     SECTION 0: WHY WE ARE DOING THIS (CONTEXT FOR HUMANS & CODING AGENTS)
+     ======================================================================== -->
+<section class="doc-sec" id="why">
+  <div class="wrap">
+    <div class="eyebrow">Background &amp; Rationale</div>
+    <h2 class="sec-title">Why we are building this</h2>
+    <p class="intro">Context for founders, product/marketing operators, and future coding agents working on this feature.</p>
+
+    <h3 class="sub-title">1 · The cold-start problem when marketing begins</h3>
+    <p><code>weif</code> ("who else is free?") is a local, real-time social marketplace. When marketing drives newly acquired users into the app in a target launch city, the single biggest activation killer is an <b>empty Discover screen with zero plans</b>. If a first-time user opens the app and sees nothing happening near them, they bounce and rarely return. Seeding realistic, timely local plans (yoga, badminton, running, coffee) guarantees Day-1 supply so organic users immediately see an active community they can request to join.</p>
+
+    <h3 class="sub-title">2 · What we tried so far—and why the 5-account workaround hit a wall</h3>
+    <p>Previously, one operator (<code>operator@example.com</code>) manually created <b>5 separate dummy accounts</b> so multiple distinct host profiles could post plans rather than every card showing the same person. Scaling that manual setup to <b>~20+ personas across 3 launch cities (~7 personas per city)</b> broke down for two reasons:</p>
+    <ul class="clean">
+      <li><b>Account creation friction (<code>1 email = 1 user</code>):</b> Because <code>users.email</code> is <code>UNIQUE</code> in SQLite, spinning up 20+ dummy hosts required registering, verifying, and tracking 20+ separate Gmail/Apple accounts.</li>
+      <li><b>Single-account mobile session bottleneck:</b> The mobile app only holds one signed-in account at a time. Once 20 personas are hosting 30+ live plans, an operator cannot keep logging out and logging back in on a phone all day to check whether a real user sent a join request, reply quickly in <code>Group</code> or <code>1:1</code> chats before the user goes cold, or block/report bad actors.</li>
+    </ul>
+
+    <h3 class="sub-title">3 · Why this hybrid solution (Web dashboard + Mobile onboarding)</h3>
+    <ul class="clean">
+      <li><b>One base email (<code>operator@example.com</code>):</b> We keep the 5 existing connected dummy accounts intact and mint unlimited new accounts sequentially (<code>operator+weif1@example.com</code>, <code>+weif2</code>, …) whose 6-digit login codes all arrive in one inbox.</li>
+      <li><b>Zero duplicate mobile-creation work:</b> Onboarding (photo crop, age, gender) and plan creation (100+ categorized covers + Google Places <code>latitude</code>/<code>longitude</code> needed for Discover's <code>LOCAL_RADIUS_KM</code> Nearby filter) already work in the live iOS/Android app. Operators do one-time persona setup and plan publishing on mobile, then run 100% of daily monitoring—viewing plans, details, join requests, chats, share links, and moderation—from one desktop browser tab (<code>admin.weifapp.com</code>).</li>
+    </ul>
+
+    <div class="callout">
+      <b>Non-negotiable invariants for coding agents implementing or extending this system:</b>
+      <ul class="clean" style="margin-top:8px">
+        <li><b>Every persona is a real <code>users</code> row:</b> Keep <code>users.email UNIQUE</code> intact. Do not add <code>is_dummy</code> branches to the mobile app, and never expose <code>managed_personas</code>, the base address, or <code>+weifN</code> emails in public responses (<code>GET /api/events</code>, <code>GET /api/share/:code</code>, <code>/p/:code</code>).</li>
+        <li><b>Act-as delegation—never duplicate domain logic:</b> Every dashboard mutation must verify <code>admin_users</code> + <code>managed_personas</code> ownership, then call the same service functions the mobile handlers use (extracted in Releases 2 and 3), acting as <code>event.UserID</code> (the host persona), so real users get genuine FCM pushes, system notices and WebSocket updates from that persona. Every action is written to the audit log.</li>
+        <li><b>Per-persona block scope:</b> <code>Report &amp; block</code> creates a mutual block (<code>user_blocks</code>) strictly between <i>that specific host persona</i> and the target user—never across the operator's other managed personas.</li>
+        <li><b>Analytics isolation:</b> Exclude <code>managed_personas</code> from organic user/plan totals in <code>/api/admin/analytics/summary</code> and <code>/internal/metrics</code>, and keep persona activity out of Firebase, so seeded supply never inflates organic growth KPIs.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ========================================================================
+     SECTION 1: THE 3-STEP PRODUCT JOURNEY
+     ======================================================================== -->
+<section class="doc-sec" id="journey">
+  <div class="wrap">
+    <div class="eyebrow">The workflow</div>
+    <h2 class="sec-title">Web for multi-account management, mobile for creation</h2>
+    <p class="intro">Creating 5 dummy accounts today meant registering 5 separate emails and constantly logging out and in on a phone to check requests. The Figma flow splits the loop cleanly so one operator can run 20+ city personas effortlessly:</p>
+
+    <div class="diagram-card" aria-label="End-to-end 3-stage workflow diagram">
+      <svg viewBox="0 0 880 218" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <!-- Box 1 -->
+        <rect x="10" y="16" width="262" height="186" rx="16" fill="#FFFFFF" stroke="#E3E3EA" stroke-width="1.5"/>
+        <rect x="26" y="32" width="96" height="22" rx="11" fill="#ECEBFB"/>
+        <text x="74" y="47" text-anchor="middle" fill="#4338CA" font-family="Inter, sans-serif" font-size="11" font-weight="600">1 · DESKTOP - 2</text>
+        <text x="26" y="76" fill="#111216" font-family="Inter, sans-serif" font-size="15.5" font-weight="700">Mint persona in Weif admin</text>
+        <text x="26" y="100" fill="#5E606B" font-family="Inter, sans-serif" font-size="12.5">• Sign in as operator@example.com</text>
+        <text x="26" y="121" fill="#5E606B" font-family="Inter, sans-serif" font-size="12.5">• Keep existing 5 accounts connected</text>
+        <text x="26" y="142" fill="#5E606B" font-family="Inter, sans-serif" font-size="12.5">• Click "+ Add person" → auto-creates</text>
+        <text x="36" y="160" fill="#111216" font-family="JetBrains Mono, monospace" font-size="11.5" font-weight="500">operator+weif1@example.com</text>
+        <text x="26" y="182" fill="#5E606B" font-family="Inter, sans-serif" font-size="12">• Assign launch city tag (City 1 / 2 / 3)</text>
+
+        <!-- Arrow 1 -->
+        <path d="M278 109H304" stroke="#111216" stroke-width="1.8" stroke-linecap="round"/>
+        <path d="M299 103L306 109L299 115" stroke="#111216" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+
+        <!-- Box 2 -->
+        <rect x="310" y="16" width="260" height="186" rx="16" fill="#FFFFFF" stroke="#E3E3EA" stroke-width="1.5"/>
+        <rect x="326" y="32" width="110" height="22" rx="11" fill="#E3F4EC"/>
+        <text x="381" y="47" text-anchor="middle" fill="#0F7B55" font-family="Inter, sans-serif" font-size="11" font-weight="600">2 · MOBILE APP</text>
+        <text x="326" y="76" fill="#111216" font-family="Inter, sans-serif" font-size="15.5" font-weight="700">Onboard &amp; create plans</text>
+        <text x="326" y="100" fill="#5E606B" font-family="Inter, sans-serif" font-size="12.5">• Tap "Continue with email" in live app</text>
+        <text x="326" y="121" fill="#5E606B" font-family="Inter, sans-serif" font-size="12.5">• Paste +weifN email → 6-digit OTP</text>
+        <text x="336" y="139" fill="#5E606B" font-family="Inter, sans-serif" font-size="12.5">lands in operator@example.com</text>
+        <text x="326" y="160" fill="#5E606B" font-family="Inter, sans-serif" font-size="12.5">• Complete native photo/age onboarding</text>
+        <text x="326" y="181" fill="#5E606B" font-family="Inter, sans-serif" font-size="12.5">• Create plans, then sign out</text>
+
+        <!-- Arrow 2 -->
+        <path d="M576 109H602" stroke="#111216" stroke-width="1.8" stroke-linecap="round"/>
+        <path d="M597 103L604 109L597 115" stroke="#111216" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+
+        <!-- Box 3 -->
+        <rect x="608" y="16" width="262" height="186" rx="16" fill="#FFFFFF" stroke="#111216" stroke-width="1.8"/>
+        <rect x="624" y="32" width="102" height="22" rx="11" fill="#111216"/>
+        <text x="675" y="47" text-anchor="middle" fill="#FFFFFF" font-family="Inter, sans-serif" font-size="11" font-weight="600">3 · DESKTOP - 3</text>
+        <text x="624" y="76" fill="#111216" font-family="Inter, sans-serif" font-size="15.5" font-weight="700">Operate all accounts in 1 tab</text>
+        <text x="624" y="100" fill="#5E606B" font-family="Inter, sans-serif" font-size="12.5">• "Needs reply" list across all plans</text>
+        <text x="624" y="121" fill="#5E606B" font-family="Inter, sans-serif" font-size="12.5">• Details: cover, share link, members</text>
+        <text x="624" y="142" fill="#5E606B" font-family="Inter, sans-serif" font-size="12.5">• Requests: Accept, Decline, or Block</text>
+        <text x="624" y="163" fill="#5E606B" font-family="Inter, sans-serif" font-size="12.5">• Chat: Group &amp; 1:1 replies AS persona</text>
+        <text x="624" y="184" fill="#5E606B" font-family="Inter, sans-serif" font-size="12.5">• Report &amp; block, same as the app</text>
+      </svg>
+    </div>
+
+    <div class="callout">
+      <b>Why keeping Onboarding &amp; Create Plan on mobile for MVP saves weeks:</b> The iOS and Android apps already ship the 100+ categorized cover picker, photo cropper, and Google Places autocomplete with exact <code>latitude</code>/<code>longitude</code> coordinates (essential so seeded plans pass Discover's <code>LOCAL_RADIUS_KM</code> Nearby check in each target city). And because email code sign-in is already live in production, the workflow needs <b>no app changes or store release</b>. The one app change in this plan (the Firebase analytics opt-out) only improves measurement and can ship whenever the next build goes out.
+    </div>
+  </div>
+</section>
+
+<!-- ========================================================================
+     SECTION 2: INTERACTIVE PROTOTYPE
+     ======================================================================== -->
+<section class="doc-sec" id="prototype" style="padding-bottom: 0;">
+  <div class="wrap">
+    <div class="eyebrow">Interactive dashboard design</div>
+    <h2 class="sec-title">Prototype</h2>
+    <p class="intro">Built from the app's own tokens: Inter with the app's tracking, black primary buttons, <code>#F4F4F4</code> inputs and incoming bubbles, the 28px sheet radius for dialogs, and the seeded gradient avatars. It's a working mock: accept, decline, reply, report, remove, delete and add a person all change the data.</p>
+    <ul class="clean">
+      <li><b>Built around "who's waiting for me".</b> The sidebar opens on <i>Needs reply</i> and tells requests (black) apart from unread messages (blue), instead of one combined number.</li>
+      <li><b>You always know who you're speaking as.</b> Every plan shows "You're acting as …" with the host's face, and the composer carries the same avatar and says "Message the group as Nora".</li>
+      <li><b>Decisions have words, not just icons.</b> Requests show the intro, when they asked and whether they came from a shared link (the same details a host sees in the app, so no age or gender), with <i>Accept</i>, <i>Decline</i> and a quieter <i>Report &amp; block</i>.</li>
+      <li><b>Plan details stay in view</b> in a right-hand panel while you chat. In narrower windows it becomes a <i>Details</i> tab.</li>
+      <li><b>People is a plain table</b> showing city, status (ready or still to set up in the app) and what's waiting. Adding someone ends with the exact steps to finish in the app.</li>
+    </ul>
+  </div>
+
+  <div class="board">
+    <div class="wide">
+      <div class="preset-bar">
+        <span class="hint">Click around the dashboard, or jump to a screen:</span>
+        <div class="preset-pills">
+          <button type="button" data-preset="signin" onclick="jumpPreset('signin')">Sign in</button>
+          <button type="button" data-preset="inbox" onclick="jumpPreset('inbox')">Requests</button>
+          <button type="button" data-preset="groupChat" onclick="jumpPreset('groupChat')">Group chat</button>
+          <button type="button" data-preset="oneToOne" onclick="jumpPreset('oneToOne')">1:1 chat</button>
+          <button type="button" data-preset="people" onclick="jumpPreset('people')">People</button>
+          <button type="button" data-preset="addPerson" onclick="jumpPreset('addPerson')">Add person</button>
+          <button type="button" data-preset="report" onclick="jumpPreset('report')">Report &amp; block</button>
+        </div>
+      </div>
+
+      <div class="weif-browser" id="weif-prototype-root">
+        <div class="browser-chrome">
+          <span class="browser-dot r"></span>
+          <span class="browser-dot y"></span>
+          <span class="browser-dot g"></span>
+          <div class="browser-url">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+            <span id="proto-url">admin.weifapp.com</span>
+          </div>
+        </div>
+        <div class="ad-app" id="ad-app"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ========================================================================
+     SECTION 3: ACCOUNT MODEL
+     ======================================================================== -->
+<section class="doc-sec" id="accounts">
+  <div class="wrap">
+    <div class="eyebrow">Account model</div>
+    <h2 class="sec-title">How the <code>+weifN</code> accounts and the 5 existing accounts live together</h2>
+    <p class="intro">We keep <code>users.email UNIQUE</code>, so no mobile auth, session or chat queries change. Every persona is a genuine row in <code>users</code>, linked to the operator through one new <code>managed_personas</code> table. The base address comes from config (<code>PERSONA_BASE_EMAIL</code>), not code, so no personal address is committed to the public repo.</p>
+
+    <div class="tbl">
+      <table class="doc-tbl">
+        <thead>
+          <tr><th>Account group</th><th>Stored email in <code>users</code></th><th>How sign-in works</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Operator</td>
+            <td>The base address, granted in <code>admin_users</code></td>
+            <td class="why">Signs into <code>admin.weifapp.com</code> with an emailed 6-digit code (see <a href="#web-auth">Admin web sign-in</a>). Manages every linked persona below.</td>
+          </tr>
+          <tr>
+            <td>Existing 5 seed accounts</td>
+            <td>Unchanged (four Gmail addresses, one Apple private-relay address)</td>
+            <td class="why">Linked in <code>managed_personas</code> with <code>is_legacy_linked = 1</code>; IDs, avatars, plans and chats are untouched. <b>No server-side code forwarding.</b> The operator already owns the four Gmail inboxes, and Apple's relay delivers to the Apple ID's inbox. If an inbox turns out to be unreachable, a one-off admin action changes that account's email to a fresh <code>+weifN</code> alias and records it in the audit log.</td>
+          </tr>
+          <tr>
+            <td>New personas (<code>+weif1</code> … <code>+weifN</code>)</td>
+            <td><code>base+weif1@…</code>, <code>base+weif2@…</code>, allocated in order on <b>Add person</b></td>
+            <td class="why">Created with <code>profile_complete = 0</code>. Gmail delivers every <code>+weifN</code> code to the base inbox without any server change. In the app: <i>Continue with email</i>, then add photo, name, age and gender, then create plans.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="callout">
+      <b>Email rate limits stay as they are.</b> <code>server/email_login.go</code> allows 1 code per minute and 5 per hour per address, 20 per hour per IP, and 10 per day per address. Onboarding ~7 personas in a city needs about 7 codes, well inside the IP limit. The first draft proposed exempting personas from the IP limit. That's dropped: the IP check runs before the server knows whose address it is, so an exemption would add a database lookup to a public, unauthenticated endpoint for no real gain.
+    </div>
+  </div>
+</section>
+
+<!-- ========================================================================
+     SECTION 4: ARCHITECTURE
+     ======================================================================== -->
+<section class="doc-sec" id="architecture">
+  <div class="wrap">
+    <div class="eyebrow">Architecture</div>
+    <h2 class="sec-title">System architecture and delegation</h2>
+    <p class="intro">The dashboard lives at <code>admin.weifapp.com</code> and is served by the existing Go binary on Fly.io, the same way <code>share_page.go</code> serves <code>/p/:code</code>. There are no extra servers, the page and its API share one origin, and moderation and chat logic is shared with the mobile app, not copied.</p>
+
+    <h3 class="sub-title">1 · Components</h3>
+    <div class="diagram-card" aria-label="System architecture diagram">
+      <svg viewBox="0 0 880 340" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <rect x="14" y="20" width="215" height="92" rx="14" fill="#FFFFFF" stroke="#111216" stroke-width="1.8"/>
+        <text x="30" y="46" fill="#4338CA" font-family="Inter, sans-serif" font-size="11" font-weight="700">Admin web (admin.weifapp.com)</text>
+        <text x="30" y="67" fill="#111216" font-family="Inter, sans-serif" font-size="13.5" font-weight="600">Operator's desktop browser</text>
+        <text x="30" y="86" fill="#5E606B" font-family="Inter, sans-serif" font-size="12">Session cookie, polls every 10–15 s</text>
+        <text x="30" y="102" fill="#5E606B" font-family="Inter, sans-serif" font-size="11.5">Plans + People</text>
+
+        <rect x="14" y="128" width="215" height="84" rx="14" fill="#FFFFFF" stroke="#E3E3EA" stroke-width="1.5"/>
+        <text x="30" y="152" fill="#0F7B55" font-family="Inter, sans-serif" font-size="11" font-weight="700">Operator's phone</text>
+        <text x="30" y="172" fill="#111216" font-family="Inter, sans-serif" font-size="13" font-weight="600">Live iOS / Android build</text>
+        <text x="30" y="191" fill="#5E606B" font-family="Inter, sans-serif" font-size="11.5">Sets up personas, creates plans</text>
+
+        <rect x="14" y="228" width="215" height="84" rx="14" fill="#FFFFFF" stroke="#E3E3EA" stroke-width="1.5"/>
+        <text x="30" y="252" fill="#5E606B" font-family="Inter, sans-serif" font-size="11" font-weight="700">Real users (mobile)</text>
+        <text x="30" y="272" fill="#111216" font-family="Inter, sans-serif" font-size="13" font-weight="600">Discover, request, chat</text>
+        <text x="30" y="291" fill="#5E606B" font-family="Inter, sans-serif" font-size="11.5">Only ever see the persona</text>
+
+        <rect x="278" y="16" width="356" height="304" rx="18" fill="#F8F9FC" stroke="#111216" stroke-width="1.8"/>
+        <text x="298" y="42" fill="#111216" font-family="Inter, sans-serif" font-size="13" font-weight="700">Go Gin server on Fly.io (server/)</text>
+
+        <rect x="298" y="56" width="316" height="52" rx="11" fill="#FFFFFF" stroke="#E3E3EA" stroke-width="1.4"/>
+        <text x="312" y="77" fill="#111216" font-family="Inter, sans-serif" font-size="12.5" font-weight="600">Admin session + persona guard (new)</text>
+        <text x="312" y="95" fill="#5E606B" font-family="Inter, sans-serif" font-size="11.5">admin_users + managed_personas on every call</text>
+
+        <rect x="298" y="120" width="316" height="56" rx="11" fill="#FFFFFF" stroke="#4338CA" stroke-width="1.6"/>
+        <text x="312" y="142" fill="#111216" font-family="Inter, sans-serif" font-size="12.5" font-weight="600">Moderation and plan services (extracted)</text>
+        <text x="312" y="160" fill="#5E606B" font-family="Inter, sans-serif" font-size="11.5">Take an actor ID; mobile and admin call the same code</text>
+
+        <rect x="298" y="188" width="316" height="56" rx="11" fill="#FFFFFF" stroke="#E3E3EA" stroke-width="1.4"/>
+        <text x="312" y="210" fill="#111216" font-family="Inter, sans-serif" font-size="12.5" font-weight="600">Repository (unchanged)</text>
+        <text x="312" y="228" fill="#5E606B" font-family="Inter, sans-serif" font-size="11.5">Approve/Deny · mutual blocks · reports · messages</text>
+
+        <rect x="298" y="254" width="316" height="50" rx="11" fill="#FFFFFF" stroke="#E3E3EA" stroke-width="1.4"/>
+        <text x="312" y="275" fill="#111216" font-family="Inter, sans-serif" font-size="12.5" font-weight="600">ChatHub + email login (unchanged)</text>
+        <text x="312" y="292" fill="#5E606B" font-family="Inter, sans-serif" font-size="11.5">Pushes, live frames to real users; codes by email</text>
+
+        <rect x="682" y="34" width="184" height="84" rx="14" fill="#FFFFFF" stroke="#111216" stroke-width="1.6"/>
+        <text x="698" y="58" fill="#111216" font-family="Inter, sans-serif" font-size="12.5" font-weight="700">SQLite (/data/event.sqlite)</text>
+        <text x="698" y="78" fill="#5E606B" font-family="Inter, sans-serif" font-size="11.5">users · events · messages</text>
+        <text x="698" y="95" fill="#4338CA" font-family="Inter, sans-serif" font-size="11" font-weight="600">+ managed_personas</text>
+        <text x="698" y="110" fill="#4338CA" font-family="Inter, sans-serif" font-size="11" font-weight="600">+ admin_persona_audit_logs</text>
+
+        <rect x="682" y="138" width="184" height="72" rx="14" fill="#FFFFFF" stroke="#E3E3EA" stroke-width="1.5"/>
+        <text x="698" y="163" fill="#111216" font-family="Inter, sans-serif" font-size="12.5" font-weight="700">Cloudflare Email</text>
+        <text x="698" y="182" fill="#5E606B" font-family="Inter, sans-serif" font-size="11.5">6-digit codes; Gmail routes</text>
+        <text x="698" y="198" fill="#5E606B" font-family="Inter, sans-serif" font-size="11.5">+weifN to the base inbox</text>
+
+        <rect x="682" y="230" width="184" height="72" rx="14" fill="#FFFFFF" stroke="#E3E3EA" stroke-width="1.5"/>
+        <text x="698" y="255" fill="#111216" font-family="Inter, sans-serif" font-size="12.5" font-weight="700">Firebase FCM push</text>
+        <text x="698" y="274" fill="#5E606B" font-family="Inter, sans-serif" font-size="11.5">Real users get pushes</text>
+        <text x="698" y="290" fill="#5E606B" font-family="Inter, sans-serif" font-size="11.5">from the persona</text>
+
+        <path d="M229 68H296" stroke="#111216" stroke-width="1.6"/>
+        <path d="M229 156H296" stroke="#0F7B55" stroke-width="1.5"/>
+        <path d="M229 184L296 270" stroke="#0F7B55" stroke-width="1.5"/>
+        <path d="M229 270L296 150" stroke="#5E606B" stroke-width="1.5"/>
+        <path d="M229 282H296" stroke="#5E606B" stroke-width="1.5"/>
+        <path d="M614 82H680" stroke="#111216" stroke-width="1.5"/>
+        <path d="M614 214L680 92" stroke="#111216" stroke-width="1.5"/>
+        <path d="M614 280L680 176" stroke="#5E606B" stroke-width="1.5"/>
+        <path d="M614 290L680 266" stroke="#5E606B" stroke-width="1.5"/>
+      </svg>
+    </div>
+
+    <h3 class="sub-title">2 · How "acting as a persona" works</h3>
+    <p>When the operator accepts a request or replies from the dashboard, the endpoint checks that the operator is in <code>admin_users</code> and manages the plan's host, then runs the action with <code>actorID = event.UserID</code>. Real users get the push, chat message or block <b>from the persona</b>, never from the operator's account. Every action also writes a row to <code>admin_persona_audit_logs</code>.</p>
+
+    <div class="callout">
+      <b>Refactor first: most of the logic lives inside HTTP handlers and the chat socket today.</b> Only the bare repository calls (<code>ApproveJoinRequest</code>, <code>DenyJoinRequest</code>, <code>ListConversationsForEvent</code>, <code>CreateMutualBlock</code>/<code>DeleteMutualBlock</code>) take an actor ID. Everything real users notice happens around them, inside the handlers:
+      <ul class="clean" style="margin-top:8px">
+        <li><code>approveJoin</code>/<code>denyJoin</code> resolve notifications, send membership and join-request frames, move the host's read cursor and send the approval push.</li>
+        <li>Sending a message only exists in the socket loop: <code>(*ChatClient).handleSend</code> checks membership, then <code>CreateMessage</code> → <code>UpdateReadState</code> → <code>emitChatMessage</code> → <code>sendPushForChatMessage</code>. There's no HTTP send handler at all.</li>
+        <li><code>reportMember</code>, <code>removeMember</code>, <code>unblockMember</code> and <code>deleteEvent</code> handle membership removal across the host's plans, report snapshots and notification invalidation.</li>
+      </ul>
+      Each one moves into a service function that takes an actor ID, with its side effects pinned by tests before the move. The mobile handlers and the socket become thin wrappers, and the admin endpoints call the same functions. Approve, deny and send move in Release 2; the safety actions in Release 3.
+    </div>
+
+    <pre class="code">CREATE TABLE IF NOT EXISTS managed_personas (
+    persona_user_id   INTEGER PRIMARY KEY,              -- users(id), deliberately no FK (see below)
+    manager_user_id   INTEGER NOT NULL,                 -- admin_users(user_id)
+    alias_index       INTEGER UNIQUE,                   -- N in base+weifN@… (NULL for the legacy 5)
+    city_tag          TEXT NOT NULL DEFAULT '',         -- e.g. 'Dublin', 'London', 'Austin'
+    internal_note     TEXT NOT NULL DEFAULT '',         -- operator-only label
+    is_legacy_linked  INTEGER NOT NULL DEFAULT 0,       -- 1 for the 5 existing seed accounts
+    retired_at        DATETIME,                         -- set instead of deleting, so past activity stays excluded from organic metrics
+    created_at        DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+-- No REFERENCES users(id): server/database.go runs with foreign_keys(1), so a
+-- non-cascading FK would make DELETE /api/profile fail for a persona, and a
+-- cascading one would drop the row that keeps its history out of organic
+-- metrics. Same pattern as event_reports.reported_user_id.
+
+CREATE TABLE IF NOT EXISTS admin_persona_audit_logs (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    admin_user_id     INTEGER NOT NULL,                 -- the operator who acted
+    persona_user_id   INTEGER NOT NULL,                 -- the persona they acted as
+    action            TEXT NOT NULL,                    -- 'create_persona' | 'approve' | 'deny' | 'message' | 'remove' | 'report_block' | 'delete_event'
+    target_id         INTEGER,
+    created_at        DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);</pre>
+
+    <h3 class="sub-title">3 · New protected admin routes (<code>/api/admin/*</code>)</h3>
+    <ul class="clean">
+      <li>All of these are mounted <b>only on <code>admin.weifapp.com</code></b> and use the admin session cookie. The existing <code>/api/admin/analytics</code> and Support Inbox routes the app calls with bearer tokens stay where they are.</li>
+      <li><code>GET /api/admin/personas</code>: every linked persona with setup status, city, plan count, and waiting requests and messages, plus <code>next_alias_email</code>.</li>
+      <li><code>POST /api/admin/personas</code>: allocates the next <code>alias_index</code> and inserts the <code>users</code> row and <code>managed_personas</code> link in one transaction. <code>alias_index UNIQUE</code> makes concurrent clicks safe.</li>
+      <li><code>GET /api/admin/personas/events</code>: all plans hosted by managed personas, with pending request and unread counts (the sidebar). Polled every 10–15 seconds.</li>
+      <li><code>GET /api/admin/personas/events/:id/workspace</code>: plan details, members, pending requests and conversations (one group thread, or every host–member thread for <code>1:1</code> via <code>ListConversationsForEvent</code>).</li>
+      <li><code>POST …/events/:id/requests/:userId/approve</code> and <code>/deny</code>: <code>ApproveJoinRequest</code> / <code>DenyJoinRequest</code> as the host.</li>
+      <li><code>POST /api/admin/personas/conversations/:id/messages</code> sends as the host through <code>ChatHub</code> and FCM. <code>POST …/conversations/:id/read</code> advances the persona's read cursor when the operator opens a thread.</li>
+      <li><code>POST …/events/:id/users/:userId/remove</code> and <code>/report-block</code>: the extracted services, for accepted members and (report-block only) pending requesters.</li>
+      <li><code>DELETE /api/admin/personas/events/:id</code>: the extracted delete service. There's no "report plan" route: personas only act on their own plans, and hosts can't report their own plan in the app either.</li>
+    </ul>
+
+    <h3 class="sub-title" id="admin-host">4 · Where it lives: <code>admin.weifapp.com</code></h3>
+    <p>A subdomain rather than a <code>weifapp.com/admin</code> path, for three reasons:</p>
+    <ul class="clean">
+      <li><b>weifapp.com isn't the Go server.</b> It's the marketing site's Cloudflare Worker, which only forwards <code>/p/*</code> and <code>/.well-known/*</code> to Fly. A path would mean routing admin traffic through the marketing site's Worker and its deploys.</li>
+      <li><b>A separate browser origin.</b> The dashboard's cookie, storage and pages are walled off from weifapp.com, so a bug in the public share pages or the marketing site can't read or drive an admin session.</li>
+      <li><b>Room for a second lock.</b> A whole hostname can sit behind Cloudflare Access (free for small teams) with no code. Only listed Google accounts reach the sign-in page at all.</li>
+    </ul>
+    <p><b>Setup (about half a day, in Release 1):</b></p>
+    <ul class="clean">
+      <li><code>fly certs add admin.weifapp.com</code> on the server app, then add the DNS record Fly asks for to the <code>weifapp.com</code> zone in Cloudflare, next to the Worker's records. If Cloudflare Access goes in front, the record is proxied: validate the certificate through Fly's <code>_acme-challenge</code> CNAME and use SSL mode Full (strict).</li>
+      <li>The Go router checks the <code>Host</code> header. On <code>admin.weifapp.com</code> it serves only the dashboard pages (<code>/</code>, <code>/people</code>, <code>/sign-in</code>), the admin session routes and <code>/api/admin/personas/*</code>, and answers 404 to everything else. The persona routes answer 404 on every other host, including the raw <code>*.fly.dev</code> name.</li>
+      <li>The admin host skips the server's global <code>AllowOrigins: "*"</code> CORS rule. It sends no CORS headers, so only its own pages can call it.</li>
+      <li>If Access is used, the server also verifies Access's signed <code>Cf-Access-Jwt-Assertion</code> header, so going around Cloudflare straight to Fly doesn't skip it.</li>
+      <li>Pages send <code>X-Robots-Tag: noindex</code> and <code>frame-ancestors 'none'</code>.</li>
+    </ul>
+
+    <h3 class="sub-title" id="web-auth">5 · Admin web sign-in</h3>
+    <p>The app's auth is built for mobile: bearer tokens plus a 90-day rotating refresh key. A browser session that can act as 20+ accounts needs a stricter setup:</p>
+    <ul class="clean">
+      <li><b>Sign-in</b> runs on the admin host: <code>admin.weifapp.com/api/session/start</code> and <code>/verify</code> reuse the email-code handlers and limits, and <code>/verify</code> only issues a session to users in <code>admin_users</code>.</li>
+      <li><b>Session</b> is a <code>__Host-weif_admin</code> cookie: <code>HttpOnly</code>, <code>Secure</code>, <code>SameSite=Strict</code>, <code>Path=/</code> and no <code>Domain</code>, so it's only ever sent to <code>admin.weifapp.com</code>. The <code>__Host-</code> prefix stops any other weifapp.com subdomain from setting or overwriting it. The session is stored hashed on the server, lasts 12 hours and has no refresh key. Nothing goes in <code>localStorage</code>.</li>
+      <li><b>CSRF:</b> <code>SameSite</code> alone isn't enough here, because the browser treats every weifapp.com subdomain as the same site. Every mutating request must carry <code>Origin: https://admin.weifapp.com</code> exactly.</li>
+      <li><b>Page hardening:</b> a strict CSP with no third-party scripts. User-written text (intros, messages, report reasons) is only ever rendered as text.</li>
+      <li><b>Sign out</b> revokes the session on the server. Removing someone from <code>admin_users</code> ends their sessions on the next request.</li>
+    </ul>
+
+    <h3 class="sub-title">6 · Keeping each persona's own account consistent</h3>
+    <ul class="clean">
+      <li><b>Read state:</b> opening a thread in the dashboard advances that persona's read cursor and resolves its matching notifications, so the persona's inbox doesn't fill with stale unread items.</li>
+      <li><b>Pushes:</b> a persona signed in on the operator's phone gets that phone's push token. Signing out of the app deletes the token, and the setup steps end with that. If someone forgets, it's self-healing: <code>upsertPushToken</code> reassigns a token to whichever account signs in next on that phone (<code>ON CONFLICT(token) DO UPDATE SET user_id</code>), so at most one persona's pushes ever reach that phone.</li>
+      <li><b>Live updates:</b> the MVP polls. Pushing every persona's frames into one browser socket needs a new <code>ChatHub</code> subscription model, so it comes after Release 4.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ========================================================================
+     SECTION 5: MODERATION
+     ======================================================================== -->
+<section class="doc-sec" id="moderation">
+  <div class="wrap">
+    <div class="eyebrow">Safety &amp; moderation</div>
+    <h2 class="sec-title">Block and report work the same way as in the app</h2>
+    <p class="intro">Each dashboard action calls the same service the mobile app calls, once its release extracts it. One action is genuinely new behaviour: blocking someone whose request is still pending.</p>
+
+    <div class="tbl">
+      <table class="doc-tbl">
+        <thead>
+          <tr><th>Dashboard action</th><th>Shared logic</th><th>What happens</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Report &amp; block a member</td>
+            <td>Extracted from <code>reportMember</code> (<code>chat_hub.go</code>)</td>
+            <td class="why">Needs a reason. Creates the <code>event_reports</code> row via <code>insertReportWithSnapshot</code>, adds a mutual block in <code>user_blocks</code> <b>between that persona and the user only</b>, removes the user from all of that persona's plans, and emits <code>conversation:membership</code> (<code>removed</code>).</td>
+          </tr>
+          <tr>
+            <td>Report &amp; block a pending requester <span class="tag new">New behaviour</span></td>
+            <td>The same service, plus <code>DenyJoinRequest</code></td>
+            <td class="why">Today <code>reportMember</code> returns <code>400 member is not in accepted state</code> for anyone not yet accepted. The service gains a pending path: deny the request, resolve its notifications, file the report and apply the same per-persona block. The mobile endpoint keeps rejecting pending users until the app adds this option. Needs its own tests.</td>
+          </tr>
+          <tr>
+            <td>Remove member (no block)</td>
+            <td>Extracted from <code>removeMember</code></td>
+            <td class="why">Removes them from the plan and its chat, invalidates stale notifications (<code>access_removed</code>) and sends the standard removal update.</td>
+          </tr>
+          <tr>
+            <td>Delete plan</td>
+            <td>Extracted from <code>deleteEvent</code></td>
+            <td class="why">Same cancellation notices and chat closure as deleting in the app.</td>
+          </tr>
+          <tr>
+            <td>Unblock (ops recovery, after Release 4)</td>
+            <td>Extracted from <code>unblockMember</code></td>
+            <td class="why">Reverses an accidental block between a persona and a user via <code>DeleteMutualBlock</code>.</td>
+          </tr>
+          <tr>
+            <td>Delete account (in the app, as a persona) <span class="tag new">New guard</span></td>
+            <td><code>DeleteProfile</code></td>
+            <td class="why">Returns <code>409 managed_persona</code> for managed personas, so nobody deletes a persona from a phone by mistake. Personas are retired from the dashboard instead (later). Regular users are unaffected.</td>
+          </tr>
+          <tr>
+            <td>Report plan <span class="tag later">Removed</span></td>
+            <td>n/a</td>
+            <td class="why">A persona only manages its own plans, and the app doesn't offer hosts "Report plan" either.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="callout">
+      <b>Seeded safety reports.</b> There's no safety-report inbox to flag them in: the Support Inbox (<code>admin_help_handler.go</code>) lists <code>help_submissions</code> only, and <code>event_reports</code> just feed the <code>pendingSafety</code> count in <code>ops_metrics.go</code>. So Release 4 splits that count into organic and seeded (the reporter or the reported user is a persona), which is about 10 lines. A visible safety-report list would be separate, later scope.
+    </div>
+  </div>
+</section>
+
+<!-- ========================================================================
+     SECTION 6: PHASES
+     ======================================================================== -->
+<section class="doc-sec" id="phases">
+  <div class="wrap">
+    <div class="eyebrow">Execution roadmap</div>
+    <h2 class="sec-title">Four releases, each usable on its own (about 9–12 days)</h2>
+    <p class="intro">Each release goes live as soon as it's done, so operators can start using it. Release 1 already lets them add people, create plans in the app and watch everything from the browser. Task-level detail (files, interfaces, test names, screenshot checklists) is in the delivery plan: <code>docs/superpowers/plans/2026-12-22-persona-dashboard.md</code>.</p>
+
+    <div class="phase">
+      <div class="when"><strong>Release 1</strong>3–4 days</div>
+      <div>
+        <h3>Run personas from the browser</h3>
+        <ul class="tasks">
+          <li><span class="area">live</span><span>Sign in at <code>admin.weifapp.com</code>; add people (new <code>+weifN</code> email plus setup steps); see every persona's plans, details, plan link, members, pending requests and chats, refreshed every 15 seconds. Replies still happen in the app for now.</span></li>
+          <li><span class="area">server</span><span><code>managed_personas</code> and audit tables, admin host routing, email-code admin sessions, persona list/create and plan workspace API, a local seed command.</span></li>
+          <li><span class="area">web</span><span>The prototype ported to the real dashboard, read-only plus Add person.</span></li>
+          <li><span class="area">proof</span><span>Sign-in, People, Add person, a new <code>+weifN</code> account onboarding on the emulator, its plan appearing in the dashboard, phone width, production smoke test.</span></li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="phase">
+      <div class="when"><strong>Release 2</strong>2.5–3 days</div>
+      <div>
+        <h3>Reply and decide</h3>
+        <ul class="tasks">
+          <li><span class="area">live</span><span>Accept or decline requests and chat as any persona; opening a thread marks it read for that persona.</span></li>
+          <li><span class="area">server</span><span>Move approve, deny and send (<code>handleSend</code>) into shared services, side effects pinned by tests first; admin endpoints call them.</span></li>
+          <li><span class="area">proof</span><span>A request sent from the app appears, gets accepted on the dashboard, and the app shows the approval; messages travel both ways as the persona.</span></li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="phase">
+      <div class="when"><strong>Release 3</strong>2–3 days</div>
+      <div>
+        <h3>Safety</h3>
+        <ul class="tasks">
+          <li><span class="area">live</span><span>Remove members, report &amp; block members and pending requesters, delete plans. Personas can't be deleted from the app.</span></li>
+          <li><span class="area">server</span><span>Move report, remove and delete into services (pinned first), add the pending-requester path, guard <code>DELETE /api/profile</code>.</span></li>
+          <li><span class="area">proof</span><span>The blocked user no longer sees that persona's plans but still sees another persona's; a deleted plan is cancelled in the app.</span></li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="phase">
+      <div class="when"><strong>Release 4</strong>1.5–2 days</div>
+      <div>
+        <h3>Clean numbers and hardening</h3>
+        <ul class="tasks">
+          <li><span class="area">metrics</span><span>Organic vs. seeded users, plans and pending safety reports; Firebase opt-out for personas (app change, next store build).</span></li>
+          <li><span class="area">security</span><span>Optional Cloudflare Access in front of the admin host, its token checked on the server.</span></li>
+          <li><span class="area">polish</span><span>Unread count in the tab title, operator guide in <code>docs/persona-dashboard.md</code>.</span></li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="callout">
+      <b>How each release is built.</b> The release's first task fixes the API's JSON shapes as tests. A server subagent and a web subagent then work in parallel, each in its own worktree, and a reviewer subagent checks every task before the next starts. Verification runs in the main session (the emulator is shared). The listed screenshots go to <code>report/persona-dashboard-evidence/rN/</code> and into the Proof section below. A release isn't done until every screenshot exists and shows the stated result. Merging to <code>main</code> deploys to Fly.
+    </div>
+  </div>
+</section>
+
+<section class="doc-sec" id="proof">
+  <div class="wrap">
+    <div class="eyebrow">Proof</div>
+    <h2 class="sec-title">Screenshots from each release</h2>
+    <p class="intro">Filled in as each release is verified. Every screenshot comes from a real run: the dashboard in a browser, the app on the emulator, or production.</p>
+    <div class="tbl">
+      <table class="doc-tbl">
+        <thead><tr><th>Release</th><th>Screenshots</th><th>Status</th></tr></thead>
+        <tbody>
+          <tr><td>Release 1</td><td class="why">Sign-in; People; Add person and setup steps; <code>+weifN</code> onboarding on the emulator; the new plan in the dashboard; requests and chat (read-only); phone width; production</td><td>Checked locally; production screenshot to come</td></tr>
+          <tr><td>Release 2</td><td class="why">Request from the app; in the dashboard; accepted; approval in the app; reply both ways; unread cleared</td><td>Not started</td></tr>
+          <tr><td>Release 3</td><td class="why">Report dialog; toast; blocked user's Discover; other persona still visible; plan deleted and cancelled in the app; persona account deletion refused</td><td>Not started</td></tr>
+          <tr><td>Release 4</td><td class="why">Metrics before/after; Cloudflare Access screen; tab title count</td><td>Not started</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3 class="proof-h">Release 1</h3>
+    <p class="intro">A local run of the real server and app with sample data. Place search was answered by a local stand-in, because it needs a Google key.</p>
+    <div class="proof-grid">
+      <figure><a href="persona-dashboard-evidence/r1/01-sign-in.png"><img loading="lazy" src="persona-dashboard-evidence/r1/01-sign-in.png" alt="Sign in with an emailed code"></a><figcaption>Sign in with an emailed code</figcaption></figure>
+      <figure><a href="persona-dashboard-evidence/r1/02-people.png"><img loading="lazy" src="persona-dashboard-evidence/r1/02-people.png" alt="People, with one account not set up yet"></a><figcaption>People, with one account not set up yet</figcaption></figure>
+      <figure><a href="persona-dashboard-evidence/r1/03-add-person.png"><img loading="lazy" src="persona-dashboard-evidence/r1/03-add-person.png" alt="Add a person"></a><figcaption>Add a person</figcaption></figure>
+      <figure><a href="persona-dashboard-evidence/r1/04-setup-steps.png"><img loading="lazy" src="persona-dashboard-evidence/r1/04-setup-steps.png" alt="Setup steps with the new +weifN address"></a><figcaption>Setup steps with the new +weifN address</figcaption></figure>
+      <figure><a href="persona-dashboard-evidence/r1/05-emulator-onboarding.png"><img loading="lazy" src="persona-dashboard-evidence/r1/05-emulator-onboarding.png" alt="The new account in the app (emulator)"></a><figcaption>The new account in the app (emulator)</figcaption></figure>
+      <figure><a href="persona-dashboard-evidence/r1/06-emulator-plan-created.png"><img loading="lazy" src="persona-dashboard-evidence/r1/06-emulator-plan-created.png" alt="Its first plan, created in the app"></a><figcaption>Its first plan, created in the app</figcaption></figure>
+      <figure><a href="persona-dashboard-evidence/r1/07-plan-appears.png"><img loading="lazy" src="persona-dashboard-evidence/r1/07-plan-appears.png" alt="The same plan in the open dashboard, 5 seconds later"></a><figcaption>The same plan in the open dashboard, 5 seconds later</figcaption></figure>
+      <figure><a href="persona-dashboard-evidence/r1/08-requests-readonly.png"><img loading="lazy" src="persona-dashboard-evidence/r1/08-requests-readonly.png" alt="A join request (read-only in Release 1)"></a><figcaption>A join request (read-only in Release 1)</figcaption></figure>
+      <figure><a href="persona-dashboard-evidence/r1/09-chat-readonly.png"><img loading="lazy" src="persona-dashboard-evidence/r1/09-chat-readonly.png" alt="A group chat (read-only in Release 1)"></a><figcaption>A group chat (read-only in Release 1)</figcaption></figure>
+      <figure><a href="persona-dashboard-evidence/r1/10-phone-width.png"><img loading="lazy" src="persona-dashboard-evidence/r1/10-phone-width.png" alt="Phone width"></a><figcaption>Phone width</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<!-- ========================================================================
+     SECTION 7: METRICS
+     ======================================================================== -->
+<section class="doc-sec" id="measure">
+  <div class="wrap">
+    <div class="eyebrow">Analytics hygiene</div>
+    <h2 class="sec-title">Keeping seeded activity out of organic numbers</h2>
+    <p class="intro">With 20+ personas creating plans every week, counting them as normal users would distort every conversion rate. <code>managed_personas</code> gives the server a clean split, and Firebase needs its own handling.</p>
+
+    <div class="tbl">
+      <table class="doc-tbl">
+        <thead>
+          <tr><th>Metric</th><th>Rule</th><th>Why it matters</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Organic new users and DAU / WAU / MAU</td>
+            <td><code>WHERE id NOT IN (SELECT persona_user_id FROM managed_personas)</code>, retired personas included</td>
+            <td class="why">Adding 20 personas never inflates real signups or active users, even after a persona is retired.</td>
+          </tr>
+          <tr>
+            <td>Organic vs. seeded plans</td>
+            <td>Two counters in <code>/api/admin/analytics/summary</code>, per city</td>
+            <td class="why">Shows when organic hosts overtake seeded supply in a city, which is the signal to taper seeding there.</td>
+          </tr>
+          <tr>
+            <td>Organic join requests on seeded plans</td>
+            <td>Requester is organic and the host is in <code>managed_personas</code></td>
+            <td class="why">Measures how well seeded plans turn first-time visitors into joiners.</td>
+          </tr>
+          <tr>
+            <td>Firebase / GA4 events</td>
+            <td><code>analytics_opt_out</code> for personas; until then, exclude the operator phone's app-instance IDs</td>
+            <td class="why">The server split doesn't reach Firebase: setting up personas and creating plans on the operator's phone otherwise counts as organic funnel activity.</td>
+          </tr>
+          <tr>
+            <td>Safety reports</td>
+            <td><code>pendingSafety</code> in <code>ops_metrics.go</code> split into organic and seeded</td>
+            <td class="why">Keeps organic safety rates accurate, and shows separately when real users report seeded plans.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ========================================================================
+     SECTION 8: DECISIONS
+     ======================================================================== -->
+<section class="doc-sec" id="decisions">
+  <div class="wrap">
+    <div class="eyebrow">Product decisions</div>
+    <h2 class="sec-title">Settled, and still to decide</h2>
+    <ol class="qs">
+      <li>
+        Personas use one base inbox with sequential <code>+weifN</code> addresses.
+        <span>The 5 existing seed accounts stay as they are and are linked. New accounts are <code>base+weif1@…</code>, <code>base+weif2@…</code> and so on, with the base address in config.</span>
+      </li>
+      <li>
+        Pending requests can be reported and blocked without accepting them first.
+        <span>Uses the same per-persona block as members. This is new server behaviour (see Safety &amp; moderation), not existing parity.</span>
+      </li>
+      <li>
+        Profile setup and Create plan stay in the mobile app for the MVP.
+        <span>Reuses the cover catalog, photo picker and Google Places coordinates. The dashboard owns adding accounts, plan links, deleting plans, requests, group and 1:1 chat, and report/block.</span>
+      </li>
+      <li>
+        <b>To decide before launch:</b> what happens when a real person turns up to a seeded plan.
+        <span>Real users will ask to join plans hosted by personas with made-up names and photos. App Store and Play fake-profile rules, the privacy policy and terms, and the trust the product depends on all turn on this. Recommendation: someone from the team (or a local ambassador) actually attends every seeded plan it accepts people into. Plans nobody can attend are deleted at least 24 hours before they start, which sends the normal cancellation. Write the policy down and link it from the dashboard.</span>
+      </li>
+      <li>
+        <b>To decide:</b> who besides the base operator gets admin access.
+        <span>The design supports several operators (<code>manager_user_id</code>), but the audit log is the only safeguard against misuse, so keep the list short and review it monthly.</span>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<div class="wrap">
+  <footer class="doc-foot">
+    Prepared for <code>weif</code>. Based on the Figma file <code>Who else is free MVP</code> (node <code>3840-3329</code>) and the Go + Expo codebase on <code>main</code>. Revised 22 Dec 2026 after a code review against <code>server/</code>.
+  </footer>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  // Diagonal avatar gradients from src/utils/avatar.ts
+  var AVATAR_GRADIENTS = [
+    ['#FEC1C2', '#F83134'], ['#CED2F7', '#313CF8'], ['#C5F7E4', '#00A767'], ['#FFD86B', '#FF3D7F'],
+    ['#FFE066', '#FF6A00'], ['#6EE7FF', '#3D5AFE'], ['#FFD452', '#FF2F2F'], ['#F5A8FF', '#6A3BFF'],
+    ['#FFE45C', '#00C2A8'], ['#9EF01A', '#00A86B']
+  ];
+  function gradientFor(seed) {
+    var pair = AVATAR_GRADIENTS[Math.abs(seed) % AVATAR_GRADIENTS.length];
+    return 'linear-gradient(135deg,' + pair[0] + ' 0%,' + pair[1] + ' 100%)';
+  }
+  function initials(name) {
+    return String(name || '?').trim().split(/\s+/).map(function (p) { return p.charAt(0).toUpperCase(); }).join('').slice(0, 2);
+  }
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
+  }
+  function avatar(id, name, size) {
+    return '<span class="ad-avatar" aria-hidden="true" style="width:' + size + 'px;height:' + size + 'px;font-size:' + Math.round(size * 0.38) + 'px;background:' + gradientFor(id) + '">' + esc(initials(name)) + '</span>';
+  }
+  function firstName(name) { return String(name).split(' ')[0]; }
+  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+
+  var WEIF_WHITE_LOGO = '<svg width="48" height="17" viewBox="0 0 187 67" fill="none" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" clip-rule="evenodd" d="M128.981 2.46868C126.351 1.97565 123.168 5.28881 120.375 11.0743C117.582 16.8598 115.023 25.7397 113.741 34.0227C112.46 42.3056 112.495 50.2389 113.383 56.2539C114.27 62.2689 115.986 66.4049 118.582 66.8316C121.178 67.2583 124.719 64.1065 127.546 58.5846C130.374 53.0626 132.686 44.9285 134.001 36.7119C135.315 28.4953 135.637 20.0421 134.718 13.7636C133.798 7.48504 131.611 2.96171 128.981 2.46868Z" fill="white"/><path d="M0.34295 23.4412C1.39535 13.2524 2.85292 1.03066 9.30715 1.03066C15.7614 1.03066 14.4167 21.729 19.3471 21.8276C24.2774 21.9262 25.8013 0.413177 35.7356 1.03066C42.4747 1.44954 39.5488 22.8674 42.4747 23.2619C45.4006 23.6563 48.9302 -3.03022 58.8052 0.285274C64.8738 2.32281 61.4941 26.0125 56.8174 39.0389C52.8409 50.115 44.9345 61.9011 39.2476 64.4972C33.5607 67.0932 30.6957 56.4778 26.3893 56.6087C22.0829 56.7396 19.8365 64.5904 15.7614 65.2143C11.6863 65.8382 6.39737 64.2677 3.57006 56.6087C0.742753 48.9497 -0.709447 33.6299 0.34295 23.4412Z" fill="white"/><path fill-rule="evenodd" clip-rule="evenodd" d="M182.715 2.0283C178.64 0.253391 169.385 -1.12172 163.173 1.31117C156.961 3.74405 152.774 8.19567 148.83 15.2953C144.886 22.395 141.79 31.1942 141.659 40.0365C141.528 48.8788 144.925 59.5785 148.113 63.5227C151.301 67.467 155.5 65.6598 159.049 61.5506C162.599 57.4414 163.662 45.8776 167.476 41.1122C171.289 36.3469 176.96 37.5374 179.846 35.5544C182.732 33.5714 182.349 28.9745 179.129 26.7695C175.909 24.5645 167.042 24.8207 168.193 21.9288C169.344 19.037 182.742 14.6409 185.404 10.9925C188.066 7.34407 186.79 3.80321 182.715 2.0283Z" fill="white"/><path fill-rule="evenodd" clip-rule="evenodd" d="M102.432 2.12285C97.7655 0.118457 89.574 0.25292 83.4282 3.73641C77.2823 7.2199 72.1924 13.009 68.9062 21.127C65.6199 29.2449 64.0529 40.1311 65.4998 48.0196C66.9466 55.9081 71.963 61.2633 76.7947 64.1551C81.6264 67.047 86.7593 66.1954 91.8545 63.7966C96.9498 61.3977 102.513 55.5369 104.584 51.0674C106.654 46.5978 106.253 41.0962 103.149 39.4139C100.046 37.7316 90.6318 41.4488 90.5995 39.7725C90.5673 38.0962 103.687 34.0354 102.97 30.2704C103.149 25.6987 92.2041 24.5244 93.2888 21.6648C94.3735 18.8052 107.289 18.9548 108.886 14.6727C110.484 10.3906 107.099 4.12725 102.432 2.12285Z" fill="white"/></svg>';
+  var LOGO = WEIF_WHITE_LOGO.replace(/fill="white"/g, 'fill="currentColor"').replace('width="48" height="17" ', '');
+
+  var ICONS = {
+    pin: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M10.7139 17.6021C14.2445 15.8017 17 12.8204 17 9.19531C17 5.32932 13.866 2.19531 10 2.19531C6.134 2.19531 3 5.32932 3 9.19531C3 12.8204 5.75545 15.8017 9.28609 17.6021C9.7347 17.8308 10.2653 17.8308 10.7139 17.6021Z" stroke="#707070" stroke-width="1.58" stroke-linecap="round" stroke-linejoin="round"/><path d="M12.625 9.19531C12.625 10.6451 11.4498 11.8203 10 11.8203C8.55021 11.8203 7.375 10.6451 7.375 9.19531C7.375 7.74557 8.55021 6.57031 10 6.57031C11.4498 6.57031 12.625 7.74557 12.625 9.19531Z" stroke="#707070" stroke-width="1.58"/></svg>',
+    clock: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M10 17C13.866 17 17 13.866 17 10C17 6.13401 13.866 3 10 3C6.13401 3 3 6.13401 3 10C3 13.866 6.13401 17 10 17Z" stroke="#707070" stroke-width="1.58"/><path d="M10 6.11328V10.0015L11.9441 11.1682" stroke="#707070" stroke-width="1.58" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    person: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M16.8 14.6559C16.8 16.4053 14.7546 17.8235 10.0501 17.8235C5.3455 17.8235 3.30005 16.4053 3.30005 14.6559C3.30005 12.9065 6.32214 11.4883 10.0501 11.4883C13.778 11.4883 16.8 12.9065 16.8 14.6559Z" stroke="#707070" stroke-width="1.59" stroke-linecap="round" stroke-linejoin="round"/><circle cx="10.05" cy="5.30387" r="3.132" stroke="#707070" stroke-width="1.58"/></svg>',
+    lines: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M3.5 5.69922H15.5" stroke="#707070" stroke-width="1.7" stroke-linecap="round"/><path d="M3.5 10H15.5" stroke="#707070" stroke-width="1.7" stroke-linecap="round"/><path d="M3.5 14.3008H11.6818" stroke="#707070" stroke-width="1.7" stroke-linecap="round"/></svg>',
+    share: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>',
+    dots: '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>',
+    check: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>',
+    cross: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>',
+    send: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg>'
+  };
+  ICONS.copy = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>';
+  ICONS.close = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>';
+  ICONS.back = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>';
+  ICONS.plus = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
+  ICONS.exit = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 17l5-5-5-5"/><path d="M15 12H4"/></svg>';
+  ICONS.ok = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#34C759" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>';
+
+  var BASE_EMAIL = 'operator@example.com';
+  function aliasEmail(n) { return BASE_EMAIL.replace('@', '+weif' + n + '@'); }
+  var CITIES = ['Dublin', 'London', 'Austin'];
+
+  var personas = [
+    { id: 201, name: 'Nora Whelan', email: 'host-one@example.com', city: 'Dublin', sub: 'Female, 28', ready: true },
+    { id: 202, name: 'Owen Tierney', email: 'host-two@example.com', city: 'Dublin', sub: 'Male, 32', ready: true },
+    { id: 81, name: 'Aoife Byrne', email: aliasEmail(1), city: 'Dublin', sub: 'Female, 27', ready: true },
+    { id: 82, name: 'Callum Reid', email: aliasEmail(2), city: 'Dublin', sub: 'Male, 29', ready: true },
+    { id: 203, name: 'Theo Lindqvist', email: 'host-three@example.com', city: 'London', sub: 'Male, 27', ready: true },
+    { id: 83, name: 'Priya Nair', email: aliasEmail(3), city: 'London', sub: 'Female, 26', ready: true },
+    { id: 84, name: '', label: 'London racquets host', email: aliasEmail(4), city: 'London', ready: false },
+    { id: 204, name: 'Jules Ortega', email: 'host-four@example.com', city: 'Austin', sub: 'Other, 29', ready: true },
+    { id: 205, name: 'Mina Castell', email: 'host-five@example.com', city: 'Austin', sub: 'Female, 34', ready: true },
+    { id: 85, name: '', label: 'Austin social host', email: aliasEmail(5), city: 'Austin', ready: false }
+  ];
+  var nextAlias = 6;
+
+  var events = [
+    {
+      id: 101, title: 'Evening yoga', hostId: 201, when: 'Today, 6:30 PM', type: 'Group',
+      where: 'Merrion Square Park, Dublin 2', audience: 'Group plan · All genders · 21 - 35',
+      cover: 'linear-gradient(150deg,#F472B6 0%,#C084FC 65%,#818CF8 100%)', coverLabel: 'EVENING\nYOGA',
+      link: 'weifapp.com/p/k9Xm2pQa',
+      about: 'An easy 45-minute vinyasa flow on the east lawn, then herbal tea nearby. Spare mat if you message ahead.',
+      members: [{ id: 301, name: 'Liam O’Connor', sub: '' }, { id: 302, name: 'Chloe Walsh', sub: '' }],
+      requests: [
+        { id: 401, name: 'Alex Murphy', ago: '12 min ago', share: true, intro: 'Hey Nora! Just moved to Dublin and looking for a weeknight yoga group. Would love to join tonight.' },
+        { id: 402, name: 'Niamh Doyle', ago: '40 min ago', share: false, intro: 'Hi! Beginner-intermediate here, free right after work at 6:15.' }
+      ],
+      threads: [{ id: 1, partnerId: null, unread: 3, messages: [
+        { k: 'sys', text: 'Liam O’Connor joined the plan' },
+        { k: 'in', from: 301, text: 'Hey everyone! Where inside Merrion Square are we meeting?', time: '5:10 PM' },
+        { k: 'in', from: 302, text: 'Near the Oscar Wilde statue gate works great if Nora agrees!', time: '5:14 PM' },
+        { k: 'in', from: 301, text: 'Perfect, see you all at 6:25.', time: '5:16 PM' }
+      ] }]
+    },
+    {
+      id: 102, title: 'Badminton', hostId: 202, when: 'Tomorrow, 7:00 PM', type: '1:1',
+      where: 'Trinity Sport Centre, Pearse St, Dublin', audience: '1:1 plan · All genders · All ages',
+      cover: 'linear-gradient(150deg,#34D399 0%,#059669 60%,#0F766E 100%)', coverLabel: 'COURT\nRALLY',
+      link: 'weifapp.com/p/b7Rt4nWz',
+      about: 'Booked court 3 for an hour of casual rallies and two friendly sets. Spare racket available.',
+      members: [{ id: 305, name: 'Samir Patel', sub: '' }, { id: 306, name: 'Orla Kenny', sub: '' }],
+      requests: [{ id: 405, name: 'Dan Kelly', ago: '2 h ago', share: false, intro: 'Play division 3 league. Keen for a fast hit tomorrow evening if the court is still free!' }],
+      threads: [
+        { id: 11, partnerId: 305, unread: 1, messages: [
+          { k: 'sys', text: 'Samir Patel joined the plan' },
+          { k: 'in', from: 305, text: 'Hey Owen! Haven’t played in three weeks, excited to get back on court.', time: '3:02 PM' },
+          { k: 'own', text: 'Great, meet you by reception at 6:55!', time: '3:05 PM' },
+          { k: 'in', from: 305, text: 'Sounds good, bringing fresh shuttles too.', time: '4:40 PM' }
+        ] },
+        { id: 12, partnerId: 306, unread: 0, messages: [
+          { k: 'sys', text: 'Orla Kenny joined the plan' },
+          { k: 'own', text: 'Hi Orla, see you on court 3 tomorrow.', time: 'Yesterday' }
+        ] }
+      ]
+    },
+    {
+      id: 104, title: 'Sunday coffee & book swap', hostId: 83, when: 'Sun, 11:00 AM', type: 'Group',
+      where: 'Monmouth Coffee, Seven Dials, London', audience: 'Group plan · All genders · 21 - 36',
+      cover: 'linear-gradient(150deg,#60A5FA 0%,#4F46E5 70%,#3730A3 100%)', coverLabel: 'BOOKS &\nBREW',
+      link: 'weifapp.com/p/c8Bn3qLm',
+      about: 'Bring one paperback you loved this year and swap it over filter coffee.',
+      members: [{ id: 309, name: 'Hannah Brooks', sub: '' }],
+      requests: [],
+      threads: [{ id: 31, partnerId: null, unread: 0, messages: [
+        { k: 'sys', text: 'Hannah Brooks joined the plan' },
+        { k: 'own', text: 'Welcome Hannah! I’ll grab the big table at the back.', time: 'Yesterday' }
+      ] }]
+    },
+    {
+      id: 103, title: '5K easy run', hostId: 82, when: 'Sun, 1:40 PM', type: '1:1',
+      where: 'Grand Canal Dock, Dublin', audience: '1:1 plan · All genders · 22 - 35',
+      cover: 'linear-gradient(150deg,#FBBF24 0%,#F97316 65%,#EA580C 100%)', coverLabel: '5K\nRUN',
+      link: 'weifapp.com/p/r4Lp9vCx',
+      about: 'Conversational pace along the canal, then coffee.',
+      members: [], requests: [], threads: []
+    },
+    {
+      id: 105, title: 'Pickup basketball', hostId: 204, when: 'Sat, 10:00 AM', type: 'Group',
+      where: 'Zilker Park courts, Austin', audience: 'Group plan · All genders · 18 - 40',
+      cover: 'linear-gradient(150deg,#FB923C 0%,#DC2626 70%,#991B1B 100%)', coverLabel: 'HOOPS',
+      link: 'weifapp.com/p/h2Wq8tYe',
+      about: 'Half-court 3v3, all levels. Bring water.',
+      members: [{ id: 320, name: 'Marcus Lee', sub: '' }],
+      requests: [], threads: [{ id: 51, partnerId: null, unread: 0, messages: [
+        { k: 'sys', text: 'Marcus Lee joined the plan' },
+        { k: 'in', from: 320, text: 'Count me in. I can bring a ball.', time: 'Mon' }
+      ] }]
+    }
+  ];
+
+  var state = {
+    view: 'plans', listFilter: 'attention', personFilter: 'all', cityFilter: 'all', peopleCity: 'all',
+    eventId: 101, tab: null, threadByEvent: {}, dialog: null, toast: null, listOpen: false,
+    signinStep: 'email'
+  };
+
+  function persona(id) { for (var i = 0; i < personas.length; i++) if (personas[i].id === id) return personas[i]; return null; }
+  function eventById(id) { for (var i = 0; i < events.length; i++) if (events[i].id === id) return events[i]; return events[0]; }
+  function unread(ev) { return ev.threads.reduce(function (s, t) { return s + t.unread; }, 0); }
+  function needsReply(ev) { return ev.requests.length > 0 || unread(ev) > 0; }
+  function personaLabel(p) { return p.name || p.label; }
+  function memberById(ev, id) { for (var i = 0; i < ev.members.length; i++) if (ev.members[i].id === id) return ev.members[i]; return null; }
+  function defaultTab(ev) { return ev.requests.length ? 'requests' : 'chat'; }
+  function activeThread(ev) {
+    if (!ev.threads.length) return null;
+    var id = state.threadByEvent[ev.id];
+    for (var i = 0; i < ev.threads.length; i++) if (ev.threads[i].id === id) return ev.threads[i];
+    var withUnread = ev.threads.filter(function (t) { return t.unread; })[0];
+    return withUnread || ev.threads[0];
+  }
+
+  function visibleEvents() {
+    return events.filter(function (ev) {
+      var host = persona(ev.hostId);
+      if (state.personFilter !== 'all' && String(ev.hostId) !== state.personFilter) return false;
+      if (state.cityFilter !== 'all' && host.city !== state.cityFilter) return false;
+      return true;
+    });
+  }
+
+  // ---------- Render ----------
+  var root;
+  function render() {
+    if (state.view === 'plans') {
+      var open = eventById(state.eventId);
+      if ((state.tab || defaultTab(open)) === 'chat') { var t = activeThread(open); if (t) t.unread = 0; }
+    }
+    var html = topBar();
+    if (state.view === 'signin') html = signIn();
+    else if (state.view === 'people') html += people();
+    else html += plans();
+    html += dialog();
+    if (state.toast) html += '<div class="ad-toast" role="status">' + ICONS.ok + esc(state.toast) + '</div>';
+    root.innerHTML = html;
+    document.getElementById('proto-url').textContent = state.view === 'signin' ? 'admin.weifapp.com/sign-in' : state.view === 'people' ? 'admin.weifapp.com/people' : 'admin.weifapp.com';
+    var scroller = root.querySelector('.ad-messages');
+    if (scroller) scroller.scrollTop = scroller.scrollHeight;
+    var focusEl = root.querySelector('[data-autofocus]');
+    if (focusEl) focusEl.focus();
+  }
+
+  function topBar() {
+    var waiting = events.filter(needsReply).length;
+    return '<header class="ad-top">' +
+      '<div class="ad-brand">' + LOGO + '<span class="ad-brand-label">admin</span></div>' +
+      '<nav class="ad-nav" aria-label="Admin sections">' +
+        '<button type="button" data-act="view" data-v="plans"' + (state.view === 'plans' ? ' aria-current="page"' : '') + '>Plans' + (waiting ? ' <span class="ad-count">' + waiting + '</span>' : '') + '</button>' +
+        '<button type="button" data-act="view" data-v="people"' + (state.view === 'people' ? ' aria-current="page"' : '') + '>People</button>' +
+      '</nav>' +
+      '<div class="ad-top-end"><span class="ad-sync">Updated just now</span>' +
+        '<span class="ad-me">' + avatar(61, 'Sumit Narang', 32) + '<span>Sumit</span></span>' +
+        '<button type="button" class="ad-btn quiet sm ad-signout" data-act="signout" aria-label="Sign out">' + ICONS.exit + '<span>Sign out</span></button></div>' +
+    '</header>';
+  }
+
+  // ---------- Plans ----------
+  function plans() {
+    return '<div class="ad-plans' + (state.listOpen ? ' list-open' : '') + '">' + sidebar() + mainPane() + contextPanel(eventById(state.eventId), false) + '</div>';
+  }
+
+  function sidebar() {
+    var list = visibleEvents();
+    var attention = list.filter(needsReply);
+    var shown = state.listFilter === 'attention' ? attention : list;
+    var personOpts = '<option value="all">Everyone</option>' + personas.filter(function (p) { return p.ready; }).map(function (p) {
+      return '<option value="' + p.id + '"' + (String(p.id) === state.personFilter ? ' selected' : '') + '>' + esc(p.name) + '</option>';
+    }).join('');
+    var cityOpts = '<option value="all">All cities</option>' + CITIES.map(function (c) {
+      return '<option' + (c === state.cityFilter ? ' selected' : '') + '>' + c + '</option>';
+    }).join('');
+
+    var rows;
+    if (!shown.length) {
+      rows = state.listFilter === 'attention'
+        ? '<div class="ad-empty"><h4>You’re all caught up</h4><p>New join requests and messages for these plans show up here.</p></div>'
+        : '<div class="ad-empty"><h4>No plans yet</h4><p>Plans these people create in the app show up here.</p></div>';
+    } else if (state.listFilter === 'attention') {
+      rows = shown.map(planRow).join('');
+    } else {
+      var quiet = shown.filter(function (e) { return !needsReply(e); });
+      var busy = shown.filter(needsReply);
+      rows = (busy.length ? '<div class="ad-list-label">Waiting for you</div>' + busy.map(planRow).join('') : '') +
+             (quiet.length ? '<div class="ad-list-label">Up to date</div>' + quiet.map(planRow).join('') : '');
+    }
+
+    return '<aside class="ad-side" aria-label="Plans">' +
+      '<div class="ad-side-head">' +
+        '<div class="ad-seg" role="group" aria-label="Show">' +
+          '<button type="button" data-act="listFilter" data-v="attention" aria-pressed="' + (state.listFilter === 'attention') + '">Needs reply <span class="n">' + attention.length + '</span></button>' +
+          '<button type="button" data-act="listFilter" data-v="all" aria-pressed="' + (state.listFilter === 'all') + '">All plans <span class="n">' + list.length + '</span></button>' +
+        '</div>' +
+        '<div class="ad-side-filters">' +
+          '<select class="ad-select" data-change="personFilter" aria-label="Host">' + personOpts + '</select>' +
+          '<select class="ad-select" data-change="cityFilter" aria-label="City">' + cityOpts + '</select>' +
+        '</div>' +
+      '</div>' +
+      '<div class="ad-list">' + rows + '</div>' +
+    '</aside>';
+  }
+
+  function planRow(ev) {
+    var host = persona(ev.hostId);
+    var u = unread(ev);
+    var flags = '';
+    if (ev.requests.length) flags += '<span class="ad-flag req" title="' + plural(ev.requests.length, 'join request', 'join requests') + '">' + plural(ev.requests.length, 'request', 'requests') + '</span>';
+    if (u) flags += '<span class="ad-flag msg" title="' + plural(u, 'unread message', 'unread messages') + '">' + u + ' new</span>';
+    return '<button type="button" class="ad-plan-row" data-act="open" data-id="' + ev.id + '"' + (ev.id === state.eventId ? ' aria-current="true"' : '') + '>' +
+      '<span class="ad-thumb" style="background:' + ev.cover + '">' + esc(ev.coverLabel) + '</span>' +
+      '<span style="min-width:0"><div class="t">' + esc(ev.title) + '</div>' +
+        '<div class="m">' + esc(ev.when) + ' · ' + ev.type + '</div>' +
+        '<div class="h">' + avatar(host.id, host.name, 16) + '<span>' + esc(host.name) + ' · ' + host.city + '</span></div>' + (flags ? '<div class="ad-plan-flags">' + flags + '</div>' : '') + '</span>' +
+    '</button>';
+  }
+
+  function mainPane() {
+    var ev = eventById(state.eventId);
+    var host = persona(ev.hostId);
+    var tab = state.tab || defaultTab(ev);
+    var u = unread(ev);
+    var tabs = '<div class="ad-tabs" role="tablist">' +
+      tabBtn('requests', 'Requests', ev.requests.length, tab, '') +
+      tabBtn('chat', 'Chat', u, tab, 'unread') +
+      tabBtn('details', 'Details', 0, tab, '', 'details-tab') +
+    '</div>';
+
+    var body;
+    if (tab === 'requests') body = requestsBody(ev, host);
+    else if (tab === 'details') body = contextPanel(ev, true);
+    else body = chatBody(ev, host);
+
+    return '<section class="ad-main" aria-label="' + esc(ev.title) + '">' +
+      '<div class="ad-main-head">' +
+        '<div class="ad-main-title">' +
+          '<button type="button" class="ad-icon-btn ghost ad-back" data-act="showList" aria-label="All plans">' + ICONS.back + '</button>' +
+          '<div style="min-width:0"><h3>' + esc(ev.title) + '</h3><div class="m">' + esc(ev.when) + ' · ' + esc(ev.where) + '</div></div>' +
+          '<div class="acts"><button type="button" class="ad-icon-btn" data-act="copyLink" aria-label="Copy plan link" title="Copy plan link">' + ICONS.share + '</button>' +
+          '<button type="button" class="ad-icon-btn" data-act="planMenu" aria-label="More actions" title="More actions">' + ICONS.dots + '</button></div>' +
+        '</div>' +
+        '<div class="ad-acting">' + avatar(host.id, host.name, 32) +
+          '<div><div class="who">You’re acting as <b>' + esc(host.name) + '</b></div><div class="sub">Everything you send or decide here comes from ' + esc(firstName(host.name)) + '’s account.</div></div>' +
+        '</div>' +
+        tabs +
+      '</div>' +
+      '<div class="ad-body' + (tab === 'chat' && ev.threads.length ? ' chat' : '') + '" role="tabpanel">' + body + '</div>' +
+      (tab === 'chat' && ev.threads.length ? composer(ev, host) : '') +
+    '</section>';
+  }
+
+  function tabBtn(key, label, n, current, cls, extra) {
+    return '<button type="button" role="tab" class="' + (extra || '') + '" data-act="tab" data-v="' + key + '" aria-selected="' + (current === key) + '">' + label +
+      (n ? ' <span class="ad-count ' + cls + '">' + n + '</span>' : '') + '</button>';
+  }
+
+  function requestsBody(ev, host) {
+    if (!ev.requests.length) {
+      return '<div class="ad-empty"><h4>No requests waiting</h4><p>When someone asks to join ' + esc(ev.title.toLowerCase()) + ', you can accept or decline them here.</p></div>';
+    }
+    return '<div class="ad-requests">' + ev.requests.map(function (r) {
+      return '<article class="ad-request">' + avatar(r.id, r.name, 40) +
+        '<div style="min-width:0">' +
+          '<div class="n">' + esc(r.name) + '</div>' +
+          '<div class="m">Asked ' + esc(r.ago) + (r.share ? ' · <span class="src">from a shared link</span>' : '') + '</div>' +
+          '<div class="intro">' + esc(r.intro) + '</div>' +
+          '<div class="acts">' +
+            '<button type="button" class="ad-btn primary sm" data-act="accept" data-id="' + r.id + '">Accept</button>' +
+            '<button type="button" class="ad-btn secondary sm" data-act="decline" data-id="' + r.id + '">Decline</button>' +
+            '<span class="grow"></span>' +
+            '<button type="button" class="ad-btn quiet sm" data-act="reportRequest" data-id="' + r.id + '">Report &amp; block</button>' +
+          '</div>' +
+        '</div>' +
+      '</article>';
+    }).join('') + '</div>';
+  }
+
+  function chatBody(ev, host) {
+    if (!ev.threads.length) {
+      return '<div class="ad-empty"><h4>No one has joined yet</h4><p>Once you accept a request, the chat with ' + (ev.type === '1:1' ? 'that person' : 'the group') + ' shows up here.</p></div>';
+    }
+    var thread = activeThread(ev);
+    var strip = '';
+    if (ev.type === '1:1') {
+      strip = '<div class="ad-threads" role="group" aria-label="Conversations">' + ev.threads.map(function (t) {
+        var m = memberById(ev, t.partnerId);
+        return '<button type="button" class="ad-thread" data-act="thread" data-id="' + t.id + '" aria-pressed="' + (t.id === thread.id) + '">' +
+          avatar(m.id, m.name, 28) + esc(m.name) + (t.unread ? '<span class="dot" aria-label="unread"></span>' : '') + '</button>';
+      }).join('') + '</div>';
+    }
+    var prevFrom = null;
+    var msgs = thread.messages.map(function (msg) {
+      if (msg.k === 'sys') { prevFrom = null; return '<div class="ad-sys">' + esc(msg.text) + '</div>'; }
+      if (msg.k === 'own') {
+        prevFrom = 'own';
+        return '<div class="ad-msg own"><div class="col"><div class="bubble">' + esc(msg.text) + '</div><div class="time">' + esc(msg.time) + '</div></div></div>';
+      }
+      var m = memberById(ev, msg.from);
+      var showName = ev.type === 'Group' && prevFrom !== msg.from;
+      prevFrom = msg.from;
+      return '<div class="ad-msg">' + avatar(m.id, m.name, 28) + '<div class="col">' +
+        (showName ? '<div class="from">' + esc(m.name) + '<button type="button" data-act="memberMenu" data-id="' + m.id + '" aria-label="Actions for ' + esc(m.name) + '">' + ICONS.dots + '</button></div>' : '') +
+        '<div class="bubble">' + esc(msg.text) + '</div><div class="time">' + esc(msg.time) + '</div></div></div>';
+    }).join('');
+    return strip + '<div class="ad-messages" aria-live="polite">' + msgs + '</div>';
+  }
+
+  function composer(ev, host) {
+    var thread = activeThread(ev);
+    var to = ev.type === '1:1' ? firstName(memberById(ev, thread.partnerId).name) : 'the group';
+    return '<div class="ad-composer">' + avatar(host.id, host.name, 32) +
+      '<form data-form="send"><input name="m" type="text" autocomplete="off" aria-label="Message ' + esc(to) + ' as ' + esc(host.name) + '" placeholder="Message ' + esc(to) + ' as ' + esc(firstName(host.name)) + '" />' +
+      '<button type="submit" class="ad-send" aria-label="Send">' + ICONS.send + '</button></form></div>';
+  }
+
+  function contextPanel(ev, inline) {
+    var host = persona(ev.hostId);
+    var going = [{ id: host.id, name: host.name, sub: '', host: true }].concat(ev.members);
+    return '<aside class="ad-context"' + (inline ? '' : ' aria-label="Plan details"') + '>' +
+      '<div class="ad-cover" style="background:' + ev.cover + '">' + esc(ev.coverLabel) + '<span class="badge">' + ev.type + '</span></div>' +
+      '<div class="ad-rows">' +
+        '<div class="ad-info">' + ICONS.clock + '<span>' + esc(ev.when) + '</span></div>' +
+        '<div class="ad-info">' + ICONS.pin + '<span>' + esc(ev.where) + '</span></div>' +
+        '<div class="ad-info">' + ICONS.person + '<span>' + esc(ev.audience) + '</span></div>' +
+        '<div class="ad-info">' + ICONS.lines + '<span>' + esc(ev.about) + '</span></div>' +
+      '</div>' +
+      '<div><div class="ad-h">Plan link</div><div class="ad-link"><span>' + esc(ev.link) + '</span><button type="button" class="ad-btn secondary sm" data-act="copyLink">Copy</button></div></div>' +
+      '<div><div class="ad-h">Going <span class="n">' + going.length + '</span></div>' + going.map(function (m) {
+        return '<div class="ad-person">' + avatar(m.id, m.name, 32) + '<div class="grow"><div class="n">' + esc(m.name) + '</div><div class="s">' + esc(m.sub || '') + '</div></div>' +
+          (m.host ? '<span class="ad-host-tag">Host</span>' : '<button type="button" class="ad-icon-btn ghost" data-act="memberMenu" data-id="' + m.id + '" aria-label="Actions for ' + esc(m.name) + '">' + ICONS.dots + '</button>') + '</div>';
+      }).join('') + '</div>' +
+    '</aside>';
+  }
+
+  // ---------- People ----------
+  function people() {
+    var rows = personas.filter(function (p) {
+      if (state.peopleCity === 'setup') return !p.ready;
+      return state.peopleCity === 'all' || p.city === state.peopleCity;
+    });
+    var chips = [['all', 'All', personas.length]].concat(CITIES.map(function (c) {
+      return [c, c, personas.filter(function (p) { return p.city === c; }).length];
+    }));
+    var setupCount = personas.filter(function (p) { return !p.ready; }).length;
+    if (setupCount) chips.push(['setup', 'Not set up', setupCount]);
+
+    var body = rows.map(function (p) {
+      var hosted = events.filter(function (e) { return e.hostId === p.id; });
+      var req = hosted.reduce(function (s, e) { return s + e.requests.length; }, 0);
+      var msg = hosted.reduce(function (s, e) { return s + unread(e); }, 0);
+      var waiting = (req ? '<span class="ad-flag req">' + plural(req, 'request', 'requests') + '</span>' : '') + (msg ? '<span class="ad-flag msg">' + plural(msg, 'message', 'messages') + '</span>' : '');
+      return '<tr class="row" data-act="person" data-id="' + p.id + '" tabindex="0">' +
+        '<td><div class="who">' + avatar(p.id, p.ready ? p.name : '?', 40) + '<div style="min-width:0">' +
+          '<div class="n' + (p.ready ? '' : ' pending') + '">' + esc(personaLabel(p)) + '</div>' +
+          '<div class="e"><span class="txt">' + esc(p.email) + '</span><button type="button" class="ad-copy-inline" data-act="copyEmail" data-id="' + p.id + '" aria-label="Copy login email">' + ICONS.copy + '</button></div>' +
+        '</div></div></td>' +
+        '<td class="hide-sm">' + p.city + '</td>' +
+        '<td>' + (p.ready ? '<span class="ad-status">Ready</span>' : '<span class="ad-status setup">Set up in the app</span>') + '</td>' +
+        '<td class="hide-sm">' + (hosted.length ? '<span class="ad-num">' + hosted.length + '</span>' : '<span class="ad-dash">–</span>') + '</td>' +
+        '<td><div class="ad-waiting">' + (waiting || '<span class="ad-dash">–</span>') + '</div></td>' +
+      '</tr>';
+    }).join('');
+
+    return '<div class="ad-people">' +
+      '<div class="ad-page-head"><div><h3>People</h3><p>Each person is a separate weif account that you run. Click someone to see their plans.</p></div>' +
+        '<button type="button" class="ad-btn primary" data-act="addPerson">' + ICONS.plus + 'Add person</button></div>' +
+      '<div class="ad-people-filters" role="group" aria-label="Filter people">' + chips.map(function (c) {
+        return '<button type="button" class="ad-chip" data-act="peopleCity" data-v="' + c[0] + '" aria-pressed="' + (state.peopleCity === c[0]) + '">' + c[1] + ' <span class="n">' + c[2] + '</span></button>';
+      }).join('') + '</div>' +
+      '<table class="ad-table"><thead><tr><th>Person</th><th class="hide-sm">City</th><th>Status</th><th class="hide-sm">Plans</th><th>Waiting for you</th></tr></thead><tbody>' + body + '</tbody></table>' +
+    '</div>';
+  }
+
+  // ---------- Sign in ----------
+  function signIn() {
+    var inner;
+    if (state.signinStep === 'email') {
+      inner = '<h3>Sign in to weif admin</h3><p>We’ll email you a 6-digit code.</p>' +
+        '<form data-form="signinEmail"><input class="ad-field" type="email" value="' + BASE_EMAIL + '" aria-label="Email" data-autofocus />' +
+        '<button type="submit" class="ad-btn primary">Send code</button></form>';
+    } else {
+      inner = '<h3>Check your email</h3><p>Enter the code we sent to ' + BASE_EMAIL + '.</p>' +
+        '<form data-form="signinCode"><div class="ad-code">' + [4, 8, 1, 5, 0, 2].map(function (d, i) {
+          return '<input inputmode="numeric" maxlength="1" value="' + d + '" aria-label="Digit ' + (i + 1) + '"' + (i === 0 ? ' data-autofocus' : '') + ' />';
+        }).join('') + '</div><button type="submit" class="ad-btn primary">Sign in</button></form>' +
+        '<p class="ad-signin-note">Only accounts with admin access can sign in. You stay signed in for 12 hours.</p>';
+    }
+    return '<div class="ad-signin"><div class="ad-signin-card"><svg class="logo"' + LOGO.slice(4) + inner + '</div></div>';
+  }
+
+  // ---------- Dialogs ----------
+  function closeBtn() { return '<div class="ad-dialog-top"><button type="button" data-act="close" aria-label="Close">' + ICONS.close + '</button></div>'; }
+
+  function dialog() {
+    var d = state.dialog;
+    if (!d) return '';
+    var inner = '';
+    var cls = 'ad-dialog center';
+    var ev = eventById(state.eventId);
+    var host = persona(ev.hostId);
+
+    if (d.type === 'add') {
+      cls = 'ad-dialog';
+      inner = closeBtn() + '<h4>Add a person</h4>' +
+        '<p class="desc" style="margin-left:0">This creates a new weif account. You’ll add their photo, name and plans in the app.</p>' +
+        '<label class="lbl">City</label><div class="ad-options" role="group" aria-label="City">' + CITIES.map(function (c) {
+          return '<button type="button" class="ad-chip" data-act="newCity" data-v="' + c + '" aria-pressed="' + (d.city === c) + '">' + c + '</button>';
+        }).join('') + '</div>' +
+        '<label class="lbl" for="ad-new-label">Note <span style="color:var(--ad-muted);font-weight:400">(optional, only you see it)</span></label>' +
+        '<input id="ad-new-label" class="ad-field" type="text" placeholder="e.g. London running host" value="' + esc(d.label || '') + '" data-input="newLabel" />' +
+        '<label class="lbl">Login email</label><div class="ad-email-box"><span>' + aliasEmail(nextAlias) + '</span></div>' +
+        '<div class="hint">Sign-in codes for this address arrive in ' + BASE_EMAIL + '.</div>' +
+        '<div class="ad-dialog-acts"><button type="button" class="ad-btn secondary" data-act="close">Cancel</button><button type="button" class="ad-btn primary" data-act="createPerson">Create account</button></div>';
+    } else if (d.type === 'setup') {
+      var p = persona(d.personId);
+      cls = 'ad-dialog';
+      inner = closeBtn() + '<h4>' + (d.fresh ? 'Account created' : 'Finish setting up') + '</h4>' +
+        '<p class="desc" style="margin-left:0">Finish their profile on your phone.</p>' +
+        '<ol class="ad-steps">' +
+          '<li><div>In weif, sign out, then tap <b>Continue with email</b> and enter:<div class="ad-email-box"><span>' + esc(p.email) + '</span><button type="button" class="ad-btn secondary sm" data-act="copyEmail" data-id="' + p.id + '">' + ICONS.copy + 'Copy</button></div></div></li>' +
+          '<li>Enter the 6-digit code sent to ' + BASE_EMAIL + '.</li>' +
+          '<li>Add a photo, name, age and gender.</li>' +
+          '<li>Create their plans. They show up here straight away.</li>' +
+          '<li>Sign out of their account in the app, so their notifications don’t come to your phone. Reply from here instead.</li>' +
+        '</ol>' +
+        '<div class="ad-dialog-acts" style="grid-template-columns:1fr"><button type="button" class="ad-btn primary" data-act="close">Done</button></div>';
+    } else if (d.type === 'planMenu') {
+      inner = closeBtn() + '<h4>' + esc(ev.title) + '</h4>' +
+        '<ul class="ad-menu" style="text-align:left">' +
+          '<li><button type="button" data-act="copyLink">Copy plan link</button></li>' +
+          '<li><button type="button" data-act="openInApp">Edit in the app</button></li>' +
+          '<li><button type="button" class="warn" data-act="confirmDelete">Delete plan</button></li>' +
+        '</ul>';
+    } else if (d.type === 'memberMenu') {
+      var mm = memberById(ev, d.userId);
+      inner = closeBtn() + '<h4>' + esc(mm.name) + '</h4>' +
+        '<ul class="ad-menu" style="text-align:left">' +
+          '<li><button type="button" data-act="confirmRemove" data-id="' + mm.id + '">Remove from plan</button></li>' +
+          '<li><button type="button" data-act="reportMember" data-id="' + mm.id + '">Report &amp; block</button></li>' +
+        '</ul>';
+    } else if (d.type === 'report') {
+      var pending = d.pending;
+      inner = closeBtn() + '<h4>Report &amp; block ' + esc(d.name) + '?</h4>' +
+        '<p class="desc">' + (pending ? 'Their request is declined. ' : 'They’re removed from ' + esc(firstName(host.name)) + '’s plans. ') +
+          esc(firstName(d.name)) + ' and ' + esc(host.name) + ' won’t see each other again. Your other people aren’t affected.</p>' +
+        '<textarea class="ad-field" placeholder="What happened?" aria-label="Reason" data-input="reason" data-autofocus>' + esc(d.reason || '') + '</textarea>' +
+        (d.error ? '<div class="err" role="alert">Add a reason to send this report.</div>' : '') +
+        '<div class="ad-dialog-acts"><button type="button" class="ad-btn secondary" data-act="close">Cancel</button><button type="button" class="ad-btn primary" data-act="submitReport">Report &amp; block</button></div>';
+    } else if (d.type === 'confirmRemove') {
+      var rm = memberById(ev, d.userId);
+      inner = closeBtn() + '<h4>Remove ' + esc(rm.name) + '?</h4>' +
+        '<p class="desc">They leave ' + esc(ev.title.toLowerCase()) + ' and its chat. They can still find ' + esc(firstName(host.name)) + '’s other plans.</p>' +
+        '<div class="ad-dialog-acts"><button type="button" class="ad-btn secondary" data-act="close">Cancel</button><button type="button" class="ad-btn primary" data-act="doRemove" data-id="' + rm.id + '">Remove</button></div>';
+    } else if (d.type === 'confirmDelete') {
+      inner = closeBtn() + '<h4>Delete this plan?</h4>' +
+        '<p class="desc">Everyone going is told the plan was cancelled, and its chat closes. This can’t be undone.</p>' +
+        '<div class="ad-dialog-acts"><button type="button" class="ad-btn secondary" data-act="close">Cancel</button><button type="button" class="ad-btn primary" data-act="doDelete">Delete plan</button></div>';
+    }
+    return '<div class="ad-backdrop" data-act="backdrop"><div class="' + cls + '" role="dialog" aria-modal="true">' + inner + '</div></div>';
+  }
+
+  // ---------- Actions ----------
+  var toastTimer;
+  function toast(msg) {
+    state.toast = msg;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { state.toast = null; render(); }, 2600);
+  }
+  function copy(text) { if (navigator.clipboard) navigator.clipboard.writeText(text).catch(function () {}); }
+  function removeRequest(ev, id) {
+    var r = ev.requests.filter(function (x) { return x.id === id; })[0];
+    ev.requests = ev.requests.filter(function (x) { return x.id !== id; });
+    if (!ev.requests.length && state.tab === 'requests') state.tab = 'chat';
+    return r;
+  }
+
+  var actions = {
+    view: function (el) { state.view = el.dataset.v; state.dialog = null; },
+    signout: function () { state.view = 'signin'; state.signinStep = 'email'; },
+    listFilter: function (el) { state.listFilter = el.dataset.v; },
+    open: function (el) { state.eventId = +el.dataset.id; state.tab = null; state.listOpen = false; },
+    showList: function () { state.listOpen = true; },
+    tab: function (el) { state.tab = el.dataset.v; if (el.dataset.v === 'chat') { var t = activeThread(eventById(state.eventId)); if (t) t.unread = 0; } },
+    thread: function (el) { var ev = eventById(state.eventId); state.threadByEvent[ev.id] = +el.dataset.id; activeThread(ev).unread = 0; },
+    accept: function (el) {
+      var ev = eventById(state.eventId);
+      var r = removeRequest(ev, +el.dataset.id);
+      ev.members.push({ id: r.id, name: r.name, sub: '' });
+      if (ev.type === 'Group') {
+        if (!ev.threads.length) ev.threads.push({ id: Date.now(), partnerId: null, unread: 0, messages: [] });
+        ev.threads[0].messages.push({ k: 'sys', text: r.name + ' joined the plan' });
+      } else {
+        ev.threads.push({ id: Date.now(), partnerId: r.id, unread: 0, messages: [{ k: 'sys', text: r.name + ' joined the plan' }] });
+      }
+      toast('Accepted ' + r.name);
+    },
+    decline: function (el) { var r = removeRequest(eventById(state.eventId), +el.dataset.id); toast('Declined ' + r.name); },
+    reportRequest: function (el) {
+      var r = eventById(state.eventId).requests.filter(function (x) { return x.id === +el.dataset.id; })[0];
+      state.dialog = { type: 'report', userId: r.id, name: r.name, pending: true };
+    },
+    memberMenu: function (el) { state.dialog = { type: 'memberMenu', userId: +el.dataset.id }; },
+    reportMember: function (el) { var m = memberById(eventById(state.eventId), +el.dataset.id); state.dialog = { type: 'report', userId: m.id, name: m.name, pending: false }; },
+    confirmRemove: function (el) { state.dialog = { type: 'confirmRemove', userId: +el.dataset.id }; },
+    doRemove: function (el) {
+      var ev = eventById(state.eventId); var id = +el.dataset.id; var m = memberById(ev, id);
+      ev.members = ev.members.filter(function (x) { return x.id !== id; });
+      ev.threads = ev.threads.filter(function (t) { return t.partnerId !== id; });
+      ev.threads.forEach(function (t) { t.messages = t.messages.filter(function (x) { return x.from !== id; }); });
+      state.dialog = null; toast('Removed ' + m.name);
+    },
+    submitReport: function () {
+      var d = state.dialog;
+      if (!String(d.reason || '').trim()) { d.error = true; return; }
+      var ev = eventById(state.eventId);
+      if (d.pending) removeRequest(ev, d.userId);
+      else actions.doRemove({ dataset: { id: d.userId } });
+      state.dialog = null; toast('Reported and blocked ' + d.name);
+    },
+    planMenu: function () { state.dialog = { type: 'planMenu' }; },
+    openInApp: function () { state.dialog = null; toast('Sign in as ' + persona(eventById(state.eventId).hostId).name + ' in the app to edit'); },
+    confirmDelete: function () { state.dialog = { type: 'confirmDelete' }; },
+    doDelete: function () {
+      var ev = eventById(state.eventId);
+      events = events.filter(function (e) { return e.id !== ev.id; });
+      state.eventId = (visibleEvents()[0] || events[0]).id; state.tab = null; state.dialog = null; toast('Deleted ' + ev.title);
+    },
+    copyLink: function () { var ev = eventById(state.eventId); copy('https://' + ev.link); state.dialog = null; toast('Link copied'); },
+    copyEmail: function (el) { copy(persona(+el.dataset.id).email); toast('Email copied'); },
+    peopleCity: function (el) { state.peopleCity = el.dataset.v; },
+    person: function (el) {
+      var p = persona(+el.dataset.id);
+      if (!p.ready) { state.dialog = { type: 'setup', personId: p.id }; return; }
+      state.view = 'plans'; state.personFilter = String(p.id); state.cityFilter = 'all'; state.listFilter = 'all';
+      var first = events.filter(function (e) { return e.hostId === p.id; })[0];
+      if (first) { state.eventId = first.id; state.tab = null; }
+    },
+    addPerson: function () { state.dialog = { type: 'add', city: 'Dublin', label: '' }; },
+    newCity: function (el) { state.dialog.city = el.dataset.v; },
+    createPerson: function () {
+      var d = state.dialog;
+      var p = { id: 90 + nextAlias, name: '', label: d.label || (d.city + ' host'), email: aliasEmail(nextAlias), city: d.city, ready: false };
+      personas.push(p); nextAlias++;
+      state.peopleCity = 'all';
+      state.dialog = { type: 'setup', personId: p.id, fresh: true };
+    },
+    close: function () { state.dialog = null; },
+    backdrop: function (el, e) { if (e.target === el) state.dialog = null; else return false; }
+  };
+
+  function onClick(e) {
+    var el = e.target.closest('[data-act]');
+    if (!el || !root.contains(el)) return;
+    if (el.dataset.act === 'person' && e.target.closest('.ad-copy-inline')) return;
+    if (el.dataset.act !== 'backdrop') e.stopPropagation();
+    if (actions[el.dataset.act](el, e) === false) return;
+    render();
+  }
+
+  function onSubmit(e) {
+    var form = e.target.closest('[data-form]');
+    if (!form) return;
+    e.preventDefault();
+    if (form.dataset.form === 'send') {
+      var input = form.querySelector('input');
+      var text = input.value.trim();
+      if (!text) return;
+      activeThread(eventById(state.eventId)).messages.push({ k: 'own', text: text, time: 'Now' });
+      render();
+      var next = root.querySelector('.ad-composer input');
+      if (next) next.focus();
+    } else if (form.dataset.form === 'signinEmail') {
+      state.signinStep = 'code'; render();
+    } else if (form.dataset.form === 'signinCode') {
+      state.view = 'plans'; render();
+    }
+  }
+
+  function onInput(e) {
+    var key = e.target.dataset.input;
+    if (!key || !state.dialog) return;
+    if (key === 'reason') { state.dialog.reason = e.target.value; if (state.dialog.error && e.target.value.trim()) { state.dialog.error = false; var err = root.querySelector('.err'); if (err) err.remove(); } }
+    if (key === 'newLabel') state.dialog.label = e.target.value;
+  }
+
+  function onChange(e) {
+    var key = e.target.dataset.change;
+    if (!key) return;
+    state[key] = e.target.value;
+    var list = visibleEvents();
+    if (list.length && !list.some(function (ev) { return ev.id === state.eventId; })) { state.eventId = list[0].id; state.tab = null; }
+    render();
+  }
+
+  function onKey(e) {
+    if (e.key === 'Escape' && state.dialog) { state.dialog = null; render(); }
+    if (e.key === 'Enter' && root.contains(e.target) && e.target.matches('tr[data-act]')) { e.target.click(); }
+  }
+
+  // ---------- Presets for reviewers ----------
+  window.jumpPreset = function (name) {
+    state.dialog = null; state.listOpen = false;
+    var presets = {
+      signin: function () { state.view = 'signin'; state.signinStep = 'email'; },
+      inbox: function () { state.view = 'plans'; state.listOpen = true; state.listFilter = 'attention'; state.personFilter = 'all'; state.cityFilter = 'all'; state.eventId = 101; state.tab = 'requests'; },
+      groupChat: function () { state.view = 'plans'; state.eventId = 101; state.tab = 'chat'; },
+      oneToOne: function () { state.view = 'plans'; state.listFilter = 'all'; state.eventId = 102; state.tab = 'chat'; },
+      people: function () { state.view = 'people'; state.peopleCity = 'all'; },
+      addPerson: function () { state.view = 'people'; state.dialog = { type: 'add', city: 'London', label: '' }; },
+      report: function () {
+        state.view = 'plans'; state.eventId = 101; state.tab = 'requests';
+        var r = eventById(101).requests[0];
+        if (r) state.dialog = { type: 'report', userId: r.id, name: r.name, pending: true };
+      }
+    };
+    presets[name]();
+    document.querySelectorAll('.preset-pills button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.preset === name)); });
+    render();
+  };
+
+  document.addEventListener('DOMContentLoaded', function () {
+    root = document.getElementById('ad-app');
+    root.addEventListener('click', onClick);
+    root.addEventListener('submit', onSubmit);
+    root.addEventListener('input', onInput);
+    root.addEventListener('change', onChange);
+    document.addEventListener('keydown', onKey);
+    window.jumpPreset('inbox');
+  });
+})();
+</script>
+</body>
+</html>

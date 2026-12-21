@@ -1,0 +1,54 @@
+# Persona dashboard (`admin.weifapp.com`)
+
+One operator runs several seed accounts ("personas") from one web page. Release 1 is read-only
+for plans, requests and chat, plus adding accounts. Plan and later releases:
+`docs/superpowers/plans/2026-12-22-persona-dashboard.md`.
+
+## How it is served
+
+The Go server picks a separate Gin engine by hostname (`server/admin_host.go`). `ADMIN_HOST` unset
+means the dashboard is off. The admin host serves only its pages, `/api/session*`,
+`/api/admin/personas*`, `/assets/covers/*` and `/api/event-covers/:id`; every other path is 404
+there, and the persona and session routes are 404 on the public hosts. The page is plain HTML, CSS and JS in
+`server/admin_web/`, embedded in the binary, with no build step.
+
+Sign-in is an emailed 6-digit code for accounts in `admin_users`. The session is an HttpOnly,
+Secure, SameSite=Strict cookie valid for 12 hours, and changes also need a matching `Origin`.
+
+## Environment
+
+| Name | Meaning |
+| --- | --- |
+| `ADMIN_HOST` | Hostname of the dashboard, e.g. `admin.weifapp.com`, with an optional port. Unset, or a value with a scheme or path (logged at startup), turns it off. |
+| `PERSONA_BASE_EMAIL` | Inbox behind the `+weifN` addresses. Unset disables Add person. |
+| `PERSONA_CITIES` | Comma-separated city list. Default `Dublin,London,Austin`. |
+| `ADMIN_BOOTSTRAP_EMAILS` | Existing: grants initial admins. |
+| `ADMIN_COOKIE_INSECURE` | Local only: `1` allows http, and only when `ADMIN_HOST` is `localhost` or `*.localhost`. |
+
+Never set `DEV_LOGIN_ENABLED`, `EMAIL_LOGIN_DEV_LOG_CODES` or `ADMIN_COOKIE_INSECURE` in production.
+
+## Commands
+
+Both are subcommands of the server binary, because the production image has no Go toolchain.
+
+- `link-personas -manager <email> -city <city> <userID>...` puts existing accounts under an operator; the city must be one of `PERSONA_CITIES` (any case).
+- `seed-personas` fills a local database with sample personas. It refuses to run unless
+  `DEV_LOGIN_ENABLED=1`. `SEED_LAT`/`SEED_LNG` place the plans.
+
+## Try it locally
+
+Use a scratch folder so no real database is touched:
+
+```sh
+cd server && mkdir -p /tmp/weif-admin && go build -o /tmp/weif-admin/weif-server .
+ln -sfn "$PWD/assets" /tmp/weif-admin/assets
+ln -sfn "$PWD/covers_catalog.json" /tmp/weif-admin/covers_catalog.json
+cd /tmp/weif-admin
+export PORT=8085 ADMIN_HOST=admin.localhost ADMIN_COOKIE_INSECURE=1 DEV_LOGIN_ENABLED=1 \
+  EMAIL_LOGIN_DEV_LOG_CODES=1 ADMIN_BOOTSTRAP_EMAILS=operator@example.com \
+  PERSONA_BASE_EMAIL=operator@example.com
+./weif-server seed-personas && ./weif-server
+```
+
+Open `http://admin.localhost:8085`, sign in as `operator@example.com` and take the code from the
+server log. Screenshots of each release are in `report/persona-dashboard-evidence/`.

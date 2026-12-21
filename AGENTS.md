@@ -485,6 +485,13 @@ One emulator is a shared device, so verify changes sequentially, never call `mob
 - Run `cd server && go test ./...` after backend changes.
 - Keep endpoint behavior and payload shape documented in frontend mappers when they are introduced.
 - Notification push and inbox text is owned server-side by `notificationCopyFor` in `server/notification_payloads.go`. New copy changes must update that contract and its push/inbox tests together. Single rows render stored bodies verbatim; collapsed join groups use structured `payload.senderName` first and retain body parsing only for legacy rows.
+- Persona dashboard (`docs/persona-dashboard.md`): a separate Gin engine chosen by hostname
+  (`ADMIN_HOST`, unset = off; `server/admin_host.go`), pages in `server/admin_web/` (plain JS, embedded,
+  no build step). Register its routes on the admin engine only, never on the public router, and keep
+  persona data (`managed_personas`) out of every public response. Admin handlers never log emails, codes,
+  message text or reasons, and never return a member's or requester's age or gender. An account the
+  operator does not manage is a 404. `seed-personas` and `link-personas` are subcommands of the server
+  binary.
 - Safety reports outlive accounts and plans (#184): `event_reports.event_id`/`user_id`/`reviewed_by`
   are `ON DELETE SET NULL`; `reported_user_id` and `subject_user_id` have no FK and keep deleted ids.
   Create reports only through `insertReportWithSnapshot`, which copies the plan title, the subject
