@@ -1,17 +1,7 @@
 // Draws the People page.
 
 import { h, icon } from './dom.js';
-import {
-  avatar,
-  button,
-  empty,
-  loadError,
-  loading,
-  hasNews,
-  needsReply,
-  newDot,
-  plural,
-} from './parts.js';
+import { avatar, button, empty, loadError, loading, needsReply, plural } from './parts.js';
 
 const personaLabel = (persona) => {
   if (persona.ready) return persona.name;
@@ -88,7 +78,6 @@ function personRow(state, persona) {
         waiting.length
           ? h('span', { class: 'ad-num' }, plural(waiting.length, 'plan', 'plans'))
           : state.events && dash(),
-        waiting.some((event) => hasNews(state, event)) && newDot(),
       ),
     ),
   );

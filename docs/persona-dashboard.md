@@ -4,14 +4,15 @@ One operator runs several seed accounts ("personas") from one web page. Release 
 plans, requests and chats, and adds accounts; answering still happens in the app. Plan and later releases:
 `docs/superpowers/plans/2026-12-22-persona-dashboard.md`.
 
-## What the blue dot and Waiting mean
+## What Waiting for you means
 
-- **The blue dot** means something on the plan hasn't been looked at: a chat message its persona hasn't
-  read, or a join request you haven't opened. Opening the chat marks it read for the persona, as in the
-  app; in a 1:1 plan each chat counts separately. Messages below the part you scrolled to stay unread. Seen join requests are remembered per browser.
-- **Waiting**, and the number next to Plans, count plans with an unread message or a join request
-  nobody has answered. A request you've seen stays there until it is accepted or declined in the app.
-- A plan the page opened by itself counts as looked at only once you click it or one of its tabs.
+- A plan waits for you while it has a join request nobody answered or a message its persona hasn't
+  read. Its icons say which: a person for a request, a speech bubble for messages. The number next to
+  Plans counts these plans; everything else is under Up to date.
+- Opening the chat marks it read for the persona, as in the app; in a 1:1 plan each chat counts
+  separately. Messages below the part you scrolled to stay unread. A chat the page opened by itself
+  counts as read only once you click the plan or one of its tabs.
+- A join request waits until it is accepted or declined in the app.
 - The page on screen refreshes every 15 seconds while the browser tab is visible, and at once on return.
 
 ## How it is served

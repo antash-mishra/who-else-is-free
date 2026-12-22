@@ -281,9 +281,6 @@ h2:focus-visible,
   align-items: center;
   justify-content: center;
 }
-.ad-count.unread {
-  background: var(--ad-unread);
-}
 .ad-btn {
   appearance: none;
   border: 0;
@@ -451,37 +448,6 @@ h2:focus-visible,
   flex-direction: column;
   gap: 12px;
 }
-.ad-seg {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  background: var(--ad-fill);
-  border-radius: 10px;
-  padding: 4px;
-}
-.ad-seg button {
-  appearance: none;
-  border: 0;
-  background: none;
-  cursor: pointer;
-  height: 28px;
-  border-radius: 6px;
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--ad-row);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-}
-.ad-seg button[aria-pressed='true'] {
-  background: var(--ad-bg);
-  color: var(--ad-text);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
-}
-.ad-seg .n {
-  color: var(--ad-muted);
-  font-weight: 400;
-}
 .ad-list {
   flex: 1;
   overflow-y: auto;
@@ -495,6 +461,10 @@ h2:focus-visible,
   padding-top: 0;
 }
 .ad-list-label {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  font-weight: 400;
   font-size: 13px;
   color: var(--ad-muted);
   padding: 12px 0 4px;
@@ -508,7 +478,7 @@ h2:focus-visible,
   cursor: pointer;
   text-align: left;
   display: grid;
-  grid-template-columns: 48px minmax(0, 1fr);
+  grid-template-columns: 48px minmax(0, 1fr) auto;
   gap: 12px;
   align-items: start;
   flex: none;
@@ -535,7 +505,7 @@ h2:focus-visible,
   background: var(--ad-secondary);
   overflow: hidden;
 }
-.ad-plan-row > span:last-child {
+.ad-plan-row > span:nth-child(2) {
   min-width: 0;
 }
 .ad-plan-row .t,
@@ -575,22 +545,14 @@ h2:focus-visible,
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.ad-plan-row .top {
+.ad-plan-row .signs {
+  align-self: center;
   display: flex;
-  align-items: center;
   gap: 8px;
-  min-width: 0;
 }
-.ad-plan-row .top .t {
-  flex: 1;
-  min-width: 0;
-}
-.ad-dot {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--ad-unread);
+.ad-sign {
+  display: flex;
+  color: var(--ad-text);
 }
 
 /* Centre column */
@@ -667,7 +629,11 @@ h2:focus-visible,
   color: var(--ad-muted);
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
+}
+.ad-tabs .n {
+  color: var(--ad-muted);
+  font-weight: 400;
 }
 .ad-tabs button[aria-selected='true'] {
   color: var(--ad-text);
@@ -767,6 +733,12 @@ h2:focus-visible,
   background: var(--ad-text);
   border-color: var(--ad-text);
   color: #ffffff;
+}
+.ad-thread .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ad-unread);
 }
 .ad-messages {
   flex: 1;
@@ -1546,6 +1518,14 @@ h2:focus-visible,
   .ad-body .ad-context {
     padding: 16px;
   }
+  .ad-body .ad-cover {
+    height: 200px;
+  }
+  /* Only one of list and plan shows, so no row is the open one. */
+  .ad-plan-row[aria-current='true'] {
+    background: none;
+    box-shadow: none;
+  }
   .ad-icon-btn.ad-back {
     margin-left: -8px;
   }
@@ -1578,20 +1558,35 @@ h2:focus-visible,
     gap: 4px;
   }
   .ad-acting {
-    margin-top: 12px;
+    margin-top: 4px;
+    padding: 0 0 0 36px;
     gap: 8px;
+    background: none;
+    box-shadow: none;
   }
   .ad-acting .ad-avatar {
-    width: 24px;
-    height: 24px;
-    font-size: 9px;
+    width: 20px;
+    height: 20px;
+    font-size: 8px;
   }
-  .ad-acting .sub {
-    display: none;
+  .ad-acting .who {
+    font-size: 13px;
+    line-height: 20px;
+    color: var(--ad-row);
   }
+  /* Three equal tabs across the screen, edge to edge */
   .ad-tabs {
-    gap: 16px;
-    margin-top: 2px;
+    gap: 0;
+    margin: 4px -16px 0;
+  }
+  .ad-tabs button {
+    flex: 1;
+    justify-content: center;
+  }
+  /* An open plan gets the whole screen; Copy plan link is in More actions */
+  .plan-open .ad-top,
+  .ad-icon-btn.share {
+    display: none;
   }
 
   .ad-requests {

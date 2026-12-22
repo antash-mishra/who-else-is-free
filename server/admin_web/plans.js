@@ -7,16 +7,15 @@ import {
   cover,
   empty,
   firstName,
-  hasNews,
   joinParts,
   loadError,
   loading,
   messageTime,
   needsReply,
-  newDot,
   planTime,
   planType,
   timeAgo,
+  waitingIcons,
 } from './parts.js';
 import { nameOf } from './people.js';
 
@@ -63,12 +62,7 @@ function planRow(state, event) {
     h(
       'span',
       {},
-      h(
-        'span',
-        { class: 'top' },
-        h('span', { class: 't' }, event.title),
-        hasNews(state, event) && newDot(),
-      ),
+      h('span', { class: 't' }, event.title),
       h('span', { class: 'm' }, joinParts(planTime(event.starts_at), planType(event))),
       h(
         'span',
@@ -77,73 +71,54 @@ function planRow(state, event) {
         h('span', {}, joinParts(nameOf(state, host), host.city)),
       ),
     ),
+    h('span', { class: 'signs' }, waitingIcons(event)),
   );
 }
 
 function planList(state, all) {
-  const busy = all.filter(needsReply);
   if (!state.events) {
     return state.eventsFailed ? loadError('Plans didn’t load') : loading('Loading plans…');
-  }
-  if (state.listFilter === 'attention') {
-    // The plan being read stays in place until another one is opened.
-    const shown = all.filter((event) => needsReply(event) || event.id === state.readEventId);
-    if (shown.length) return shown.map((event) => planRow(state, event));
-    if (state.events.length) {
-      return empty(
-        'You’re all caught up',
-        'New join requests and messages for these plans show up here.',
-      );
-    }
   }
   if (!all.length) {
     return empty('No plans yet', 'Plans these people create in the app show up here.');
   }
+  // The plan being read stays in place until another one is opened.
+  const isWaiting = (event) => needsReply(event) || event.id === state.readEventId;
   const group = (label, events) =>
     events.length > 0 && [
-      h('div', { class: 'ad-list-label', key: label }, label),
+      h(
+        'h2',
+        { class: 'ad-list-label', key: label },
+        label,
+        h('span', { class: 'n' }, events.length),
+      ),
       events.map((event) => planRow(state, event)),
     ];
   return [
-    group('Waiting for you', busy),
+    group('Waiting for you', all.filter(isWaiting)),
     group(
       'Up to date',
-      all.filter((event) => !needsReply(event)),
+      all.filter((event) => !isWaiting(event)),
     ),
   ];
 }
 
 function sidebar(state) {
-  const all = visibleEvents(state);
-  const segment = (value, label, count) =>
-    button(
-      null,
-      'listFilter',
-      { 'data-v': value, 'aria-pressed': state.listFilter === value },
-      label,
-      h('span', { class: 'n' }, count),
-    );
   return h(
     'aside',
     { class: 'ad-side', 'aria-label': 'Plans' },
     h(
       'div',
       { class: 'ad-side-head' },
-      h(
-        'div',
-        { class: 'ad-seg', role: 'group', 'aria-label': 'Show' },
-        segment('attention', 'Waiting', all.filter(needsReply).length),
-        segment('all', 'All plans', all.length),
-      ),
       select('personFilter', 'Host', state.personFilter, hostOptions(state)),
     ),
-    h('div', { class: 'ad-list' }, planList(state, all)),
+    h('div', { class: 'ad-list' }, planList(state, visibleEvents(state))),
   );
 }
 
 // ---------- Plans: the open plan ----------
 
-const TABS = { requests: 'Join requests', chat: 'Chat', details: 'Details' };
+const TABS = { requests: 'Requests', chat: 'Chat', details: 'Details' };
 
 function tabButton(state, tab, count) {
   const selected = state.tab === tab;
@@ -159,7 +134,7 @@ function tabButton(state, tab, count) {
       tabindex: selected ? 0 : -1,
     },
     TABS[tab],
-    count > 0 && h('span', { class: `ad-count${tab === 'chat' ? ' unread' : ''}` }, count),
+    count > 0 && h('span', { class: 'n' }, count),
   );
 }
 
@@ -250,7 +225,7 @@ function chatBody(state, workspace) {
             { key: id, 'data-id': id, 'aria-pressed': id === thread.id },
             avatar(state, partner || PAST_MEMBER, 28),
             nameOf(state, partner || PAST_MEMBER),
-            unread > 0 && newDot('Unread messages'),
+            unread > 0 && h('span', { class: 'dot', role: 'img', 'aria-label': 'Unread messages' }),
           ),
         ),
       ),
@@ -351,7 +326,7 @@ function planHeader(state, event, host) {
         { class: 'acts' },
         event.share_url &&
           button(
-            'ad-icon-btn',
+            'ad-icon-btn share',
             'copyLink',
             { key: 'copy', 'aria-label': 'Copy plan link', title: 'Copy plan link' },
             icon('share', 17),
@@ -444,12 +419,7 @@ function mainPane(state) {
       },
       body,
     ),
-    note &&
-      h(
-        'p',
-        { class: 'ad-note', key: 'note' },
-        'Replying from the dashboard is coming soon. Use the app for now.',
-      ),
+    note && h('p', { class: 'ad-note', key: 'note' }, 'For now, answer in the weif app.'),
   );
 }
 

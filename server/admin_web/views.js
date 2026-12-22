@@ -324,10 +324,20 @@ export function page(state) {
   let shell = [topBar(state), state.view === 'people' ? peopleView(state) : plansView(state)];
   if (state.view === 'signin') shell = signInView(state);
   const { toast } = state;
+  // Narrow windows give an open plan the whole screen.
+  const planOpen = state.view === 'plans' && !state.listOpen;
   return h(
     'div',
     { class: 'ad-app' },
-    h('div', { class: 'ad-shell', inert: Boolean(state.dialog), key: 'shell' }, shell),
+    h(
+      'div',
+      {
+        class: `ad-shell${planOpen ? ' plan-open' : ''}`,
+        inert: Boolean(state.dialog),
+        key: 'shell',
+      },
+      shell,
+    ),
     state.dialog && dialogView(state),
     // Outside the shell, which is inert under a dialog. The text changes only when
     // the connection is lost or comes back, so each loss is announced once.

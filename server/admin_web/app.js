@@ -12,16 +12,6 @@ const TOAST_MS = 2600;
 
 const root = document.getElementById('app');
 
-const SEEN_REQUESTS_KEY = 'weif-admin-seen-requests';
-
-function loadSeenRequests() {
-  try {
-    return JSON.parse(localStorage.getItem(SEEN_REQUESTS_KEY)) || {};
-  } catch {
-    return {};
-  }
-}
-
 const state = {
   view: 'plans',
   user: null,
@@ -38,7 +28,6 @@ const state = {
   syncFailed: false,
 
   // Plans
-  listFilter: 'attention',
   personFilter: 'all',
   listOpen: true, // narrow windows show either the list or the open plan
   eventId: null,
@@ -48,7 +37,6 @@ const state = {
   workspaceGone: false,
   tab: null,
   threadId: null,
-  seenRequests: loadSeenRequests(), // plan id to the newest join request looked at
   opened: false, // whether the operator chose the open plan, not the page
   readEventId: null, // the open plan, once its messages were marked read
 
@@ -73,7 +61,7 @@ function render() {
 
   const titles = { plans: 'Plans', people: 'People', signin: 'Sign in' };
   document.title = `${titles[state.view]} · weif admin`;
-  noteSeen();
+  markRead();
 }
 
 /** When an action hid the focused element, focuses the first of these to exist. */
@@ -250,33 +238,16 @@ async function loadWorkspace() {
   }
 }
 
-/** What the operator has looked at stops counting as new. Runs after every redraw. */
-function noteSeen() {
-  if (!state.opened || !state.workspace || document.visibilityState !== 'visible') return;
-  const messages = root.querySelector('.ad-messages');
-  // Scrolled up, or hidden behind the list, the newest message isn't on screen.
-  if (messages?.clientHeight && nearBottom(messages)) markRead();
-  if (root.querySelector('.ad-requests')?.offsetParent) markRequestsSeen();
-}
-
-function markRequestsSeen() {
-  const newest = Math.max(...state.workspace.requests.map(({ id }) => id));
-  if (newest <= (state.seenRequests[state.eventId] || 0)) return;
-  // Read again first, because another tab may have added to it.
-  state.seenRequests = { ...state.seenRequests, ...loadSeenRequests(), [state.eventId]: newest };
-  try {
-    localStorage.setItem(SEEN_REQUESTS_KEY, JSON.stringify(state.seenRequests));
-  } catch {
-    // Without storage they count as new again after a reload.
-  }
-  render();
-}
-
 /** The last read sent per chat, so redraws don't repeat it; a later poll may. */
 const sentReads = new Map();
 
+/** Marks the open chat read once its newest message is on screen. Runs after every redraw. */
 async function markRead() {
   const { workspace, eventId } = state;
+  if (!state.opened || !workspace || document.visibilityState !== 'visible') return;
+  const messages = root.querySelector('.ad-messages');
+  // Scrolled up, or hidden behind the list, the newest message isn't on screen.
+  if (!messages?.clientHeight || !nearBottom(messages)) return;
   const thread = workspace.conversations.find(({ id }) => id === state.threadId);
   if (!thread?.unread || !thread.messages.length) return;
   const newest = Math.max(...thread.messages.map(({ id }) => id));
@@ -444,10 +415,6 @@ const actions = {
     }
   },
 
-  listFilter: (el) => {
-    state.listFilter = el.dataset.v;
-    render();
-  },
   open: (el) => {
     const id = Number(el.dataset.id);
     state.listOpen = false;
@@ -460,7 +427,7 @@ const actions = {
     state.listOpen = true;
     state.opened = false;
     render();
-    focusIfLost('.ad-plan-row[aria-current]', '.ad-seg button');
+    focusIfLost('.ad-plan-row[aria-current]', '.ad-select');
   },
   tab: (el) => {
     state.tab = el.dataset.v;
@@ -495,12 +462,11 @@ const actions = {
       return;
     }
     state.personFilter = String(persona.id);
-    state.listFilter = 'all';
     state.listOpen = true;
     state.opened = false;
     applyFilters();
     setView('plans');
-    focusIfLost('.ad-plan-row', '.ad-seg button');
+    focusIfLost('.ad-plan-row', '.ad-select');
   },
   copyEmail: (el) => copy(personaById(el.dataset.id).email, 'Email copied'),
   addPerson: () => openDialog({ type: 'add', city: '' }),
@@ -530,7 +496,7 @@ const actions = {
 };
 
 // Scrolling down to the newest message reads it. Scroll events don't bubble.
-root.addEventListener('scroll', noteSeen, { capture: true, passive: true });
+root.addEventListener('scroll', markRead, { capture: true, passive: true });
 
 let pressedOn = null;
 root.addEventListener('pointerdown', (event) => {

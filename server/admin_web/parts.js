@@ -1,6 +1,6 @@
 // Wording, dates and small pieces that several views share.
 
-import { h } from './dom.js';
+import { h, icon } from './dom.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const LOCALE = 'en-US';
@@ -103,10 +103,11 @@ export const loadError = (title) =>
 export const needsReply = ({ pending_requests: requests, unread_messages: unread }) =>
   requests > 0 || unread > 0;
 
-/** Whether something on a plan hasn't been looked at yet, on this browser for requests. */
-export const hasNews = (state, event) =>
-  event.unread_messages > 0 || event.newest_request_id > (state.seenRequests[event.id] || 0);
+const waitingIcon = (name, label) =>
+  h('span', { class: 'ad-sign', role: 'img', 'aria-label': label, title: label }, icon(name, 20));
 
-/** The blue dot; its label is the tooltip and what screen readers say. */
-export const newDot = (label = 'New update') =>
-  h('span', { class: 'ad-dot', role: 'img', 'aria-label': label, title: label });
+/** What a plan is waiting for: an answer to a join request, a message to read, or both. */
+export const waitingIcons = (event) => [
+  event.pending_requests > 0 && waitingIcon('request', 'Join request to answer'),
+  event.unread_messages > 0 && waitingIcon('chat', 'Unread messages'),
+];
