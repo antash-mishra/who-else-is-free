@@ -15,7 +15,8 @@ import (
 // The persona dashboard: plain HTML, CSS and ES modules with no build step.
 
 // registerAdminWebRoutes serves the dashboard's pages and files. The pages hold
-// no data, so they need no session; app.js sends signed-out visitors to /sign-in.
+// no data, so they need no session; redirectSignedOut only saves signed-out
+// visitors a wait, and app.js sends everyone else without a session to /sign-in.
 // Their security headers come from adminSecurityHeaders on the engine.
 func registerAdminWebRoutes(r gin.IRouter) {
 	const (
@@ -23,9 +24,10 @@ func registerAdminWebRoutes(r gin.IRouter) {
 		css  = "text/css; charset=utf-8"
 		js   = "text/javascript; charset=utf-8"
 	)
-	for _, page := range []string{"/", "/people", "/sign-in"} {
-		r.GET(page, serveAdminWebFile("index.html", html))
-	}
+	index := serveAdminWebFile("index.html", html)
+	r.GET("/", redirectSignedOut, index)
+	r.GET("/people", redirectSignedOut, index)
+	r.GET("/sign-in", index)
 	r.GET("/app.css", serveAdminWebFile("app.css", css))
 	for _, script := range []string{"app.js", "dom.js", "parts.js", "people.js", "plans.js", "views.js"} {
 		r.GET("/"+script, serveAdminWebFile(script, js))
@@ -35,6 +37,17 @@ func registerAdminWebRoutes(r gin.IRouter) {
 			c.Header("Cache-Control", "public, max-age=31536000, immutable")
 			c.Data(http.StatusOK, "font/woff2", font)
 		})
+	}
+}
+
+// redirectSignedOut goes straight to /sign-in when there is no session cookie.
+// A link on another site arrives without the cookie even when signed in, because
+// it is SameSite=Strict, so those visitors get the page and app.js decides.
+func redirectSignedOut(c *gin.Context) {
+	if adminSessionToken(c.Request) == "" && c.GetHeader("Sec-Fetch-Site") != "cross-site" {
+		c.Header("Cache-Control", "no-store")
+		c.Redirect(http.StatusFound, "/sign-in")
+		c.Abort()
 	}
 }
 

@@ -24,9 +24,10 @@ func (env *adminTestEnv) adminWebGet(t *testing.T, path string, header http.Head
 
 func TestAdminPagesServeIndexWithCSP(t *testing.T) {
 	env := setupAdminTestEnv(t)
+	cookie := env.signIn(t)
 	const wantCSP = "default-src 'self'; img-src 'self' https: data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'"
 	for _, path := range []string{"/", "/people", "/sign-in"} {
-		rec := env.adminWebGet(t, path, nil)
+		rec := env.get(t, path, cookie)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("%s: status %d", path, rec.Code)
 		}
@@ -42,6 +43,29 @@ func TestAdminPagesServeIndexWithCSP(t *testing.T) {
 		if !strings.Contains(rec.Body.String(), `src="/app.js"`) {
 			t.Errorf("%s does not load the app", path)
 		}
+	}
+}
+
+func TestAdminPagesSendSignedOutVisitorsToSignIn(t *testing.T) {
+	env := setupAdminTestEnv(t)
+	for _, path := range []string{"/", "/people"} {
+		for _, site := range []string{"", "none", "same-origin"} {
+			header := http.Header{}
+			if site != "" {
+				header.Set("Sec-Fetch-Site", site)
+			}
+			rec := env.adminWebGet(t, path, header)
+			if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/sign-in" {
+				t.Errorf("%s from %q: status %d, Location %q", path, site, rec.Code, rec.Header().Get("Location"))
+			}
+		}
+		// Browsers hold back the Strict cookie here, so this visitor may be signed in.
+		if rec := env.adminWebGet(t, path, http.Header{"Sec-Fetch-Site": {"cross-site"}}); rec.Code != http.StatusOK {
+			t.Errorf("%s from another site: status %d", path, rec.Code)
+		}
+	}
+	if rec := env.adminWebGet(t, "/sign-in", nil); rec.Code != http.StatusOK {
+		t.Errorf("/sign-in: status %d", rec.Code)
 	}
 }
 
@@ -88,6 +112,13 @@ func TestAdminPagesServeImportedModules(t *testing.T) {
 	}
 	if len(seen) < 2 {
 		t.Fatalf("found no imports in app.js")
+	}
+	// Preloaded, so the browser doesn't find them one round trip at a time.
+	index := env.adminWebGet(t, "/sign-in", nil).Body.String()
+	for path := range seen {
+		if path != "/app.js" && !strings.Contains(index, `<link rel="modulepreload" href="`+path+`" />`) {
+			t.Errorf("index.html does not preload %s", path)
+		}
 	}
 }
 
