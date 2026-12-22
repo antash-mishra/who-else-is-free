@@ -538,64 +538,13 @@ func (c *ChatClient) handleSend(inbound inboundEnvelope) {
 	ctx, cancel := context.WithTimeout(context.Background(), requestTimeout)
 	defer cancel()
 
-	// Authorize against the DB to ensure the sender is still a member. This keeps
-	// the hub's in-memory view honest even if membership changes while the socket
-	// was offline or before the hub processed a membership update.
-	allowed, err := c.hub.repo.IsConversationMember(ctx, inbound.ConversationID, c.userID)
-	if err != nil {
-		log.Printf("membership check failed: %v", err)
-		return
-	}
-	if !allowed {
+	services := &ChatServices{repo: c.hub.repo, hub: c.hub}
+	_, err := services.SendChatMessage(ctx, c.userID, inbound.ConversationID, inbound.Body, inbound.TempID)
+	if errors.Is(err, ErrNotConversationMember) {
 		log.Printf("user %d attempted to send to conversation %d without membership", c.userID, inbound.ConversationID)
-		return
+	} else if err != nil {
+		log.Printf("send message failed: %v", err)
 	}
-
-	params := CreateMessageParams{
-		ConversationID: inbound.ConversationID,
-		SenderID:       c.userID,
-		Body:           inbound.Body,
-		DeliveryStatus: "sent",
-		Kind:           MessageKindUser,
-	}
-
-	msg, err := c.hub.repo.CreateMessage(ctx, params)
-	if err != nil {
-		log.Printf("create message failed: %v", err)
-		return
-	}
-
-	if err := c.hub.repo.UpdateReadState(ctx, msg.ConversationID, c.userID, msg.ID); err != nil {
-		log.Printf("update read state after send failed: %v", err)
-	}
-
-	c.hub.emitChatMessage(msg, inbound.TempID)
-
-	// Send push notifications to offline/inactive conversation members.
-	senderName := ""
-	senderAvatar := ""
-	eventTitle := ""
-	eventCoverKey := ""
-	if sender, err := c.hub.repo.GetUserByID(ctx, c.userID); err == nil {
-		senderName = sender.Name
-		senderAvatar = payloadAvatar(sender.Avatar)
-	}
-	// Try to resolve the event title (and cover) for this conversation's push notification.
-	if convos, err := c.hub.repo.ListConversations(ctx, c.userID); err == nil {
-		for _, conv := range convos {
-			if conv.ID == msg.ConversationID && conv.Event != nil {
-				eventTitle = conv.Event.Title
-				eventCoverKey = conv.Event.CoverKey
-				break
-			}
-		}
-	}
-	c.hub.sendPushForChatMessage(msg, chatPushContext{
-		senderName:    senderName,
-		senderAvatar:  senderAvatar,
-		eventTitle:    eventTitle,
-		eventCoverKey: eventCoverKey,
-	})
 }
 
 // allowMessage implements a sliding window limiter to curb rapid sends.
@@ -644,6 +593,10 @@ func RegisterChatRoutes(router *gin.RouterGroup, repo *EventRepository, hub *Cha
 type ChatHTTPHandler struct {
 	repo *EventRepository
 	hub  *ChatHub
+}
+
+func (h *ChatHTTPHandler) services() *ChatServices {
+	return &ChatServices{repo: h.repo, hub: h.hub}
 }
 
 type createConversationRequest struct {
@@ -1064,7 +1017,7 @@ func (h *ChatHTTPHandler) approveJoin(c *gin.Context) {
 	ctx, cancel := context.WithTimeout(c.Request.Context(), requestTimeout)
 	defer cancel()
 
-	req, err := h.repo.ApproveJoinRequest(ctx, eventID, userID, claims.UserID)
+	view, conversationID, err := h.services().ApproveJoin(ctx, claims.UserID, eventID, userID, true)
 	if err != nil {
 		switch {
 		case errors.Is(err, ErrEventNotFound):
@@ -1080,84 +1033,10 @@ func (h *ChatHTTPHandler) approveJoin(c *gin.Context) {
 		}
 		return
 	}
-	if err := h.repo.ResolveJoinRequestNotifications(
-		ctx,
-		eventID,
-		req.ID,
-		NotificationActionResolved,
-		NotificationReasonRequestApproved,
-	); err != nil {
-		log.Printf("notifications: resolve approved join request %d failed: %v", req.ID, err)
-	}
-
-	event, err := h.repo.GetEventByID(ctx, eventID)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load event"})
-		return
-	}
-
-	var convo *Conversation
-	if event.GroupType == "Single" {
-		convo, err = h.repo.findUserConversationForEventPublic(ctx, eventID, userID)
-	} else {
-		convo, err = h.repo.GetConversationByEventID(ctx, eventID)
-	}
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load conversation"})
-		return
-	}
-
-	view, err := h.buildJoinRequestView(ctx, req)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load requester"})
-		return
-	}
-
-	h.hub.NotifyMembership(convo.ID, userID, "added")
-	if event.GroupType == "Single" && event.UserID != userID {
-		// The host is already a member in DB; emit membership so host sockets
-		// subscribe immediately to the newly created private conversation.
-		h.hub.NotifyMembership(convo.ID, event.UserID, "added")
-	}
-	if event.GroupType == "Single" {
-		if err := h.emitApprovedIntroMessage(ctx, convo.ID, userID, req.Message); err != nil {
-			log.Printf("emit approved intro message failed: %v", err)
-		}
-	}
-	if event.GroupType == "Group" {
-		h.hub.emitJoinRequestEvent(convo.ID, "approved", view)
-	}
-	if err := h.postJoinAnnouncement(ctx, convo.ID, view); err != nil {
-		log.Printf("post join announcement failed: %v", err)
-	}
-
-	// The approver already read the requester's intro (it was the join
-	// request they just accepted) and triggered the announcement, so advance
-	// their read cursor past both. Otherwise the conversation surfaces as
-	// unread in their inbox for content they authored the decision on.
-	if latest, err := h.repo.ListMessages(ctx, convo.ID, 1, 0); err != nil {
-		log.Printf("load latest message after approval failed: %v", err)
-	} else if len(latest) > 0 {
-		if err := h.repo.UpdateReadState(ctx, convo.ID, claims.UserID, latest[0].ID); err != nil {
-			log.Printf("update read state after approval failed: %v", err)
-		}
-	}
-
-	// Push: notify the requester they were approved
-	approvedData := map[string]string{
-		"type":           NotificationTypeJoinRequestApproved,
-		"eventId":        strconv.FormatInt(eventID, 10),
-		"conversationId": strconv.FormatInt(convo.ID, 10),
-		"joinRequestId":  strconv.FormatInt(req.ID, 10),
-		"title":          event.Title,
-		"body":           notificationPushBody(NotificationTypeJoinRequestApproved, event.Title, ""),
-	}
-	setPayloadIfPresent(approvedData, "coverKey", event.CoverKey)
-	h.hub.recordAndSendPushToUser(userID, approvedData)
 
 	c.JSON(http.StatusOK, gin.H{
 		"request":        view,
-		"conversationId": convo.ID,
+		"conversationId": conversationID,
 	})
 }
 
@@ -1195,7 +1074,7 @@ func (h *ChatHTTPHandler) denyJoin(c *gin.Context) {
 	ctx, cancel := context.WithTimeout(c.Request.Context(), requestTimeout)
 	defer cancel()
 
-	req, err := h.repo.DenyJoinRequest(ctx, eventID, userID, claims.UserID)
+	view, err := h.services().DenyJoin(ctx, claims.UserID, eventID, userID)
 	if err != nil {
 		switch {
 		case errors.Is(err, ErrEventNotFound):
@@ -1209,44 +1088,6 @@ func (h *ChatHTTPHandler) denyJoin(c *gin.Context) {
 		}
 		return
 	}
-	if err := h.repo.ResolveJoinRequestNotifications(
-		ctx,
-		eventID,
-		req.ID,
-		NotificationActionResolved,
-		NotificationReasonRequestDenied,
-	); err != nil {
-		log.Printf("notifications: resolve denied join request %d failed: %v", req.ID, err)
-	}
-
-	view, err := h.buildJoinRequestView(ctx, req)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load requester"})
-		return
-	}
-
-	convo, err := h.repo.GetConversationByEventID(ctx, eventID)
-	if err == nil {
-		h.hub.emitJoinRequestEvent(convo.ID, "denied", view)
-	}
-
-	// Push: notify the requester they were denied
-	event, _ := h.repo.GetEventByID(ctx, eventID)
-	eventTitle := ""
-	eventCoverKey := ""
-	if event != nil {
-		eventTitle = event.Title
-		eventCoverKey = event.CoverKey
-	}
-	deniedData := map[string]string{
-		"type":          NotificationTypeJoinRequestDenied,
-		"eventId":       strconv.FormatInt(eventID, 10),
-		"joinRequestId": strconv.FormatInt(req.ID, 10),
-		"title":         eventTitle,
-		"body":          notificationPushBody(NotificationTypeJoinRequestDenied, eventTitle, ""),
-	}
-	setPayloadIfPresent(deniedData, "coverKey", eventCoverKey)
-	h.hub.recordAndSendPushToUser(userID, deniedData)
 
 	c.JSON(http.StatusOK, joinRequestResponse{Request: view})
 }
@@ -1631,62 +1472,6 @@ func mapJoinRequestPayload(view JoinRequestView) joinRequestPayload {
 			Avatar: view.Requester.Avatar,
 		},
 	}
-}
-
-func (h *ChatHTTPHandler) buildJoinRequestView(ctx context.Context, req *ConversationJoinRequest) (JoinRequestView, error) {
-	user, err := h.repo.GetUserByID(ctx, req.UserID)
-	if err != nil {
-		return JoinRequestView{}, err
-	}
-	return JoinRequestView{
-		ConversationJoinRequest: *req,
-		Requester: ConversationParticipant{
-			ID:     user.ID,
-			Name:   user.Name,
-			Avatar: user.Avatar,
-		},
-	}, nil
-}
-
-func (h *ChatHTTPHandler) postJoinAnnouncement(ctx context.Context, conversationID int64, view JoinRequestView) error {
-	msgBody := fmt.Sprintf("%s joined the plan", view.Requester.Name)
-	msg, err := h.repo.CreateMessage(ctx, CreateMessageParams{
-		ConversationID: conversationID,
-		SenderID:       view.UserID,
-		Body:           msgBody,
-		DeliveryStatus: "sent",
-		Kind:           MessageKindSystem,
-	})
-	if err != nil {
-		return err
-	}
-	h.hub.emitChatMessage(msg, "")
-	return nil
-}
-
-func (h *ChatHTTPHandler) emitApprovedIntroMessage(ctx context.Context, conversationID, senderID int64, intro string) error {
-	trimmed := strings.TrimSpace(intro)
-	if trimmed == "" {
-		return nil
-	}
-
-	// Intro text is persisted during approval; emit the latest persisted row so
-	// connected clients see it immediately without a manual refresh.
-	messages, err := h.repo.ListMessages(ctx, conversationID, 1, 0)
-	if err != nil {
-		return err
-	}
-	if len(messages) == 0 {
-		return nil
-	}
-
-	latest := messages[0]
-	if latest.SenderID != senderID || strings.TrimSpace(latest.Body) != trimmed {
-		return nil
-	}
-
-	h.hub.emitChatMessage(&latest, "")
-	return nil
 }
 
 type listEventConversationsResponse struct {
