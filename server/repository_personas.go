@@ -354,6 +354,15 @@ func (r *EventRepository) ManagedPersona(ctx context.Context, managerID, persona
 	return &persona, nil
 }
 
+// IsManagedPersona reports whether any operator actively manages the account.
+func (r *EventRepository) IsManagedPersona(ctx context.Context, userID int64) (bool, error) {
+	var managed bool
+	if err := r.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM managed_personas WHERE persona_user_id = ? AND retired_at IS NULL);`, userID).Scan(&managed); err != nil {
+		return false, fmt.Errorf("check managed persona: %w", err)
+	}
+	return managed, nil
+}
+
 // ListPersonas returns the operator's active personas in account order.
 func (r *EventRepository) ListPersonas(ctx context.Context, managerID int64) ([]PersonaSummary, error) {
 	events, err := r.ListPersonaEvents(ctx, managerID, time.Now())

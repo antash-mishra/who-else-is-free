@@ -306,3 +306,93 @@ func TestAdminSafetyLogsNoReason(t *testing.T) {
 		})
 	}
 }
+
+// deleteOwnAccount is the app's DELETE /api/profile, signed in as userID.
+func (env *adminTestEnv) deleteOwnAccount(t *testing.T, userID int64) *httptest.ResponseRecorder {
+	t.Helper()
+	user, err := env.repo.GetUserByID(t.Context(), userID)
+	if err != nil {
+		t.Fatalf("user: %v", err)
+	}
+	token, _, err := env.auth.signer.issue(user.ID, user.Email)
+	if err != nil {
+		t.Fatalf("app session: %v", err)
+	}
+	req := httptest.NewRequest(http.MethodDelete, "/api/profile", nil)
+	req.Host = "api.example"
+	req.Header.Set("Authorization", "Bearer "+token)
+	rec := httptest.NewRecorder()
+	env.handler.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestDeleteProfileRejectedForPersona(t *testing.T) {
+	// The protection doesn't depend on which operator manages the account.
+	linked := func(t *testing.T, env *adminTestEnv) int64 {
+		user, err := env.repo.CreateUserWithPassword(t.Context(), "Linked", "linked@example.test", "x")
+		if err != nil {
+			t.Fatalf("user: %v", err)
+		}
+		other := seedNotificationActionUser(t, env.repo, "other")
+		if err := env.repo.LinkLegacyPersona(t.Context(), other, user.ID, "Dublin"); err != nil {
+			t.Fatalf("link: %v", err)
+		}
+		return user.ID
+	}
+	created := func(t *testing.T, env *adminTestEnv) int64 {
+		return mustCreatePersona(t, env.repo, env.adminID, "Dublin").ID
+	}
+	for name, persona := range map[string]func(*testing.T, *adminTestEnv) int64{"created": created, "linked": linked} {
+		t.Run(name, func(t *testing.T) {
+			env := setupAdminTestEnv(t)
+			id := persona(t, env)
+			mustCreatePlan(t, env.repo, id, "Group", "Persona plan", futureStart())
+
+			rec := env.deleteOwnAccount(t, id)
+			expectCode(t, "delete", rec, http.StatusConflict, "managed_persona")
+			expectError(t, "delete", rec, http.StatusConflict, "This account is managed by the weif team and can't be deleted here.")
+			if countRows(t, env.repo, `SELECT COUNT(*) FROM users WHERE id = ?`, id) != 1 {
+				t.Error("user was deleted")
+			}
+			if countRows(t, env.repo, `SELECT COUNT(*) FROM events WHERE user_id = ?`, id) != 1 {
+				t.Error("plan was deleted")
+			}
+		})
+	}
+}
+
+func TestDeleteProfileUnchangedForRegularUser(t *testing.T) {
+	for _, state := range []string{"never a persona", "retired persona"} {
+		t.Run(state, func(t *testing.T) {
+			env := setupAdminTestEnv(t)
+			user, err := env.repo.GetUserByEmail(t.Context(), memberTestEmail)
+			if err != nil {
+				t.Fatalf("member: %v", err)
+			}
+			if state == "retired persona" {
+				if err := env.repo.LinkLegacyPersona(t.Context(), env.adminID, user.ID, "Dublin"); err != nil {
+					t.Fatalf("link: %v", err)
+				}
+				if _, err := env.repo.db.ExecContext(t.Context(), `UPDATE managed_personas SET retired_at = CURRENT_TIMESTAMP WHERE persona_user_id = ?`, user.ID); err != nil {
+					t.Fatalf("retire: %v", err)
+				}
+			}
+			expectStatus(t, "delete", env.deleteOwnAccount(t, user.ID), http.StatusOK)
+			if countRows(t, env.repo, `SELECT COUNT(*) FROM users WHERE id = ?`, user.ID) != 0 {
+				t.Error("user remains")
+			}
+		})
+	}
+}
+
+func TestDeleteProfileKeepsAccountWhenPersonaCheckFails(t *testing.T) {
+	env := setupAdminTestEnv(t)
+	id := mustCreatePersona(t, env.repo, env.adminID, "Dublin").ID
+	if _, err := env.repo.db.ExecContext(t.Context(), `DROP TABLE managed_personas`); err != nil {
+		t.Fatalf("break the check: %v", err)
+	}
+	expectStatus(t, "delete", env.deleteOwnAccount(t, id), http.StatusInternalServerError)
+	if countRows(t, env.repo, `SELECT COUNT(*) FROM users WHERE id = ?`, id) != 1 {
+		t.Error("user was deleted")
+	}
+}
