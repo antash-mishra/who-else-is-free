@@ -17,9 +17,10 @@ import (
 // The dashboard's actions as a persona. Each checks that the operator runs the
 // plan's host, acts through ChatServices like the app, then writes an audit row.
 
+// The limits on the text an operator writes: a message or a report reason.
 const (
-	personaMessageMaxLength    = 2000
-	personaMessageMaxBodyBytes = 32 << 10 // room for the longest message in escaped JSON
+	personaTextMaxLength    = 2000
+	personaTextMaxBodyBytes = 32 << 10 // room for the longest text in escaped JSON
 )
 
 type RequestDecidedResponse struct {
@@ -56,21 +57,14 @@ func (h *AdminPersonasHandler) decide(
 	c *gin.Context, action string,
 	run func(ctx context.Context, hostID, eventID, userID int64) (JoinRequestView, error),
 ) {
-	eventID, eventErr := strconv.ParseInt(c.Param("id"), 10, 64)
-	userID, userErr := strconv.ParseInt(c.Param("userId"), 10, 64)
-	if eventErr != nil || userErr != nil {
-		h.fail(c, ErrNotManaged)
+	eventID, userID, ok := h.planPersonIDs(c)
+	if !ok {
 		return
 	}
 	ctx, cancel := actionContext(c)
 	defer cancel()
-	event, host, err := h.repo.PersonaPlan(ctx, c.GetInt64(adminUserIDKey), eventID)
-	if err != nil {
-		h.fail(c, err)
-		return
-	}
-	if isEventPast(event, time.Now()) {
-		failEnded(c)
+	host, ok := h.upcomingPlanHost(ctx, c, eventID)
+	if !ok {
 		return
 	}
 	view, err := run(ctx, host.ID, eventID, userID)
@@ -98,18 +92,8 @@ func (h *AdminPersonasHandler) send(c *gin.Context) {
 	var payload struct {
 		Body string `json:"body"`
 	}
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, personaMessageMaxBodyBytes)
-	if err := c.ShouldBindJSON(&payload); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "The message couldn't be read. Shorten it and try again."})
-		return
-	}
-	body := strings.TrimSpace(payload.Body)
-	if body == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Write a message first."})
-		return
-	}
-	if utf8.RuneCountInString(body) > personaMessageMaxLength {
-		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("Keep the message to %d characters or fewer.", personaMessageMaxLength)})
+	body, ok := readPersonaText(c, &payload, &payload.Body, textWording{noun: "message", empty: "Write a message first."})
+	if !ok {
 		return
 	}
 	conversationID, err := strconv.ParseInt(c.Param("id"), 10, 64)
@@ -144,13 +128,68 @@ func (h *AdminPersonasHandler) send(c *gin.Context) {
 	}})
 }
 
+// planPersonIDs reads :id and :userId, answering 404 when either is bad.
+func (h *AdminPersonasHandler) planPersonIDs(c *gin.Context) (eventID, userID int64, ok bool) {
+	eventID, eventErr := strconv.ParseInt(c.Param("id"), 10, 64)
+	userID, userErr := strconv.ParseInt(c.Param("userId"), 10, 64)
+	if eventErr != nil || userErr != nil {
+		h.fail(c, ErrNotManaged)
+		return 0, 0, false
+	}
+	return eventID, userID, true
+}
+
+// upcomingPlanHost is the persona hosting the plan. It answers the request
+// itself when the operator doesn't run the host or the plan has started.
+func (h *AdminPersonasHandler) upcomingPlanHost(ctx context.Context, c *gin.Context, eventID int64) (*Persona, bool) {
+	event, host, err := h.repo.PersonaPlan(ctx, c.GetInt64(adminUserIDKey), eventID)
+	if err != nil {
+		h.fail(c, err)
+		return nil, false
+	}
+	if isEventPast(event, time.Now()) {
+		failEnded(c)
+		return nil, false
+	}
+	return host, true
+}
+
+// textWording is how readPersonaText's refusals name the text.
+type textWording struct {
+	noun  string // "message"
+	empty string
+}
+
+// readPersonaText binds the request into payload and returns *text, one of its
+// fields, trimmed. It answers the request itself when the text is unusable.
+func readPersonaText(c *gin.Context, payload any, text *string, wording textWording) (string, bool) {
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, personaTextMaxBodyBytes)
+	if err := c.ShouldBindJSON(payload); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("The %s couldn't be read. Shorten it and try again.", wording.noun)})
+		return "", false
+	}
+	trimmed := strings.TrimSpace(*text)
+	if trimmed == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": wording.empty})
+		return "", false
+	}
+	if utf8.RuneCountInString(trimmed) > personaTextMaxLength {
+		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("Keep the %s to %d characters or fewer.", wording.noun, personaTextMaxLength)})
+		return "", false
+	}
+	return trimmed, true
+}
+
 func failEnded(c *gin.Context) {
 	c.JSON(http.StatusGone, gin.H{"code": "event_ended", "error": "This plan has ended."})
 }
 
 // audit runs after the action, which can't be undone, so a failure is logged
 // with the ids the row would have held instead of being reported as a failed action.
+// It gets its own deadline, since a slow action can use up ctx's.
 func (h *AdminPersonasHandler) audit(ctx context.Context, c *gin.Context, personaID int64, action string, targetID int64) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), requestTimeout)
+	defer cancel()
 	adminID := c.GetInt64(adminUserIDKey)
 	if err := h.repo.InsertAdminAudit(ctx, adminID, personaID, action, &targetID); err != nil {
 		log.Printf("admin personas: audit row lost: admin %d, persona %d, %s, target %d: %v", adminID, personaID, action, targetID, err)

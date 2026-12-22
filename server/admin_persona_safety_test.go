@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -11,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/gin-gonic/gin"
 )
 
 const reportReason = "Sent me abusive messages"
@@ -174,7 +177,27 @@ func TestAdminReportReasonLimits(t *testing.T) {
 		t.Error("a refused reason saved a report or a block")
 	}
 
-	expectStatus(t, "longest", env.report(t, eventID, env.memberID, strings.Repeat("😀", 2000)), http.StatusCreated)
+	// The longest reason at its largest on the wire: every emoji as two escapes.
+	escaped := json.RawMessage(`{"reason":"` + strings.Repeat(`\ud83d\ude00`, 2000) + `"}`)
+	rec := env.act(t, fmt.Sprintf("/events/%d/users/%d/report-block", eventID, env.memberID), escaped)
+	expectStatus(t, "longest", rec, http.StatusCreated)
+	if n := countRows(t, env.repo, `SELECT COUNT(*) FROM event_reports WHERE reason = ?`, strings.Repeat("😀", 2000)); n != 1 {
+		t.Error("the longest reason wasn't stored whole")
+	}
+}
+
+// A slow action can use up its deadline before its audit row is written.
+func TestAdminAuditOutlivesTheActionDeadline(t *testing.T) {
+	env := newPersonaActionsEnv(t)
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Set(adminUserIDKey, env.adminID)
+	ctx, cancel := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
+	defer cancel()
+
+	NewAdminPersonasHandler(env.repo, nil).audit(ctx, c, env.hostID, auditReportBlock, env.memberID)
+	if env.audited(t, "report_block", env.memberID) != 1 {
+		t.Error("no audit row")
+	}
 }
 
 func TestAdminDeletePlan(t *testing.T) {
