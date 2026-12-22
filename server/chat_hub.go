@@ -28,7 +28,7 @@ type ChatHub struct {
 	broadcast     chan chatBroadcast                 // queue of conversation payloads to fan back out
 	membership    chan membershipUpdate              // join/leave notifications from the HTTP layer
 	presence      chan presenceUpdate                // presence updates from readPump goroutines
-	pings         chan *ChatClient                   // sockets waiting for a pong
+	replies       chan clientReply                   // answers to one socket from its readPump goroutine
 	direct        chan userDirectMessage             // per-user frames (inbox notifications, join requests) from HTTP/push goroutines
 	subscriptions map[int64]map[*ChatClient]struct{} // conversationID -> live clients in that room
 	clientsByUser map[int64]map[*ChatClient]struct{} // userID -> live sockets for that user
@@ -55,6 +55,12 @@ type membershipUpdate struct {
 type presenceUpdate struct {
 	userID               int64
 	activeConversationID int64 // 0 means cleared
+}
+
+// clientReply is a frame for the one socket that asked for it.
+type clientReply struct {
+	client  *ChatClient
+	payload []byte
 }
 
 // userDirectMessage is a frame addressed to every live socket of one user,
@@ -160,7 +166,7 @@ func NewChatHub(repo *EventRepository, signer *tokenSigner, pushSender PushSende
 		broadcast:     make(chan chatBroadcast),
 		membership:    make(chan membershipUpdate, 16),
 		presence:      make(chan presenceUpdate, 16),
-		pings:         make(chan *ChatClient, 16),
+		replies:       make(chan clientReply, 16),
 		direct:        make(chan userDirectMessage, 64),
 		subscriptions: make(map[int64]map[*ChatClient]struct{}),
 		clientsByUser: make(map[int64]map[*ChatClient]struct{}),
@@ -205,12 +211,12 @@ func (h *ChatHub) Run() {
 			h.applyMembershipUpdate(update)
 		case p := <-h.presence:
 			h.setActiveConversation(p.userID, p.activeConversationID)
-		case client := <-h.pings:
-			// Answered here because only this goroutine knows whether the send
-			// channel is still open. A full buffer skips the pong.
-			if h.isAttached(client) {
+		case reply := <-h.replies:
+			// Sent from here because only this goroutine knows whether the send
+			// channel is still open. A full buffer skips the reply.
+			if h.isAttached(reply.client) {
 				select {
-				case client.send <- []byte(`{"type":"pong"}`):
+				case reply.client.send <- reply.payload:
 				default:
 				}
 			}
@@ -534,7 +540,7 @@ func (c *ChatClient) readPump() {
 		case "message:send":
 			c.handleSend(inbound)
 		case "ping":
-			c.hub.pings <- c
+			c.reply(`{"type":"pong"}`)
 		case "presence:active_conversation":
 			c.hub.presence <- presenceUpdate{
 				userID:               c.userID,
@@ -579,6 +585,11 @@ func (c *ChatClient) writePump() {
 	}
 }
 
+// reply answers this socket through the hub, which alone sends on c.send.
+func (c *ChatClient) reply(payload string) {
+	c.hub.replies <- clientReply{client: c, payload: []byte(payload)}
+}
+
 // handleSend validates membership, stores, and broadcasts a message.
 func (c *ChatClient) handleSend(inbound inboundEnvelope) {
 	if inbound.ConversationID == 0 || strings.TrimSpace(inbound.Body) == "" {
@@ -587,7 +598,7 @@ func (c *ChatClient) handleSend(inbound inboundEnvelope) {
 	now := time.Now()
 	if !c.allowMessage(now) {
 		log.Printf("user %d exceeded message rate limit", c.userID)
-		c.send <- []byte(`{"type":"system:error","code":"rate_limited"}`)
+		c.reply(`{"type":"system:error","code":"rate_limited"}`)
 		return
 	}
 

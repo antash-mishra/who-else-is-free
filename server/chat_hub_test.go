@@ -192,11 +192,20 @@ func TestSlowSocketLeavesEveryChatAtOnce(t *testing.T) {
 	}
 }
 
-// The read goroutine may answer a ping after the hub dropped the socket, or
+// The read goroutine may have to answer after the hub dropped the socket, or
 // while its buffer is full.
-func TestPingFromSlowOrDroppedSocket(t *testing.T) {
-	for name, dropped := range map[string]bool{"slow": false, "dropped": true} {
-		t.Run(name, func(t *testing.T) {
+func TestReplyToSlowOrDroppedSocket(t *testing.T) {
+	ping := map[string]any{"type": "ping"}
+	overLimit := map[string]any{"type": "message:send", "conversationId": 1, "body": "One too many"}
+	for _, tc := range []struct {
+		name    string
+		frame   map[string]any
+		dropped bool
+	}{
+		{"ping slow", ping, false}, {"ping dropped", ping, true},
+		{"rate limit slow", overLimit, false}, {"rate limit dropped", overLimit, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			conns := make(chan *websocket.Conn, 1)
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				conn, err := upgrader.Upgrade(w, r, nil)
@@ -214,7 +223,10 @@ func TestPingFromSlowOrDroppedSocket(t *testing.T) {
 
 			hub := NewChatHub(nil, nil, nil)
 			client := slowClient(hub, <-conns)
-			if dropped {
+			for range messageRateLimit {
+				client.messageHistory = append(client.messageHistory, time.Now())
+			}
+			if tc.dropped {
 				hub.pushToConversation(1, []byte("hello"))
 			}
 			go hub.Run()
@@ -224,8 +236,8 @@ func TestPingFromSlowOrDroppedSocket(t *testing.T) {
 				close(done)
 			}()
 
-			if err := phone.WriteJSON(map[string]string{"type": "ping"}); err != nil {
-				t.Fatalf("ping: %v", err)
+			if err := phone.WriteJSON(tc.frame); err != nil {
+				t.Fatalf("write: %v", err)
 			}
 			phone.Close()
 
@@ -246,6 +258,20 @@ func TestPingGetsPong(t *testing.T) {
 		t.Fatalf("ping: %v", err)
 	}
 	readFrame(t, host, "pong")
+}
+
+func TestTooManyMessagesGetsRateLimited(t *testing.T) {
+	env := newChatActionsEnv(t)
+	host := env.dial(t, env.hostToken)
+	// Messages to a chat the sender isn't in count too, and are never saved.
+	for range messageRateLimit + 1 {
+		if err := host.WriteJSON(map[string]any{"type": "message:send", "conversationId": 999999, "body": "Hello"}); err != nil {
+			t.Fatalf("send: %v", err)
+		}
+	}
+	if frame := readFrame(t, host, "system:error"); len(frame) != 2 || frame["code"] != "rate_limited" {
+		t.Errorf("frame = %v", frame)
+	}
 }
 
 // expectNoJoinRequestFrame reads up to the chat message "The end".
