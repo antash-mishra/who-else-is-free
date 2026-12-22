@@ -27,7 +27,7 @@ type ChatHub struct {
 	broadcast     chan chatBroadcast                 // queue of conversation payloads to fan back out
 	membership    chan membershipUpdate              // join/leave notifications from the HTTP layer
 	presence      chan presenceUpdate                // presence updates from readPump goroutines
-	direct        chan userDirectMessage             // per-user frames (inbox notifications) from HTTP/push goroutines
+	direct        chan userDirectMessage             // per-user frames (inbox notifications, join requests) from HTTP/push goroutines
 	subscriptions map[int64]map[*ChatClient]struct{} // conversationID -> live clients in that room
 	clientsByUser map[int64]map[*ChatClient]struct{} // userID -> live sockets for that user
 	activeConvos  map[int64]int64                    // userID -> activeConversationID (for push suppression)
@@ -194,7 +194,10 @@ func (h *ChatHub) Run() {
 				}
 			}
 		case msg := <-h.broadcast:
-			// Persisted message payloads are fanned out to every subscribed client.
+			// Persisted message payloads are fanned out to every subscribed client,
+			// after whatever was queued before them: select picks at random, and a
+			// new chat's first message must not overtake the "added" updates.
+			h.applyQueuedUpdates()
 			h.pushToConversation(msg.conversationID, msg.payload)
 		case update := <-h.membership:
 			// HTTP handlers report membership churn through this channel so the hub
@@ -210,6 +213,21 @@ func (h *ChatHub) Run() {
 			// Per-user frames (e.g. `notification:new`) are delivered to every
 			// live socket for that user, regardless of conversation membership.
 			h.pushToUser(m.userID, m.payload)
+		}
+	}
+}
+
+// applyQueuedUpdates handles the membership updates and per-user frames already
+// waiting, without blocking. Must run on the hub goroutine.
+func (h *ChatHub) applyQueuedUpdates() {
+	for {
+		select {
+		case update := <-h.membership:
+			h.applyMembershipUpdate(update)
+		case m := <-h.direct:
+			h.pushToUser(m.userID, m.payload)
+		default:
+			return
 		}
 	}
 }
@@ -867,7 +885,7 @@ func (h *ChatHTTPHandler) requestJoin(c *gin.Context) {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "chat conversation missing for event"})
 			return
 		}
-		h.hub.emitJoinRequestEvent(convo.ID, "created", view)
+		h.hub.emitJoinRequestEvent(event.UserID, convo.ID, "created", view)
 
 		// Push: notify host about new join request (includes conversation context).
 		data := map[string]string{
@@ -1232,7 +1250,9 @@ func (h *ChatHub) emitChatMessage(msg *Message, tempID string) {
 	h.broadcast <- chatBroadcast{conversationID: msg.ConversationID, payload: payload}
 }
 
-func (h *ChatHub) emitJoinRequestEvent(conversationID int64, action string, view JoinRequestView) {
+// emitJoinRequestEvent tells the plan's host about a join request. Only the host
+// may see it: the frame carries the requester's name, photo and intro.
+func (h *ChatHub) emitJoinRequestEvent(hostID, conversationID int64, action string, view JoinRequestView) {
 	envelope := joinRequestEvent{
 		Type:           "conversation:join_request",
 		ConversationID: conversationID,
@@ -1244,7 +1264,7 @@ func (h *ChatHub) emitJoinRequestEvent(conversationID int64, action string, view
 		log.Printf("marshal join request event failed: %v", err)
 		return
 	}
-	h.broadcast <- chatBroadcast{conversationID: conversationID, payload: payload}
+	h.direct <- userDirectMessage{userID: hostID, payload: payload}
 }
 
 // sendPushForChatMessage sends push notifications to all conversation members

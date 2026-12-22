@@ -162,6 +162,10 @@ func TestEventReportsRebuildMigratesLegacyRows(t *testing.T) {
 		t.Fatalf("live row = event %v user %v subject %v %q %q", eventID, userID, subjectID, title.String, subjectName.String)
 	}
 
+	if n := countRows(t, repo, `SELECT count(*) FROM event_reports WHERE subject_intro IS NULL`); n != 2 {
+		t.Fatalf("%d legacy reports without an intro, want 2", n)
+	}
+
 	if n := countRows(t, repo, `SELECT count(*) FROM event_report_messages WHERE report_id = 1 AND body = 'legacy abuse'`); n != 1 {
 		t.Fatalf("legacy snapshot rows for the user message = %d, want exactly 1 after two Init runs", n)
 	}

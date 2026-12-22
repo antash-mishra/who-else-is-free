@@ -452,15 +452,28 @@ func (r *EventRepository) CreateJoinRequestWithSource(ctx context.Context, event
 }
 
 func (r *EventRepository) approveSingleJoinRequest(ctx context.Context, event *Event, userID, approverID int64) (*ConversationJoinRequest, error) {
-	if convo, err := r.findUserConversationForEvent(ctx, nil, event.ID, userID); err == nil && convo != nil {
-		return nil, ErrAlreadyConversationMember
-	} else if err != nil && !errors.Is(err, ErrConversationNotFound) {
-		return nil, err
-	}
-
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, fmt.Errorf("begin approve single join tx: %w", err)
+	}
+
+	// Checked in here so a block saved while the host accepts still counts.
+	blocked, err := areUsersBlocked(ctx, tx, event.UserID, userID)
+	if err != nil {
+		tx.Rollback()
+		return nil, err
+	}
+	if blocked {
+		tx.Rollback()
+		return nil, ErrUsersBlocked
+	}
+
+	if convo, err := r.findUserConversationForEvent(ctx, tx, event.ID, userID); err == nil && convo != nil {
+		tx.Rollback()
+		return nil, ErrAlreadyConversationMember
+	} else if err != nil && !errors.Is(err, ErrConversationNotFound) {
+		tx.Rollback()
+		return nil, err
 	}
 
 	req, err := scanJoinRequest(tx.QueryRowContext(ctx, selectPendingJoinRequest, event.ID, userID))
@@ -532,13 +545,6 @@ func (r *EventRepository) ApproveJoinRequest(ctx context.Context, eventID, userI
 	if event.UserID != approverID {
 		return nil, ErrNotEventHost
 	}
-	blocked, err := r.AreUsersBlocked(ctx, event.UserID, userID)
-	if err != nil {
-		return nil, err
-	}
-	if blocked {
-		return nil, ErrUsersBlocked
-	}
 
 	if event.GroupType == "Single" {
 		return r.approveSingleJoinRequest(ctx, event, userID, approverID)
@@ -549,17 +555,30 @@ func (r *EventRepository) ApproveJoinRequest(ctx context.Context, eventID, userI
 		return nil, err
 	}
 
-	isMember, err := r.IsConversationMember(ctx, convo.ID, userID)
-	if err != nil {
-		return nil, err
-	}
-	if isMember {
-		return nil, ErrAlreadyConversationMember
-	}
-
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, fmt.Errorf("begin approve join tx: %w", err)
+	}
+
+	// Checked in here so a block saved while the host accepts still counts.
+	blocked, err := areUsersBlocked(ctx, tx, event.UserID, userID)
+	if err != nil {
+		tx.Rollback()
+		return nil, err
+	}
+	if blocked {
+		tx.Rollback()
+		return nil, ErrUsersBlocked
+	}
+
+	isMember, err := isConversationMember(ctx, tx, convo.ID, userID)
+	if err != nil {
+		tx.Rollback()
+		return nil, err
+	}
+	if isMember {
+		tx.Rollback()
+		return nil, ErrAlreadyConversationMember
 	}
 
 	req, err := scanJoinRequest(tx.QueryRowContext(ctx, selectPendingJoinRequest, eventID, userID))
@@ -1053,8 +1072,12 @@ func (r *EventRepository) UpdateReadState(ctx context.Context, conversationID, u
 }
 
 func (r *EventRepository) IsConversationMember(ctx context.Context, conversationID, userID int64) (bool, error) {
+	return isConversationMember(ctx, r.db, conversationID, userID)
+}
+
+func isConversationMember(ctx context.Context, q rowQuery, conversationID, userID int64) (bool, error) {
 	var exists int
-	if err := r.db.QueryRowContext(ctx, checkConversationMembership, conversationID, userID).Scan(&exists); err != nil {
+	if err := q.QueryRowContext(ctx, checkConversationMembership, conversationID, userID).Scan(&exists); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return false, nil
 		}
