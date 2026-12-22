@@ -1,7 +1,7 @@
 // Turns the state in app.js into elements. Nothing here fetches or changes state.
 
 import { h, icon } from './dom.js';
-import { avatar, button, dialogTitle, firstName, formEnd, needsReply, timeAgo } from './parts.js';
+import { avatar, button, dialogTitle, firstName, formEnd, timeAgo, waitingCount } from './parts.js';
 import { plansView } from './plans.js';
 import { codeInbox, peopleView } from './people.js';
 import { SAFETY_DIALOGS } from './safety.js';
@@ -28,7 +28,7 @@ function navLink(state, view, href, label, count) {
 }
 
 function topBar(state) {
-  const waiting = (state.events || []).filter(needsReply).length;
+  const waiting = waitingCount(state.events);
   let sync = 'Updating…';
   if (state.syncFailed) sync = SYNC_FAILED;
   else if (state.lastSync) sync = `Updated ${timeAgo(state.lastSync)}`;

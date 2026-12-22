@@ -123,6 +123,8 @@ export const loadError = (title) =>
 export const needsReply = ({ pending_requests: requests, unread_messages: unread }) =>
   requests > 0 || unread > 0;
 
+export const waitingCount = (events) => (events || []).filter(needsReply).length;
+
 const waitingIcon = (name, label) =>
   h('span', { class: 'wa-sign', role: 'img', 'aria-label': label, title: label }, icon(name, 20));
 

@@ -1,13 +1,14 @@
 // weif admin: state, server calls and user actions. views.js draws the page.
 
 import { patch } from './dom.js';
-import { needsReply } from './parts.js';
+import { needsReply, waitingCount } from './parts.js';
 import { nameOf } from './people.js';
 import { hostOptions, openEvent, requestKey, visibleEvents } from './plans.js';
 import { REASON_MAX_LENGTH } from './safety.js';
 import { NOTE_MAX_LENGTH, page, SYNC_FAILED } from './views.js';
 
 const POLL_MS = 15000;
+const BACKGROUND_POLL_MS = 60000; // keeps the tab's count fresh while it is hidden
 const REQUEST_TIMEOUT_MS = 20000;
 const TOAST_MS = 2600;
 
@@ -64,7 +65,8 @@ function render() {
   if (messages && (messages !== before || follow)) messages.scrollTop = messages.scrollHeight;
 
   const titles = { plans: 'Plans', people: 'People', signin: 'Sign in' };
-  document.title = `${titles[state.view]} · weif admin`;
+  const waiting = waitingCount(state.events);
+  document.title = `${waiting ? `(${waiting}) ` : ''}${titles[state.view]} · weif admin`;
   markRead();
 }
 
@@ -293,15 +295,24 @@ async function show(...loads) {
 let pollTimer;
 let polling = false;
 
+const isVisible = () => document.visibilityState === 'visible';
+
+function schedulePoll() {
+  clearTimeout(pollTimer);
+  pollTimer = setTimeout(poll, isVisible() ? POLL_MS : BACKGROUND_POLL_MS);
+}
+
+/** Reloads what is on screen; a hidden tab only needs the plans, for its count. */
 async function poll() {
   clearTimeout(pollTimer);
-  if (polling || leaving || document.visibilityState !== 'visible') return;
+  if (polling || leaving) return;
+  const background = !isVisible();
   polling = true;
   let failed = true;
   try {
     const loads = [loadUser(), loadEvents()];
-    if (state.view === 'people' || !state.personas) loads.push(loadPersonas());
-    if (state.view === 'plans') loads.push(loadWorkspace());
+    if (!background && (state.view === 'people' || !state.personas)) loads.push(loadPersonas());
+    if (!background && state.view === 'plans') loads.push(loadWorkspace());
     const answered = await Promise.all(loads.map((load) => load.finally(tryRender)));
     failed = answered.includes(false);
   } catch (error) {
@@ -310,9 +321,10 @@ async function poll() {
     polling = false;
     if (!leaving) {
       // Scheduled before anything else can throw, so polling always goes on.
-      clearTimeout(pollTimer);
-      pollTimer = setTimeout(poll, POLL_MS);
-      showSync(failed);
+      schedulePoll();
+      // A missed background check isn't worth a warning; returning checks again.
+      if (!background || !failed) showSync(failed);
+      if (background && isVisible()) poll();
     }
   }
 }
@@ -938,7 +950,7 @@ function startDashboard() {
     setView(view, { push: false });
     if (view === 'plans' && !event) focusList();
   });
-  document.addEventListener('visibilitychange', poll);
+  document.addEventListener('visibilitychange', () => (isVisible() ? poll() : schedulePoll()));
   // The Details tab exists only while the side panel is hidden.
   window.matchMedia('(min-width: 1121px)').addEventListener('change', ({ matches }) => {
     if (!matches || state.tab !== 'details') return;
