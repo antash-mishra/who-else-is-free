@@ -136,9 +136,10 @@ func (s *ChatServices) ReportAndBlock(ctx context.Context, actorID, eventID, use
 	}
 
 	// Memberships are listed last, so an acceptance that slipped in before its
-	// request could be declined is removed too. The reported plan goes last: the
-	// report can only be sent again while the person is still in it.
-	s.declineRequestsToHost(ctx, actorID, userID)
+	// request could be declined is removed too. The reported plan goes last in
+	// both: the report can only be sent again while the person is still in that
+	// plan or waiting to join it.
+	s.declineRequestsToHost(ctx, actorID, userID, eventID)
 	s.removeFromHostPlans(ctx, actorID, userID, eventID)
 	s.removeFromHostPlans(ctx, userID, actorID, 0)
 	s.removeAfterReport(ctx, eventID, userID)
@@ -147,12 +148,16 @@ func (s *ChatServices) ReportAndBlock(ctx context.Context, actorID, eventID, use
 }
 
 // declineRequestsToHost declines requesterID's waiting requests to hostID's
-// plans. An ended plan's request is left alone: declining it would send a stale
-// push. Failures are logged and skipped: the block is already saved.
-func (s *ChatServices) declineRequestsToHost(ctx context.Context, hostID, requesterID int64) {
+// plans, lastEventID's after the others. An ended plan's request is left alone:
+// declining it would send a stale push. Failures are logged and skipped: the
+// block is already saved.
+func (s *ChatServices) declineRequestsToHost(ctx context.Context, hostID, requesterID, lastEventID int64) {
 	eventIDs, err := s.repo.ListHostPendingRequestEventIDs(ctx, hostID, requesterID)
 	if err != nil {
 		log.Printf("failed to list pending requests to host %d from user %d: %v", hostID, requesterID, err)
+	}
+	if i := slices.Index(eventIDs, lastEventID); i >= 0 {
+		eventIDs = append(slices.Delete(eventIDs, i, i+1), lastEventID)
 	}
 	for _, eventID := range eventIDs {
 		event, err := s.repo.GetEventByID(ctx, eventID)

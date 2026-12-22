@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -101,6 +102,41 @@ func TestJoinRequestFramesReachOnlyTheHost(t *testing.T) {
 				expectNoJoinRequestFrame(t, "accepted person", mia)
 			}
 		})
+	}
+}
+
+// Whether to push is decided outside the hub's goroutine, while sockets come and
+// go. The race detector fails this test if the two share a map without a lock.
+func TestPushCheckWhileSocketsChange(t *testing.T) {
+	env := newChatActionsEnv(t)
+	conversationID := conversationOf(t, env.repo, env.joinedPlan(t, "Group"), env.guestID)
+	sent := make(chan error, 1)
+	go func() {
+		for range 15 {
+			if _, err := env.services().SendChatMessage(context.Background(), env.hostID, conversationID, "Hello", ""); err != nil {
+				sent <- err
+				return
+			}
+		}
+		sent <- nil
+	}()
+
+	for {
+		guest := dialWS(t, env.apiTestEnv, env.guestAuth)
+		for _, active := range []int64{conversationID, 0, conversationID} {
+			if err := guest.WriteJSON(map[string]any{"type": "presence:active_conversation", "conversationId": active}); err != nil {
+				t.Fatalf("presence: %v", err)
+			}
+		}
+		guest.Close()
+		select {
+		case err := <-sent:
+			if err != nil {
+				t.Errorf("send: %v", err)
+			}
+			return
+		default:
+		}
 	}
 }
 

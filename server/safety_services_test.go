@@ -4,9 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"testing"
 	"time"
 
@@ -583,6 +585,38 @@ func TestReportRemovesReportedPlanLast(t *testing.T) {
 	}
 	if want := mustGroupConversation(t, env.repo, reported); last.conversationID != want {
 		t.Errorf("last removal is from chat %d, want %d", last.conversationID, want)
+	}
+}
+
+// The dashboard only accepts a retry while the person still waits to join the
+// reported plan, or is in it.
+func TestReportDeclinesReportedPlanLast(t *testing.T) {
+	env := newChatActionsEnv(t)
+	var plans []int64
+	for _, title := range []string{"Before", "Reported", "After"} {
+		eventID := mustCreatePlan(t, env.repo, env.hostID, "Group", title, time.Now().Add(48*time.Hour))
+		mustRequestJoin(t, env.repo, eventID, env.guestID, "Hi", "")
+		plans = append(plans, eventID)
+	}
+	// This hub isn't running, so its queue keeps the order of the declines.
+	hub := NewChatHub(env.repo, nil, env.push)
+
+	if _, _, err := (&ChatServices{repo: env.repo, hub: hub}).ReportAndBlock(t.Context(), env.hostID, plans[1], env.guestID, "Rude", true); err != nil {
+		t.Fatalf("report: %v", err)
+	}
+
+	var declined []int64
+	for len(hub.direct) > 0 {
+		var frame joinRequestEvent
+		if err := json.Unmarshal((<-hub.direct).payload, &frame); err != nil {
+			t.Fatalf("decode frame: %v", err)
+		}
+		if frame.Type == "conversation:join_request" {
+			declined = append(declined, frame.Request.EventID)
+		}
+	}
+	if want := []int64{plans[0], plans[2], plans[1]}; !slices.Equal(declined, want) {
+		t.Errorf("declined in order %v, want %v", declined, want)
 	}
 }
 

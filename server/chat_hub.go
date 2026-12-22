@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -31,6 +32,11 @@ type ChatHub struct {
 	subscriptions map[int64]map[*ChatClient]struct{} // conversationID -> live clients in that room
 	clientsByUser map[int64]map[*ChatClient]struct{} // userID -> live sockets for that user
 	activeConvos  map[int64]int64                    // userID -> activeConversationID (for push suppression)
+
+	// The maps belong to the Run goroutine. shouldSuppressPush also reads
+	// clientsByUser and activeConvos from push goroutines, so Run writes those
+	// two under this lock. Never hold it across a channel send or socket write.
+	presenceMu sync.RWMutex
 }
 
 // chatBroadcast represents a message that should be fanned out to listeners.
@@ -183,7 +189,7 @@ func (h *ChatHub) Run() {
 			h.detachClient(client)
 			// Clear presence if this was the last socket for the user.
 			if _, hasOther := h.clientsByUser[client.userID]; !hasOther {
-				delete(h.activeConvos, client.userID)
+				h.setActiveConversation(client.userID, 0)
 			}
 			for conversationID := range client.subscriptions {
 				if subs, ok := h.subscriptions[conversationID]; ok {
@@ -204,11 +210,7 @@ func (h *ChatHub) Run() {
 			// can update live sockets and emit `conversation:membership` events.
 			h.applyMembershipUpdate(update)
 		case p := <-h.presence:
-			if p.activeConversationID == 0 {
-				delete(h.activeConvos, p.userID)
-			} else {
-				h.activeConvos[p.userID] = p.activeConversationID
-			}
+			h.setActiveConversation(p.userID, p.activeConversationID)
 		case m := <-h.direct:
 			// Per-user frames (e.g. `notification:new`) are delivered to every
 			// live socket for that user, regardless of conversation membership.
@@ -232,7 +234,20 @@ func (h *ChatHub) applyQueuedUpdates() {
 	}
 }
 
+// setActiveConversation records the chat a user is viewing; 0 clears it.
+func (h *ChatHub) setActiveConversation(userID, conversationID int64) {
+	h.presenceMu.Lock()
+	defer h.presenceMu.Unlock()
+	if conversationID == 0 {
+		delete(h.activeConvos, userID)
+	} else {
+		h.activeConvos[userID] = conversationID
+	}
+}
+
 func (h *ChatHub) attachClient(client *ChatClient) {
+	h.presenceMu.Lock()
+	defer h.presenceMu.Unlock()
 	if _, ok := h.clientsByUser[client.userID]; !ok {
 		h.clientsByUser[client.userID] = make(map[*ChatClient]struct{})
 	}
@@ -240,6 +255,8 @@ func (h *ChatHub) attachClient(client *ChatClient) {
 }
 
 func (h *ChatHub) detachClient(client *ChatClient) {
+	h.presenceMu.Lock()
+	defer h.presenceMu.Unlock()
 	if peers, ok := h.clientsByUser[client.userID]; ok {
 		delete(peers, client)
 		if len(peers) == 0 {
@@ -368,8 +385,11 @@ func (h *ChatHub) applyMembershipUpdate(update membershipUpdate) {
 }
 
 // shouldSuppressPush returns true if the user has a live socket currently viewing
-// the given conversation, meaning a push notification would be redundant.
+// the given conversation, meaning a push notification would be redundant. Safe to
+// call from any goroutine.
 func (h *ChatHub) shouldSuppressPush(userID, conversationID int64) bool {
+	h.presenceMu.RLock()
+	defer h.presenceMu.RUnlock()
 	// Check if user has a live socket
 	if _, hasSocket := h.clientsByUser[userID]; !hasSocket {
 		return false
