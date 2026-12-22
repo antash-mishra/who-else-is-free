@@ -3,18 +3,16 @@ package main
 import (
 	"bytes"
 	"crypto/sha256"
-	"embed"
 	"fmt"
 	"net/http"
 	"time"
 
 	"github.com/gin-gonic/gin"
+
+	admin "weif-admin"
 )
 
 // The persona dashboard: plain HTML, CSS and ES modules with no build step.
-
-//go:embed admin_web
-var adminWebFiles embed.FS
 
 // registerAdminWebRoutes serves the dashboard's pages and files. The pages hold
 // no data, so they need no session; app.js sends signed-out visitors to /sign-in.
@@ -41,7 +39,7 @@ func registerAdminWebRoutes(r gin.IRouter) {
 }
 
 func serveAdminWebFile(name, contentType string) gin.HandlerFunc {
-	content, err := adminWebFiles.ReadFile("admin_web/" + name)
+	content, err := admin.Files.ReadFile(name)
 	if err != nil {
 		panic(err) // the file is embedded, so this is a wrong name in the code
 	}

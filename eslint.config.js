@@ -221,6 +221,24 @@ module.exports = tseslint.config(
     },
   },
   {
+    // Browser modules served as they are, so a missing import only fails at runtime.
+    files: ['apps/admin/**/*.js'],
+    languageOptions: {
+      globals: {
+        AbortSignal: 'readonly',
+        document: 'readonly',
+        navigator: 'readonly',
+        Node: 'readonly',
+        URL: 'readonly',
+        window: 'readonly',
+      },
+    },
+    rules: {
+      'no-undef': 'error',
+      'import/order': 'off',
+    },
+  },
+  {
     files: ['**/*.test.{ts,tsx}', 'jest.setup.ts'],
     languageOptions: {
       globals: testGlobals,

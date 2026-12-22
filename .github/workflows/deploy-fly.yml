@@ -4,6 +4,12 @@ on:
   push:
     branches:
       - main
+    # Only what ends up in the server image; app and docs changes don't redeploy it.
+    paths:
+      - 'server/**'
+      - 'apps/admin/**'
+      - '.dockerignore'
+      - '.github/workflows/deploy-fly.yml'
   workflow_dispatch:
 
 concurrency:
@@ -22,7 +28,6 @@ jobs:
         uses: superfly/flyctl-actions/setup-flyctl@master
 
       - name: Deploy to Fly
-        working-directory: server
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
-        run: flyctl deploy --remote-only --build-arg GEOIP_EDITION=$(date -u +%Y-%m)
+        run: flyctl deploy --config server/fly.toml --remote-only --build-arg GEOIP_EDITION=$(date -u +%Y-%m)

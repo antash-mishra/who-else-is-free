@@ -485,8 +485,11 @@ One emulator is a shared device, so verify changes sequentially, never call `mob
 - Run `cd server && go test ./...` after backend changes.
 - Keep endpoint behavior and payload shape documented in frontend mappers when they are introduced.
 - Notification push and inbox text is owned server-side by `notificationCopyFor` in `server/notification_payloads.go`. New copy changes must update that contract and its push/inbox tests together. Single rows render stored bodies verbatim; collapsed join groups use structured `payload.senderName` first and retain body parsing only for legacy rows.
+- Repository layout and the plan for the website and the Expo app: `docs/monorepo.md`. The server
+  bundles `apps/admin` through a `replace` in `server/go.mod`, so its image is built from the
+  repository root: `fly deploy --config server/fly.toml`, never `cd server && fly deploy`.
 - Persona dashboard (`docs/persona-dashboard.md`): a separate Gin engine chosen by hostname
-  (`ADMIN_HOST`, unset = off; `server/admin_host.go`), pages in `server/admin_web/` (plain JS, embedded,
+  (`ADMIN_HOST`, unset = off; `server/admin_host.go`), pages in `apps/admin/` (plain JS, embedded,
   no build step). Register its routes on the admin engine only, never on the public router, and keep
   persona data (`managed_personas`) out of every public response. Admin handlers never log emails, codes,
   message text or reasons, and never return a member's or requester's age or gender. An account the
