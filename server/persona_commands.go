@@ -270,6 +270,17 @@ var seedPlans = []seedPlan{
 		location: "Old Market Square", description: "Four stalls, small portions, lots of sharing.",
 		coverKey: "food-drinks-brunch-1", startsIn: 5 * 24 * time.Hour,
 	},
+	{
+		host: 0, title: "Picnic in the park", groupType: "Group",
+		location: "City Park, East Gate", description: "Bring a blanket and something to share.",
+		coverKey: "social-picnic-1", startsIn: 6 * 24 * time.Hour,
+		pending: []seedRequest{
+			{guest: "asha", intro: "I make a very good lemon cake and I'm happy to bring it. I moved here two months ago and would love to meet a few people outside work."},
+			{guest: "tom", intro: "Count me in!", fromShare: true},
+			{guest: "lena"},
+			{guest: "omar", intro: "Can I bring my dog? He is small and very friendly."},
+		},
+	},
 }
 
 // expectedSeedCounts is what a complete seed holds.

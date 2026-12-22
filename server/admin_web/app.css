@@ -664,7 +664,7 @@ h2:focus-visible,
 
 /* Requests */
 .ad-requests {
-  padding: 8px 24px 24px;
+  padding: 20px 24px 24px;
 }
 .ad-request {
   padding: 16px 0;
@@ -681,6 +681,7 @@ h2:focus-visible,
   border-bottom: 0;
 }
 .ad-request .n {
+  margin: 0;
   font-size: 15px;
   line-height: 20px;
   font-weight: 600;
@@ -690,20 +691,14 @@ h2:focus-visible,
   line-height: 18px;
   color: var(--ad-muted);
 }
-.ad-request .m .src {
-  color: var(--ad-row);
-}
 .ad-request .intro {
+  margin: 8px 0 0;
+  max-width: 560px;
   overflow-wrap: anywhere;
   white-space: pre-line;
-  margin-top: 12px;
-  background: var(--ad-input);
-  border-radius: 16px;
-  padding: 8px 12px;
-  width: fit-content;
   font-size: 15px;
   line-height: 21px;
-  max-width: 520px;
+  color: var(--ad-row);
 }
 
 /* Chat */
@@ -1590,7 +1585,7 @@ h2:focus-visible,
   }
 
   .ad-requests {
-    padding: 0 16px 16px;
+    padding: 16px;
   }
   .ad-request {
     grid-template-columns: 32px minmax(0, 1fr);

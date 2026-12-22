@@ -14,6 +14,7 @@ import {
   needsReply,
   planTime,
   planType,
+  plural,
   timeAgo,
   waitingIcons,
 } from './parts.js';
@@ -148,6 +149,11 @@ function requestsBody(state, { event, requests }) {
   return h(
     'div',
     { class: 'ad-requests' },
+    h(
+      'h2',
+      { class: 'ad-h', key: 'count' },
+      `${plural(requests.length, 'person wants', 'people want')} to join`,
+    ),
     requests.map((request) =>
       h(
         'article',
@@ -156,14 +162,16 @@ function requestsBody(state, { event, requests }) {
         h(
           'div',
           {},
-          h('div', { class: 'n' }, nameOf(state, request.user)),
+          h('h3', { class: 'n' }, nameOf(state, request.user)),
           h(
             'div',
             { class: 'm' },
-            `Asked ${timeAgo(request.created_at)}`,
-            request.from_share && [' · ', h('span', { class: 'src' }, 'from a shared link')],
+            joinParts(
+              `Asked ${timeAgo(request.created_at)}`,
+              request.from_share && 'from a shared link',
+            ),
           ),
-          request.message && h('div', { class: 'intro' }, request.message),
+          request.message && h('p', { class: 'intro' }, request.message),
         ),
       ),
     ),
