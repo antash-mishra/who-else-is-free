@@ -341,6 +341,9 @@ func TestAPIIntegration(t *testing.T) {
 		if payload.Categories[0].Key != coverCatalog[0].Category {
 			t.Fatalf("expected first category %q, got %q", coverCatalog[0].Category, payload.Categories[0].Key)
 		}
+		if entries, err := os.ReadDir(coverAssetsDir()); err != nil || len(entries) == 0 {
+			t.Skip("catalog covers are not downloaded")
+		}
 		staticResp, err := http.Get(payload.Data[0].URL)
 		if err != nil {
 			t.Fatalf("fetch static cover: %v", err)

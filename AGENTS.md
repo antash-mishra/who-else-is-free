@@ -47,6 +47,9 @@ Read `report/shared-components-refactor-guide.md` before adding or refactoring U
 - Check formatting: `npm run format:check`
 - Backend server: `cd server && go run .`
 - Backend tests: `cd server && go test ./...`
+- `.github/workflows/tests.yml` runs on every pull request: `scripts/test-server.sh` (vet and every server
+  test with the race detector, in parallel shards), the Jest tests, the type check and lint errors. Merging
+  to `main` deploys the server without waiting for it, so check it is green first.
 
 `npm run lint` currently exits green with a warning baseline for existing import order, hardcoded colors, `any`, hook, and unused-code debt. Do not add new warnings casually; prefer reducing the baseline as files are touched.
 
