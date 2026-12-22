@@ -3,16 +3,24 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 )
 
 // The dashboard's actions as a persona. Each checks that the operator runs the
 // plan's host, acts through ChatServices like the app, then writes an audit row.
+
+const (
+	personaMessageMaxLength    = 2000
+	personaMessageMaxBodyBytes = 32 << 10 // room for the longest message in escaped JSON
+)
 
 type RequestDecidedResponse struct {
 	Request DecidedRequest `json:"request"`
@@ -21,6 +29,10 @@ type RequestDecidedResponse struct {
 type DecidedRequest struct {
 	UserID int64  `json:"user_id"`
 	Status string `json:"status"`
+}
+
+type MessageSentResponse struct {
+	Message WorkspaceMessage `json:"message"`
 }
 
 // actionContext outlives the browser's connection, so closing the tab can't
@@ -74,6 +86,58 @@ func (h *AdminPersonasHandler) decide(
 		return
 	}
 	c.JSON(http.StatusOK, RequestDecidedResponse{Request: DecidedRequest{UserID: userID, Status: view.Status}})
+}
+
+// send posts to a plan's chat as its host. A 1:1 chat is deleted when its guest
+// leaves, so that one is a 404.
+func (h *AdminPersonasHandler) send(c *gin.Context) {
+	var payload struct {
+		Body string `json:"body"`
+	}
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, personaMessageMaxBodyBytes)
+	if err := c.ShouldBindJSON(&payload); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "The message couldn't be read. Shorten it and try again."})
+		return
+	}
+	body := strings.TrimSpace(payload.Body)
+	if body == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Write a message first."})
+		return
+	}
+	if utf8.RuneCountInString(body) > personaMessageMaxLength {
+		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("Keep the message to %d characters or fewer.", personaMessageMaxLength)})
+		return
+	}
+	conversationID, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil {
+		h.fail(c, ErrNotManaged)
+		return
+	}
+
+	ctx, cancel := actionContext(c)
+	defer cancel()
+	event, host, err := h.repo.PersonaConversationPlan(ctx, c.GetInt64(adminUserIDKey), conversationID)
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	if isEventPast(event, time.Now()) {
+		failEnded(c)
+		return
+	}
+	msg, err := h.chat.SendChatMessage(ctx, host.ID, conversationID, body, "")
+	if errors.Is(err, ErrNotConversationMember) {
+		c.JSON(http.StatusForbidden, gin.H{"code": "not_member", "error": "This chat is closed."})
+		return
+	}
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	h.audit(ctx, c, host.ID, auditSendMessage, conversationID)
+	c.JSON(http.StatusCreated, MessageSentResponse{Message: WorkspaceMessage{
+		ID: msg.ID, SenderID: msg.SenderID, Kind: msg.Kind, Body: msg.Body, CreatedAt: msg.CreatedAt,
+	}})
 }
 
 func failEnded(c *gin.Context) {

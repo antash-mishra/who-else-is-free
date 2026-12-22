@@ -46,6 +46,7 @@ func (h *AdminPersonasHandler) RegisterRoutes(group *gin.RouterGroup) {
 	group.GET("/events/:id/workspace", h.workspace)
 	group.POST("/events/:id/requests/:userId/approve", h.approve)
 	group.POST("/events/:id/requests/:userId/deny", h.deny)
+	group.POST("/conversations/:id/messages", h.send)
 	group.POST("/conversations/:id/read", h.markRead)
 }
 

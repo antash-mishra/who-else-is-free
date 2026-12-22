@@ -31,6 +31,7 @@ const (
 	auditCreatePersona  = "create_persona"
 	auditApproveRequest = "approve_request" // target: the requester
 	auditDenyRequest    = "deny_request"    // target: the requester
+	auditSendMessage    = "send_message"    // target: the conversation
 )
 
 // persona_user_id deliberately has no foreign key, like
@@ -494,6 +495,18 @@ func (r *EventRepository) PersonaPlan(ctx context.Context, managerID, eventID in
 		return nil, nil, err
 	}
 	return event, host, nil
+}
+
+// PersonaConversationPlan is PersonaPlan for the plan a chat belongs to.
+func (r *EventRepository) PersonaConversationPlan(ctx context.Context, managerID, conversationID int64) (*Event, *Persona, error) {
+	eventID, err := r.GetConversationEventID(ctx, conversationID)
+	if errors.Is(err, ErrConversationNotFound) || (err == nil && eventID == nil) {
+		return nil, nil, ErrNotManaged
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	return r.PersonaPlan(ctx, managerID, *eventID)
 }
 
 // PersonaWorkspace loads one plan hosted by a persona. It never touches the

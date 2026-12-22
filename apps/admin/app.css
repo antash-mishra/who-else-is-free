@@ -797,7 +797,71 @@ h2:focus-visible,
   margin-bottom: 20px;
 }
 
-/* Read-only release: sits where the composer goes */
+/* Message box */
+.wa-composer {
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  padding: 12px 24px 16px;
+  border-top: 1px solid var(--wa-border);
+}
+.wa-composer > .wa-avatar {
+  margin-bottom: 6px;
+}
+.wa-composer .box {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 5px 5px 5px 16px;
+  border-radius: 22px;
+  background: var(--wa-input);
+}
+.wa-composer .box:focus-within {
+  outline: 2px solid var(--wa-unread);
+  outline-offset: 2px;
+}
+.wa-composer textarea {
+  flex: 1;
+  min-width: 0;
+  /* Grows with the text where the browser can; elsewhere it scrolls. */
+  field-sizing: content;
+  max-height: 134px;
+  resize: none;
+  border: 0;
+  outline: none;
+  margin: 0;
+  padding: 6px 0;
+  background: none;
+  font: 400 15px/22px var(--wa-font);
+  letter-spacing: var(--wa-track);
+  color: var(--wa-text);
+}
+.wa-composer textarea::placeholder {
+  color: var(--wa-muted);
+}
+.wa-send {
+  appearance: none;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--wa-text);
+  color: #ffffff;
+  cursor: pointer;
+}
+.wa-send[aria-disabled='true'] {
+  background: #d0d0d0;
+  cursor: default;
+}
+
+/* Sits where the message box goes once a chat is closed */
 .wa-note {
   flex: none;
   margin: 0;
@@ -1336,6 +1400,10 @@ h2:focus-visible,
   overflow-wrap: anywhere;
   animation: adToast 0.26s cubic-bezier(0.2, 0.9, 0.3, 1.1);
 }
+/* Clear of the message box, so an error never covers the text it is about */
+#app:has(.wa-composer) .wa-toast {
+  bottom: 92px;
+}
 
 @keyframes adFade {
   from {
@@ -1528,6 +1596,16 @@ h2:focus-visible,
   }
   .wa-messages {
     padding: 12px 16px;
+  }
+  .wa-composer {
+    padding: 8px 12px 12px;
+  }
+  .wa-composer > .wa-avatar {
+    display: none;
+  }
+  /* iPhones zoom into anything smaller */
+  .wa-composer textarea {
+    font-size: 16px;
   }
   .wa-note {
     padding: 12px 16px;

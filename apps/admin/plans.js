@@ -6,6 +6,7 @@ import {
   button,
   cover,
   empty,
+  firstName,
   joinParts,
   loadError,
   loading,
@@ -260,6 +261,55 @@ function chatBody(state, workspace) {
   ];
 }
 
+/** The message box, or why there is none. */
+function composer(state, workspace) {
+  const { event, host, members } = workspace;
+  const thread = activeConversation(state, workspace);
+  if (!thread || !members.length) return null;
+  const closed = (text) => h('p', { class: 'wa-note', key: 'closed' }, text);
+  if (event.starts_at && new Date(event.starts_at) < Date.now()) {
+    return closed('This plan has started, so its chat is closed.');
+  }
+  const single = event.group_type === 'Single';
+  if (single && !thread.partner) return closed('This chat is closed.');
+  const to = single ? firstName(nameOf(state, thread.partner)) : 'the group';
+  const label = `Message ${to} as ${firstName(nameOf(state, host))}`;
+  const sending = state.sending.has(thread.id);
+  return h(
+    'form',
+    // Its own box per chat, so switching never carries text over.
+    { class: 'wa-composer', 'data-form': 'send', key: `composer-${thread.id}` },
+    avatar(state, host, 32),
+    h(
+      'div',
+      { class: 'box' },
+      h(
+        'textarea',
+        {
+          name: 'message',
+          rows: 1,
+          autocomplete: 'off',
+          'data-thread': thread.id,
+          'aria-label': label,
+          placeholder: label,
+          readonly: sending,
+        },
+        state.drafts.get(thread.id),
+      ),
+      h(
+        'button',
+        {
+          type: 'submit',
+          class: 'wa-send',
+          'aria-label': 'Send',
+          'aria-disabled': sending || !state.drafts.get(thread.id)?.trim() || null,
+        },
+        icon('send', 16),
+      ),
+    ),
+  );
+}
+
 const infoRow = (name, text) =>
   text && h('div', { class: 'wa-info' }, icon(name, 20), h('span', {}, text));
 
@@ -369,7 +419,6 @@ function mainPane(state) {
   }
 
   let body = null;
-  let note = false;
   if (!workspace) {
     body = state.workspaceFailed ? loadError('This plan didn’t load') : loading('Loading plan…');
   } else if (state.tab === 'requests') {
@@ -378,7 +427,6 @@ function mainPane(state) {
     body = contextPanel(state, true);
   } else {
     body = chatBody(state, workspace);
-    note = workspace.members.length > 0;
   }
   const chat = workspace && state.tab === 'chat';
   return h(
@@ -396,7 +444,7 @@ function mainPane(state) {
       },
       body,
     ),
-    note && h('p', { class: 'wa-note', key: 'note' }, 'For now, reply in the weif app.'),
+    chat && composer(state, workspace),
   );
 }
 
