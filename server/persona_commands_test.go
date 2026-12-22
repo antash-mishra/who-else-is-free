@@ -34,7 +34,7 @@ func TestSeedPersonasIsRepeatable(t *testing.T) {
 	repo, operator := newPersonaTestRepo(t)
 	ctx := context.Background()
 	now := time.Now()
-	want := personaSeedCounts{Personas: 3, Plans: 5, PendingRequests: 7, Conversations: 2}
+	want := personaSeedCounts{Personas: 3, Plans: 9, PendingRequests: 10, Conversations: 7}
 	if got := expectedSeedCounts(); got != want {
 		t.Fatalf("expected counts = %+v, want %+v", got, want)
 	}
@@ -91,8 +91,8 @@ func TestSeedPersonasIsRepeatable(t *testing.T) {
 	if types["Group"] == 0 || types["Single"] == 0 {
 		t.Fatalf("group types = %v, want both", types)
 	}
-	if n := countRows(t, repo, `SELECT COUNT(*) FROM events WHERE abs(latitude - 12.97) < 0.05 AND abs(longitude - 77.59) < 0.05`); n != 5 {
-		t.Fatalf("plans near the seed location = %d, want 5", n)
+	if n := countRows(t, repo, `SELECT COUNT(*) FROM events WHERE abs(latitude - 12.97) < 0.05 AND abs(longitude - 77.59) < 0.05`); n != 9 {
+		t.Fatalf("plans near the seed location = %d, want 9", n)
 	}
 
 	// Once the plans have ended, a rerun tops them up instead of doing nothing.
@@ -189,7 +189,7 @@ func TestSeedPersonasCommandPrintsCounts(t *testing.T) {
 	if code := runServerCommand([]string{"seed-personas"}, filepath.Join(t.TempDir(), "seed.sqlite"), &stdout, &stderr); code != 0 {
 		t.Fatalf("exit = %d, stderr = %q", code, stderr.String())
 	}
-	if want := "3 personas, 5 upcoming plans, 7 pending requests, 2 conversations with messages"; !strings.Contains(stdout.String(), want) {
+	if want := "3 personas, 9 upcoming plans, 10 pending requests, 7 conversations with messages"; !strings.Contains(stdout.String(), want) {
 		t.Fatalf("stdout = %q, want %q", stdout.String(), want)
 	}
 	if strings.Contains(stdout.String()+stderr.String(), "@") {

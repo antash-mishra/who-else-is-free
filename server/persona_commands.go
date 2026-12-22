@@ -198,6 +198,7 @@ type seedGuest struct {
 
 type seedMessage struct {
 	guest string // empty: the host
+	to    string // for host messages in a 1:1 plan with several chats: whose chat
 	body  string
 }
 
@@ -230,11 +231,15 @@ var seedGuests = []seedGuest{
 	{key: "tom", name: "Tom Becker", gender: "Male", age: 31},
 	{key: "lena", name: "Lena Fischer", gender: "Female", age: 25},
 	{key: "omar", name: "Omar Haddad", gender: "Male", age: 35},
+	{key: "long", name: "Maximiliana Featherstonehaugh-Cavendish", gender: "Female", age: 30},
 }
 
 // The first plan must be a 1:1 plan with nobody accepted: on a fresh database
 // it gets event id 1, and EnsureSeedData adds users 2-4 to that event's chat
 // at server startup if it has one.
+//
+// Between them the plans cover each state the dashboard shows: requests only,
+// unread messages only, both, neither, several 1:1 chats, and long names.
 var seedPlans = []seedPlan{
 	{
 		host: 0, title: "Coffee and a riverside walk", groupType: "Single",
@@ -281,6 +286,56 @@ var seedPlans = []seedPlan{
 			{guest: "omar", intro: "Can I bring my dog? He is small and very friendly."},
 		},
 	},
+	{ // requests and unread messages
+		host: 0, title: "Sunset photo walk", groupType: "Group",
+		location: "Harbour Steps", description: "Phones are fine. We stop wherever the light is good.",
+		coverKey: "creative-photography-1", startsIn: 7 * 24 * time.Hour,
+		accepted: []seedRequest{{guest: "asha"}},
+		pending: []seedRequest{
+			{guest: "tom", intro: "I just bought my first camera."},
+			{guest: "omar", fromShare: true},
+		},
+		conversation: []seedMessage{
+			{body: "We start at the harbour steps."},
+			{guest: "asha", body: "Should I bring a tripod?"},
+		},
+	},
+	{ // unread messages only
+		host: 1, title: "Movie night", groupType: "Group",
+		location: "Corner Cinema", description: "We vote on the film the day before.",
+		coverKey: "entertainment-movie-nights-1", startsIn: 8 * 24 * time.Hour,
+		accepted: []seedRequest{{guest: "asha"}, {guest: "tom"}},
+		conversation: []seedMessage{
+			{body: "Any films you'd like to see?"},
+			{guest: "tom", body: "Something funny please."},
+			{guest: "asha", body: "I'm happy with anything except horror."},
+		},
+	},
+	{ // a 1:1 plan with two chats, one of them unread, and a request
+		host: 0, title: "Museum afternoon", groupType: "Single",
+		location: "City Museum", description: "One exhibition, then tea.",
+		coverKey: "entertainment-museums-1", startsIn: 9 * 24 * time.Hour,
+		accepted: []seedRequest{
+			{guest: "omar", intro: "I haven't been in years."},
+			{guest: "asha", intro: "Is it the photography exhibition?"},
+		},
+		pending: []seedRequest{{guest: "lena", intro: "I work nearby, so any time suits me."}},
+		conversation: []seedMessage{
+			{to: "omar", body: "Then it's about time. See you there!"},
+			{to: "asha", body: "Yes, it's on until the end of the month."},
+			{guest: "asha", body: "Perfect. Shall we meet at the entrance?"},
+		},
+	},
+	{ // everything read and answered, with a long title and a long name
+		host: 1, title: "Slow Sunday brunch with pancakes, crosswords and no phones at the table", groupType: "Group",
+		location: "The Little Corner Kitchen and Bakery", description: "Come hungry.",
+		coverKey: "food-drinks-brunch-1", startsIn: 10 * 24 * time.Hour,
+		accepted: []seedRequest{{guest: "long"}},
+		conversation: []seedMessage{
+			{guest: "long", body: "I'll bring the crosswords."},
+			{body: "Perfect, see you then."},
+		},
+	},
 }
 
 // expectedSeedCounts is what a complete seed holds.
@@ -288,7 +343,9 @@ func expectedSeedCounts() personaSeedCounts {
 	want := personaSeedCounts{Personas: len(seedPersonaAccounts), Plans: len(seedPlans)}
 	for _, plan := range seedPlans {
 		want.PendingRequests += len(plan.pending)
-		if len(plan.conversation) > 0 {
+		if plan.groupType == "Single" {
+			want.Conversations += len(plan.accepted)
+		} else if len(plan.conversation) > 0 {
 			want.Conversations++
 		}
 	}
@@ -433,32 +490,45 @@ func createSeedPlan(ctx context.Context, repo *EventRepository, cfg personaSeedC
 		return nil
 	}
 
-	conversation, err := repo.GetConversationByEventID(ctx, eventID)
-	if err != nil {
-		return err
+	// A group plan has one chat; a 1:1 plan has one with each accepted guest.
+	chatWith := func(guest string) (*Conversation, error) {
+		if plan.groupType == "Single" {
+			return repo.findUserConversationForEvent(ctx, nil, eventID, guests[guest].ID)
+		}
+		return repo.GetConversationByEventID(ctx, eventID)
 	}
-	send := func(senderID int64, body string, kind MessageKind) (*Message, error) {
+	send := func(chat, senderID int64, body string, kind MessageKind) (*Message, error) {
 		return repo.CreateMessage(ctx, CreateMessageParams{
-			ConversationID: conversation.ID, SenderID: senderID, Body: body, DeliveryStatus: "sent", Kind: kind,
+			ConversationID: chat, SenderID: senderID, Body: body, DeliveryStatus: "sent", Kind: kind,
 		})
 	}
 	for _, req := range plan.accepted {
+		chat, err := chatWith(req.guest)
+		if err != nil {
+			return err
+		}
 		guest := guests[req.guest]
-		if _, err := send(guest.ID, guest.Name+" joined the plan", MessageKindSystem); err != nil {
+		if _, err := send(chat.ID, guest.ID, guest.Name+" joined the plan", MessageKindSystem); err != nil {
 			return err
 		}
 	}
 	for _, message := range plan.conversation {
-		senderID := hostID
+		senderID, chatGuest := hostID, message.to
 		if message.guest != "" {
-			senderID = guests[message.guest].ID
+			senderID, chatGuest = guests[message.guest].ID, message.guest
+		} else if chatGuest == "" {
+			chatGuest = plan.accepted[0].guest
 		}
-		sent, err := send(senderID, message.body, MessageKindUser)
+		chat, err := chatWith(chatGuest)
+		if err != nil {
+			return err
+		}
+		sent, err := send(chat.ID, senderID, message.body, MessageKindUser)
 		if err != nil {
 			return err
 		}
 		if senderID == hostID { // later guest messages stay unread
-			if err := repo.UpdateReadState(ctx, conversation.ID, hostID, sent.ID); err != nil {
+			if err := repo.UpdateReadState(ctx, chat.ID, hostID, sent.ID); err != nil {
 				return err
 			}
 		}
