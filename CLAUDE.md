@@ -412,6 +412,10 @@ cd server && go run .
 cd server && go test ./...
 ```
 
+`.github/workflows/tests.yml` runs on every pull request: `scripts/test-server.sh` (vet and every server
+test with the race detector, in parallel shards), the Jest tests, the type check and lint errors. Merging
+to `main` deploys the server without waiting for it, so check it is green first.
+
 `npm run lint` currently has an existing warning baseline. Do not add new warnings casually; reduce the baseline when touching files.
 
 ## Validation

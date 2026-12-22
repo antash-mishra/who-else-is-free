@@ -17,6 +17,8 @@ later releases:
 - A join request waits until it is accepted or declined, here or in the app. Accepting someone here
   leaves a group's unread messages unread; the app marks them read.
 - The page on screen refreshes every 15 seconds while the browser tab is visible, and at once on return.
+- The browser tab shows the same number, like `(3) Plans · weif admin`. A hidden tab checks for it about
+  once a minute.
 
 ## Answering as a persona
 
