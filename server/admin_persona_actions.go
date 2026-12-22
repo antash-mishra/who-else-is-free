@@ -78,6 +78,10 @@ func (h *AdminPersonasHandler) decide(
 		c.JSON(http.StatusConflict, gin.H{"code": "request_not_pending", "error": "This request was already handled."})
 		return
 	}
+	if errors.Is(err, ErrUsersBlocked) {
+		c.JSON(http.StatusConflict, gin.H{"code": "blocked", "error": "You blocked this person. Decline their request instead."})
+		return
+	}
 	if err == nil || errors.Is(err, errDecisionSaved) {
 		h.audit(ctx, c, host.ID, action, userID)
 	}

@@ -32,6 +32,9 @@ const (
 	auditApproveRequest = "approve_request" // target: the requester
 	auditDenyRequest    = "deny_request"    // target: the requester
 	auditSendMessage    = "send_message"    // target: the conversation
+	auditRemoveMember   = "remove_member"   // target: the person removed
+	auditReportBlock    = "report_block"    // target: the person reported
+	auditDeletePlan     = "delete_plan"     // target: the plan
 )
 
 // persona_user_id deliberately has no foreign key, like
