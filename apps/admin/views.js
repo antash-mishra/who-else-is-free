@@ -22,7 +22,7 @@ function navLink(state, view, href, label, count) {
       'aria-current': state.view === view ? 'page' : null,
     },
     label,
-    count > 0 && h('span', { class: 'ad-count' }, count),
+    count > 0 && h('span', { class: 'wa-count' }, count),
   );
 }
 
@@ -34,32 +34,32 @@ function topBar(state) {
   return [
     h(
       'header',
-      { class: 'ad-top' },
+      { class: 'wa-top' },
       h(
         'div',
-        { class: 'ad-brand', role: 'img', 'aria-label': 'weif admin' },
+        { class: 'wa-brand', role: 'img', 'aria-label': 'weif admin' },
         logo(),
-        h('span', { class: 'ad-brand-label' }, 'admin'),
+        h('span', { class: 'wa-brand-label' }, 'admin'),
       ),
       h(
         'nav',
-        { class: 'ad-nav', 'aria-label': 'Admin sections' },
+        { class: 'wa-nav', 'aria-label': 'Admin sections' },
         navLink(state, 'plans', '/', 'Plans', waiting),
         navLink(state, 'people', '/people', 'People', 0),
       ),
       h(
         'div',
-        { class: 'ad-top-end' },
-        h('span', { class: `ad-sync${state.syncFailed ? ' failed' : ''}` }, sync),
+        { class: 'wa-top-end' },
+        h('span', { class: `wa-sync${state.syncFailed ? ' failed' : ''}` }, sync),
         state.user &&
           h(
             'span',
-            { class: 'ad-me' },
+            { class: 'wa-me' },
             avatar(state, state.user, 32),
             h('span', {}, firstName(state.user.name)),
           ),
         button(
-          'ad-btn quiet sm ad-signout',
+          'wa-btn quiet sm wa-signout',
           'signout',
           { 'aria-label': 'Sign out' },
           icon('exit', 20),
@@ -68,7 +68,7 @@ function topBar(state) {
       ),
     ),
     // Narrow windows have no room for the text above, so a failure gets its own line.
-    h('div', { class: 'ad-offline', key: 'offline' }, state.syncFailed && sync),
+    h('div', { class: 'wa-offline', key: 'offline' }, state.syncFailed && sync),
   ];
 }
 
@@ -93,7 +93,7 @@ function signInView(state) {
             'form',
             { 'data-form': 'signInEmail', key: 'email' },
             h('input', {
-              class: 'ad-field',
+              class: 'wa-field',
               name: 'email',
               type: 'email',
               autocomplete: 'email',
@@ -105,10 +105,10 @@ function signInView(state) {
             problem,
             h(
               'button',
-              { type: 'submit', class: 'ad-btn primary', 'aria-disabled': busy },
+              { type: 'submit', class: 'wa-btn primary', 'aria-disabled': busy },
               'Send code',
             ),
-            button('ad-btn quiet', 'haveCode', { disabled: busy }, 'I already have a code'),
+            button('wa-btn quiet', 'haveCode', { disabled: busy }, 'I already have a code'),
           ),
         ]
       : [
@@ -125,7 +125,7 @@ function signInView(state) {
             { 'data-form': 'signInCode', key: 'code' },
             h(
               'div',
-              { class: 'ad-code', role: 'group', 'aria-label': '6-digit code' },
+              { class: 'wa-code', role: 'group', 'aria-label': '6-digit code' },
               [1, 2, 3, 4, 5, 6].map((digit) =>
                 h('input', {
                   inputmode: 'numeric',
@@ -139,21 +139,21 @@ function signInView(state) {
             problem,
             h(
               'button',
-              { type: 'submit', class: 'ad-btn primary', 'aria-disabled': busy },
+              { type: 'submit', class: 'wa-btn primary', 'aria-disabled': busy },
               'Sign in',
             ),
-            button('ad-btn quiet', 'signInBack', { disabled: busy }, 'Use a different email'),
+            button('wa-btn quiet', 'signInBack', { disabled: busy }, 'Use a different email'),
           ),
           h(
             'p',
-            { class: 'ad-signin-note', key: 'note' },
+            { class: 'wa-signin-note', key: 'note' },
             'Only accounts with admin access can sign in. You stay signed in for 12 hours.',
           ),
         ];
   return h(
     'main',
-    { class: 'ad-signin', key: 'signin' },
-    h('div', { class: 'ad-signin-card' }, logo('logo'), card),
+    { class: 'wa-signin', key: 'signin' },
+    h('div', { class: 'wa-signin-card' }, logo('logo'), card),
   );
 }
 
@@ -180,7 +180,7 @@ function addDialog(state, dialog) {
     h('input', {
       id: 'new-city',
       name: 'city',
-      class: 'ad-field',
+      class: 'wa-field',
       type: 'text',
       autocomplete: 'off',
       readonly: dialog.busy,
@@ -189,10 +189,10 @@ function addDialog(state, dialog) {
     state.cities.length > 0 &&
       h(
         'div',
-        { class: 'ad-options', role: 'group', 'aria-label': 'Cities you use', key: 'cities' },
+        { class: 'wa-options', role: 'group', 'aria-label': 'Cities you use', key: 'cities' },
         state.cities.map((city) =>
           button(
-            'ad-chip',
+            'wa-chip',
             'newCity',
             {
               key: city,
@@ -213,23 +213,23 @@ function addDialog(state, dialog) {
     h('input', {
       id: 'new-note',
       name: 'note',
-      class: 'ad-field',
+      class: 'wa-field',
       type: 'text',
       autocomplete: 'off',
       placeholder: 'e.g. London running host',
       readonly: dialog.busy,
     }),
     h('div', { class: 'lbl' }, 'Login email'),
-    h('div', { class: 'ad-email-box' }, h('span', {}, state.nextAliasEmail)),
+    h('div', { class: 'wa-email-box' }, h('span', {}, state.nextAliasEmail)),
     h('div', { class: 'hint' }, `Sign-in codes for this address arrive in ${state.baseEmail}.`),
     dialog.error && h('div', { class: 'err', role: 'alert', key: 'err' }, dialog.error),
     h(
       'div',
-      { class: 'ad-dialog-acts', key: 'acts' },
-      button('ad-btn secondary', 'close', { disabled: dialog.busy }, 'Cancel'),
+      { class: 'wa-dialog-acts', key: 'acts' },
+      button('wa-btn secondary', 'close', { disabled: dialog.busy }, 'Cancel'),
       h(
         'button',
-        { type: 'submit', class: 'ad-btn primary', 'aria-disabled': Boolean(dialog.busy) },
+        { type: 'submit', class: 'wa-btn primary', 'aria-disabled': Boolean(dialog.busy) },
         dialog.busy ? 'Creating…' : 'Create account',
       ),
     ),
@@ -242,7 +242,7 @@ function setupDialog(_state, { persona, fresh }) {
     h('p', { class: 'desc' }, 'Finish their profile on your phone.'),
     h(
       'ol',
-      { class: 'ad-steps' },
+      { class: 'wa-steps' },
       h(
         'li',
         {},
@@ -254,10 +254,10 @@ function setupDialog(_state, { persona, fresh }) {
           ' and enter:',
           h(
             'div',
-            { class: 'ad-email-box' },
+            { class: 'wa-email-box' },
             h('span', {}, persona.email),
             button(
-              'ad-btn secondary sm',
+              'wa-btn secondary sm',
               'copyEmail',
               { 'data-id': persona.id },
               icon('copy', 16),
@@ -275,7 +275,7 @@ function setupDialog(_state, { persona, fresh }) {
         'Sign out of their account in the app, so their notifications don’t come to your phone.',
       ),
     ),
-    h('div', { class: 'ad-dialog-acts one' }, button('ad-btn primary', 'close', {}, 'Done')),
+    h('div', { class: 'wa-dialog-acts one' }, button('wa-btn primary', 'close', {}, 'Done')),
   ];
 }
 
@@ -285,11 +285,11 @@ function dialogView(state) {
   const { dialog } = state;
   return h(
     'div',
-    { class: 'ad-backdrop', 'data-act': 'backdrop', key: 'dialog' },
+    { class: 'wa-backdrop', 'data-act': 'backdrop', key: 'dialog' },
     h(
       'div',
       {
-        class: 'ad-dialog',
+        class: 'wa-dialog',
         role: 'dialog',
         'aria-modal': true,
         'aria-labelledby': 'dialog-title',
@@ -297,7 +297,7 @@ function dialogView(state) {
       },
       h(
         'div',
-        { class: 'ad-dialog-top' },
+        { class: 'wa-dialog-top' },
         button('', 'close', { 'aria-label': 'Close', disabled: dialog.busy }, icon('close', 14)),
       ),
       DIALOGS[dialog.type](state, dialog),
@@ -315,11 +315,11 @@ export function page(state) {
   const planOpen = state.view === 'plans' && !state.listOpen;
   return h(
     'div',
-    { class: 'ad-app' },
+    { class: 'wa-app' },
     h(
       'div',
       {
-        class: `ad-shell${planOpen ? ' plan-open' : ''}`,
+        class: `wa-shell${planOpen ? ' plan-open' : ''}`,
         inert: Boolean(state.dialog),
         key: 'shell',
       },
@@ -330,14 +330,14 @@ export function page(state) {
     // the connection is lost or comes back, so each loss is announced once.
     h(
       'div',
-      { class: 'ad-announce', role: 'status', key: 'announce' },
+      { class: 'wa-announce', role: 'status', key: 'announce' },
       state.view !== 'signin' && state.syncFailed && SYNC_FAILED,
     ),
     h(
       'div',
       { role: 'status', key: 'toasts' },
       toast &&
-        h('div', { class: 'ad-toast', key: toast.id }, toast.ok && icon('ok', 16), toast.text),
+        h('div', { class: 'wa-toast', key: toast.id }, toast.ok && icon('ok', 16), toast.text),
     ),
   );
 }

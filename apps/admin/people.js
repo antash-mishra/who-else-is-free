@@ -28,7 +28,7 @@ function personRow(state, persona) {
   const waiting = (state.events || []).filter(
     (event) => event.host.id === persona.id && needsReply(event),
   );
-  const dash = () => h('span', { class: 'ad-dash' }, '–');
+  const dash = () => h('span', { class: 'wa-dash' }, '–');
   // The whole row is a mouse target; the name is the keyboard one.
   return h(
     'tr',
@@ -49,7 +49,7 @@ function personRow(state, persona) {
             { class: 'e' },
             h('span', { class: 'txt' }, persona.email),
             button(
-              'ad-copy-inline',
+              'wa-copy-inline',
               'copyEmail',
               { 'data-id': persona.id, 'aria-label': `Copy login email for ${label}` },
               icon('copy', 16),
@@ -63,24 +63,24 @@ function personRow(state, persona) {
       'td',
       {},
       persona.ready
-        ? h('span', { class: 'ad-status' }, 'Ready')
-        : h('span', { class: 'ad-status setup' }, 'Not set up'),
+        ? h('span', { class: 'wa-status' }, 'Ready')
+        : h('span', { class: 'wa-status setup' }, 'Not set up'),
     ),
     h(
       'td',
       { class: 'hide-sm' },
-      persona.plan_count ? h('span', { class: 'ad-num' }, persona.plan_count) : dash(),
+      persona.plan_count ? h('span', { class: 'wa-num' }, persona.plan_count) : dash(),
     ),
     h(
       'td',
       {},
       h(
         'div',
-        { class: 'ad-waiting' },
+        { class: 'wa-waiting' },
         waiting.length
           ? h(
               'span',
-              { class: 'ad-num' },
+              { class: 'wa-num' },
               plural(waiting.length, 'plan', 'plans'),
               // Phones hide the column heading that says so.
               h('span', { class: 'show-sm' }, ' waiting for you'),
@@ -105,7 +105,7 @@ function peopleTable(state) {
   if (!rows.length) return empty('No one here yet', 'People you add for this filter show up here.');
   return h(
     'table',
-    { class: 'ad-table' },
+    { class: 'wa-table' },
     h(
       'thead',
       {},
@@ -131,7 +131,7 @@ export function peopleView(state) {
   const personas = state.personas || [];
   const chip = (value, label, count) =>
     button(
-      'ad-chip',
+      'wa-chip',
       'peopleFilter',
       { key: value, 'data-v': value, 'aria-pressed': state.peopleFilter === value },
       label,
@@ -141,10 +141,10 @@ export function peopleView(state) {
   const canAdd = Boolean(state.baseEmail);
   return h(
     'main',
-    { class: 'ad-people', key: 'people' },
+    { class: 'wa-people', key: 'people' },
     h(
       'div',
-      { class: 'ad-page-head' },
+      { class: 'wa-page-head' },
       h(
         'div',
         {},
@@ -157,9 +157,9 @@ export function peopleView(state) {
       ),
       h(
         'div',
-        { class: 'ad-page-head-act' },
+        { class: 'wa-page-head-act' },
         button(
-          'ad-btn primary',
+          'wa-btn primary',
           'addPerson',
           { disabled: !canAdd, 'aria-describedby': state.personas && !canAdd ? 'add-off' : null },
           icon('plus', 15),
@@ -174,7 +174,7 @@ export function peopleView(state) {
       h(
         'div',
         {
-          class: 'ad-people-filters',
+          class: 'wa-people-filters',
           role: 'group',
           'aria-label': 'Filter people',
           key: 'filters',
@@ -182,6 +182,6 @@ export function peopleView(state) {
         chip('all', 'All', personas.length),
         pending > 0 && chip('setup', 'Not set up', pending),
       ),
-    h('div', { class: 'ad-people-main', key: 'people-main' }, peopleTable(state)),
+    h('div', { class: 'wa-people-main', key: 'people-main' }, peopleTable(state)),
   );
 }

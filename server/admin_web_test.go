@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	admin "weif-admin"
 )
 
 // adminWebGet asks the real admin host, always without a session.
@@ -161,6 +163,21 @@ func TestAdminPagesAvoidInlineAndHTMLSinks(t *testing.T) {
 			if strings.Contains(body, banned) {
 				t.Errorf("%s contains %q", path, banned)
 			}
+		}
+	}
+}
+
+// Ad blockers hide elements by names like ad-field and ad-btn, which once left
+// the sign-in page without its form.
+func TestAdminPagesAvoidAdBlockerNames(t *testing.T) {
+	names := regexp.MustCompile(`\b(ad|ads|advert)[-_][a-z]+`)
+	for _, file := range []string{"index.html", "app.css", "app.js", "dom.js", "parts.js", "people.js", "plans.js", "views.js"} {
+		content, err := admin.Files.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if found := names.FindAllString(string(content), 3); found != nil {
+			t.Errorf("%s uses names ad blockers hide: %q", file, found)
 		}
 	}
 }
