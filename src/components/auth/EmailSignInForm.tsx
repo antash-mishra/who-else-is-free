@@ -6,6 +6,7 @@ import { SheetHeader, useIsOutgoingSheetLayer } from '@components/sheets';
 import { AppButton, TextField } from '@components/ui';
 import type { AuthUser } from '@context/AuthContext';
 import { EMAIL_CODE_LENGTH, type EmailSignInFlow } from '@hooks/useEmailSignInFlow';
+import { useSheetTextInput } from '@hooks/useSheetTextInput';
 
 import styles from './EmailSignInForm.styles';
 
@@ -27,6 +28,7 @@ const EmailSignInForm = ({ flow, onClose, onSignedIn }: EmailSignInFormProps) =>
   const autoFocus = !useIsOutgoingSheetLayer();
   const { code, error, isSending, isVerifying, resendSeconds } = flow;
   const close = onClose ?? flow.reset;
+  const emailInput = useSheetTextInput(flow.email, flow.changeEmail);
 
   if (flow.view !== 'code') {
     return (
@@ -43,8 +45,7 @@ const EmailSignInForm = ({ flow, onClose, onSignedIn }: EmailSignInFormProps) =>
         </View>
         <TextField
           testID="email-sign-in-input"
-          value={flow.email}
-          onChangeText={flow.changeEmail}
+          {...emailInput}
           placeholder="Email address"
           keyboardType="email-address"
           autoCapitalize="none"

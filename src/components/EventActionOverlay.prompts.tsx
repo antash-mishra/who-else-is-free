@@ -4,6 +4,7 @@ import { Pressable, Text, TextInput, View } from 'react-native';
 
 import { SheetActionList } from '@components/sheets';
 import { BALANCED_TEXT_PROPS } from '@constants/display';
+import { useSheetTextInput } from '@hooks/useSheetTextInput';
 import { triggerHaptic } from '@services/haptics';
 import { colors } from '@theme/index';
 
@@ -68,6 +69,7 @@ export const InvitePrompt = ({
   inputRef,
 }: InvitePromptProps & { inputRef?: React.Ref<TextInput> }) => {
   const isDisabled = inviteSubmitting || inviteDisabled;
+  const messageInput = useSheetTextInput(inviteMessage, onInviteMessageChange);
 
   return (
     <View style={[styles.prompt, styles.inputPrompt]}>
@@ -80,8 +82,7 @@ export const InvitePrompt = ({
             placeholderTextColor={colors.subText}
             multiline
             scrollEnabled
-            value={inviteMessage}
-            onChangeText={onInviteMessageChange}
+            {...messageInput}
             style={styles.inviteInput}
           />
         </View>
@@ -162,6 +163,7 @@ export const ReportPrompt = ({
   submittingLabel = 'Submitting...',
 }: ReportPromptProps) => {
   const isDisabled = reportSubmitting || reportDisabled;
+  const messageInput = useSheetTextInput(reportMessage, onReportMessageChange);
 
   return (
     <View style={[styles.prompt, styles.inputPrompt]}>
@@ -173,8 +175,7 @@ export const ReportPrompt = ({
             placeholderTextColor={colors.subText}
             multiline
             scrollEnabled
-            value={reportMessage}
-            onChangeText={onReportMessageChange}
+            {...messageInput}
             style={styles.inviteInput}
           />
         </View>
