@@ -1,0 +1,393 @@
+// Draws the Plans page: the list, the open plan and its details.
+
+import { h, icon } from './dom.js';
+import {
+  avatar,
+  button,
+  cover,
+  empty,
+  joinParts,
+  loadError,
+  loading,
+  messageTime,
+  needsReply,
+  planTime,
+  planType,
+  timeAgo,
+  waitingIcons,
+} from './parts.js';
+import { nameOf } from './people.js';
+
+export function visibleEvents(state) {
+  return (state.events || []).filter(
+    ({ host }) => state.personFilter === 'all' || String(host.id) === state.personFilter,
+  );
+}
+
+/** The open plan: the loaded workspace, or its list entry until that arrives. */
+export const openEvent = (state) => state.workspace?.event || state.openEvent;
+
+// ---------- Plans: list ----------
+
+function select(name, label, value, options) {
+  return h(
+    'select',
+    { class: 'ad-select', 'data-change': name, 'data-value': value, 'aria-label': label },
+    options.map(([key, text]) => h('option', { value: key, selected: key === value }, text)),
+  );
+}
+
+/** Ready people, plus any host whose setup finished since People last loaded. */
+export function hostOptions(state) {
+  const hosts = new Map();
+  for (const persona of state.personas || []) {
+    if (persona.ready) hosts.set(String(persona.id), persona.name);
+  }
+  for (const { host } of state.events || []) hosts.set(String(host.id), nameOf(state, host));
+  return [['all', 'Everyone'], ...hosts];
+}
+
+function planRow(state, event) {
+  const { host } = event;
+  return button(
+    'ad-plan-row',
+    'open',
+    {
+      key: event.id,
+      'data-id': event.id,
+      'aria-current': event.id === state.eventId ? 'true' : null,
+    },
+    h('span', { class: 'ad-thumb' }, cover(state, event.cover_url)),
+    h(
+      'span',
+      {},
+      h('span', { class: 't' }, event.title),
+      h('span', { class: 'm' }, joinParts(planTime(event.starts_at), planType(event))),
+      h(
+        'span',
+        { class: 'h' },
+        avatar(state, host, 16),
+        h('span', {}, joinParts(nameOf(state, host), host.city)),
+      ),
+    ),
+    h('span', { class: 'signs' }, waitingIcons(event)),
+  );
+}
+
+function planList(state, all) {
+  if (!state.events) {
+    return state.eventsFailed ? loadError('Plans didn’t load') : loading('Loading plans…');
+  }
+  if (!all.length) {
+    return empty('No plans yet', 'Plans these people create in the app show up here.');
+  }
+  // The plan being read stays in place until another one is opened.
+  const isWaiting = (event) => needsReply(event) || event.id === state.readEventId;
+  const group = (label, events) =>
+    events.length > 0 && [
+      h('h2', { class: 'ad-list-label', key: label }, label),
+      events.map((event) => planRow(state, event)),
+    ];
+  return [
+    group('Waiting for you', all.filter(isWaiting)),
+    group(
+      'Up to date',
+      all.filter((event) => !isWaiting(event)),
+    ),
+  ];
+}
+
+function sidebar(state) {
+  return h(
+    'aside',
+    { class: 'ad-side', 'aria-label': 'Plans' },
+    h(
+      'div',
+      { class: 'ad-side-head' },
+      select('personFilter', 'Host', state.personFilter, hostOptions(state)),
+    ),
+    h('div', { class: 'ad-list' }, planList(state, visibleEvents(state))),
+  );
+}
+
+// ---------- Plans: the open plan ----------
+
+const TABS = { requests: 'Requests', chat: 'Chat', details: 'Details' };
+
+function tabButton(state, tab, count) {
+  const selected = state.tab === tab;
+  return button(
+    tab === 'details' ? 'details-tab' : null,
+    'tab',
+    {
+      role: 'tab',
+      id: `tab-${tab}`,
+      'data-v': tab,
+      'aria-selected': selected,
+      'aria-controls': 'plan-panel',
+      tabindex: selected ? 0 : -1,
+    },
+    TABS[tab],
+    count > 0 && h('span', { class: 'n' }, count),
+  );
+}
+
+function requestsBody(state, { event, requests }) {
+  if (!requests.length) {
+    return empty(
+      'No join requests',
+      `When someone asks to join ${event.title}, their request shows up here.`,
+    );
+  }
+  return h(
+    'div',
+    { class: 'ad-requests' },
+    requests.map((request) =>
+      h(
+        'article',
+        { class: 'ad-request', key: request.user.id },
+        avatar(state, request.user, 40),
+        h(
+          'div',
+          {},
+          h('h3', { class: 'n' }, nameOf(state, request.user)),
+          h(
+            'div',
+            { class: 'm' },
+            joinParts(
+              `Asked ${timeAgo(request.created_at)}`,
+              request.from_share && 'from a shared link',
+            ),
+          ),
+          request.message && h('p', { class: 'intro' }, request.message),
+        ),
+      ),
+    ),
+  );
+}
+
+const PAST_MEMBER = { id: 0, name: 'Past member', avatar_url: '' };
+
+const activeConversation = (state, { conversations }) =>
+  conversations.find(({ id }) => id === state.threadId) || conversations[0];
+
+function message(state, msg, sender, own, showName) {
+  if (msg.kind === 'system') return h('div', { class: 'ad-sys', key: msg.id }, msg.body);
+  return h(
+    'div',
+    { class: `ad-msg${own ? ' own' : ''}`, key: msg.id },
+    !own && avatar(state, sender, 28),
+    h(
+      'div',
+      { class: 'col' },
+      showName && h('div', { class: 'from' }, nameOf(state, sender)),
+      h('div', { class: 'bubble' }, msg.body),
+      h('div', { class: 'time' }, messageTime(msg.created_at)),
+    ),
+  );
+}
+
+function chatBody(state, workspace) {
+  const { event, host, members, conversations } = workspace;
+  const single = event.group_type === 'Single';
+  const thread = activeConversation(state, workspace);
+  if (!thread || (!members.length && !thread.messages.length)) {
+    return empty(
+      'No one has joined yet',
+      `Once a request is accepted, the chat with ${single ? 'that person' : 'the group'} shows up here.`,
+    );
+  }
+
+  const people = new Map(members.map((member) => [member.id, member]));
+  if (thread.partner) people.set(thread.partner.id, thread.partner);
+  let previous = null;
+  const messages = thread.messages.map((msg) => {
+    const system = msg.kind === 'system';
+    const showName = !single && msg.sender_id !== host.id && previous !== msg.sender_id;
+    previous = system ? null : msg.sender_id;
+    const sender = people.get(msg.sender_id) || PAST_MEMBER;
+    return message(state, msg, sender, msg.sender_id === host.id, showName);
+  });
+
+  return [
+    single &&
+      h(
+        'div',
+        { class: 'ad-threads', role: 'group', 'aria-label': 'Conversations', key: 'threads' },
+        conversations.map(({ id, partner, unread }) =>
+          button(
+            'ad-thread',
+            'thread',
+            { key: id, 'data-id': id, 'aria-pressed': id === thread.id },
+            avatar(state, partner || PAST_MEMBER, 28),
+            nameOf(state, partner || PAST_MEMBER),
+            unread > 0 && h('span', { class: 'dot', role: 'img', 'aria-label': 'Unread messages' }),
+          ),
+        ),
+      ),
+    h(
+      'div',
+      {
+        class: 'ad-messages',
+        role: 'log',
+        'aria-label': 'Messages',
+        tabindex: 0,
+        key: `messages-${thread.id}`,
+      },
+      messages.length ? messages : empty('No messages yet', 'Messages in this chat show up here.'),
+    ),
+  ];
+}
+
+const infoRow = (name, text) =>
+  text && h('div', { class: 'ad-info' }, icon(name, 20), h('span', {}, text));
+
+function contextPanel(state, inline) {
+  const { workspace } = state;
+  const event = openEvent(state);
+  if (!event) return !inline && h('aside', { class: 'ad-context', 'aria-label': 'Plan details' });
+  const going = workspace ? [workspace.host, ...workspace.members] : [];
+  return h(
+    inline ? 'div' : 'aside',
+    {
+      class: 'ad-context',
+      'aria-label': inline ? null : 'Plan details',
+      key: `details-${event.id}`,
+    },
+    h('div', { class: 'ad-cover' }, cover(state, event.cover_url)),
+    h(
+      'div',
+      { class: 'ad-rows' },
+      infoRow('person', event.audience_line),
+      infoRow('lines', event.description),
+    ),
+    event.share_url &&
+      h(
+        'div',
+        { key: 'link' },
+        h('h2', { class: 'ad-h' }, 'Plan link'),
+        h(
+          'div',
+          { class: 'ad-link' },
+          h('span', {}, event.share_url.replace(/^https?:\/\//, '')),
+          button('ad-btn secondary sm', 'copyLink', { 'aria-label': 'Copy plan link' }, 'Copy'),
+        ),
+      ),
+    workspace &&
+      h(
+        'div',
+        { key: 'going' },
+        h('h2', { class: 'ad-h' }, 'Going ', h('span', { class: 'n' }, going.length)),
+        going.map((person, index) =>
+          h(
+            'div',
+            { class: 'ad-person', key: person.id },
+            avatar(state, person, 32),
+            h('div', { class: 'grow' }, h('div', { class: 'n' }, nameOf(state, person))),
+            index === 0 && h('span', { class: 'ad-host-tag' }, 'Host'),
+          ),
+        ),
+      ),
+  );
+}
+
+function planHeader(state, event, host) {
+  const { workspace } = state;
+  const requests = workspace ? workspace.requests.length : event.pending_requests;
+  const unread = workspace
+    ? workspace.conversations.reduce((sum, conversation) => sum + conversation.unread, 0)
+    : event.unread_messages;
+  return h(
+    'div',
+    { class: 'ad-main-head' },
+    h(
+      'div',
+      { class: 'ad-main-title' },
+      backButton(),
+      h(
+        'div',
+        {},
+        h('h1', { tabindex: -1 }, event.title),
+        h('div', { class: 'm' }, joinParts(planTime(event.starts_at), event.location_name)),
+      ),
+    ),
+    h(
+      'div',
+      { class: 'ad-acting' },
+      avatar(state, host, 20),
+      h('span', {}, 'You’re acting as ', h('b', {}, nameOf(state, host))),
+    ),
+    state.tab &&
+      h(
+        'div',
+        { class: 'ad-tabs', role: 'tablist', 'aria-label': 'Plan', key: 'tabs' },
+        tabButton(state, 'requests', requests),
+        tabButton(state, 'chat', unread),
+        tabButton(state, 'details', 0),
+      ),
+  );
+}
+
+const backButton = () =>
+  button('ad-icon-btn ghost ad-back', 'showList', { 'aria-label': 'All plans' }, icon('back', 18));
+
+function mainPane(state) {
+  const event = openEvent(state);
+  const { workspace } = state;
+  if (!event || state.workspaceGone) {
+    return h(
+      'section',
+      { class: 'ad-main', 'aria-label': 'Plan', key: 'main-empty' },
+      h('div', { class: 'ad-main-head' }, backButton()),
+      state.workspaceGone &&
+        empty(
+          'This plan isn’t available',
+          'It may have been deleted. Pick another plan from the list.',
+        ),
+    );
+  }
+
+  let body = null;
+  let note = false;
+  if (!workspace) {
+    body = state.workspaceFailed ? loadError('This plan didn’t load') : loading('Loading plan…');
+  } else if (state.tab === 'requests') {
+    body = requestsBody(state, workspace);
+    note = workspace.requests.length > 0;
+  } else if (state.tab === 'details') {
+    body = contextPanel(state, true);
+  } else {
+    body = chatBody(state, workspace);
+    note = workspace.members.length > 0;
+  }
+  const chat = workspace && state.tab === 'chat';
+  return h(
+    'section',
+    { class: 'ad-main', 'aria-label': event.title, key: `main-${event.id}` },
+    planHeader(state, event, workspace?.host || state.openEvent.host),
+    h(
+      'div',
+      {
+        class: `ad-body${chat ? ' chat' : ''}`,
+        key: `body-${state.tab}`,
+        id: 'plan-panel',
+        role: state.tab ? 'tabpanel' : null,
+        'aria-labelledby': state.tab ? `tab-${state.tab}` : null,
+      },
+      body,
+    ),
+    note && h('p', { class: 'ad-note', key: 'note' }, 'For now, answer in the weif app.'),
+  );
+}
+
+export function plansView(state) {
+  return h(
+    'main',
+    { class: `ad-plans${state.listOpen ? ' list-open' : ''}`, key: 'plans' },
+    sidebar(state),
+    mainPane(state),
+    state.workspaceGone
+      ? h('aside', { class: 'ad-context', 'aria-label': 'Plan details' })
+      : contextPanel(state, false),
+  );
+}

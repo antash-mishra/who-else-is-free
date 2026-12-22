@@ -225,6 +225,13 @@ Who Else Is Free is an event discovery and social coordination app.
   `ADMIN_BOOTSTRAP_EMAILS` only provisions verified initial accounts. Support Inbox API mapping is
   in `src/api/adminHelp.ts`, feature state is in `useAdminAccess`/`useAdminHelpSubmissions`, and
   support content must stay out of analytics and routine logs.
+- Persona dashboard (`docs/persona-dashboard.md`): a separate Gin engine chosen by hostname
+  (`ADMIN_HOST`, unset = off; `server/admin_host.go`), pages in `server/admin_web/` (plain JS, embedded,
+  no build step). Register its routes on the admin engine only, never on the public router, and keep
+  persona data (`managed_personas`) out of every public response. Admin handlers never log emails, codes,
+  message text or reasons, and never return a member's or requester's age or gender. An account the
+  operator does not manage is a 404. `seed-personas` and `link-personas` are subcommands of the server
+  binary.
 - Safety reports outlive accounts and plans (#184): `event_reports.event_id`/`user_id`/`reviewed_by`
   are `ON DELETE SET NULL`; `reported_user_id` and `subject_user_id` have no FK and keep deleted ids.
   Create reports only through `insertReportWithSnapshot`, which copies the plan title, the subject

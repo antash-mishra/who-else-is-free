@@ -1,0 +1,72 @@
+# Persona dashboard (`admin.weifapp.com`)
+
+One operator runs several seed accounts ("personas") from one web page. Release 1 shows
+plans, requests and chats, and adds accounts; answering still happens in the app. Plan and later releases:
+`docs/superpowers/plans/2026-12-22-persona-dashboard.md`.
+
+## What Waiting for you means
+
+- A plan waits for you while it has a join request nobody answered or a message its persona hasn't
+  read. Its icons say which: a person for a request, a speech bubble for messages. The number next to
+  Plans counts these plans; everything else is under Up to date.
+- Opening the chat marks it read for the persona, as in the app; in a 1:1 plan each chat counts
+  separately. Messages below the part you scrolled to stay unread. A chat the page opened by itself
+  counts as read only once you click the plan or one of its tabs.
+- A join request waits until it is accepted or declined in the app.
+- The page on screen refreshes every 15 seconds while the browser tab is visible, and at once on return.
+
+## How it is served
+
+The Go server picks a separate Gin engine by hostname (`server/admin_host.go`). `ADMIN_HOST` unset
+means the dashboard is off. The admin host serves only its pages, `/api/session*`,
+`/api/admin/personas*`, `/assets/covers/*` and `/api/event-covers/:id`; every other path is 404
+there, and the persona and session routes are 404 on the public hosts. The page is plain HTML, CSS and JS in
+`server/admin_web/`, embedded in the binary, with no build step.
+
+Sign-in is an emailed 6-digit code for accounts in `admin_users`. The session is an HttpOnly,
+Secure, SameSite=Strict cookie valid for 12 hours, and changes also need a matching `Origin`.
+
+## Cities
+
+A persona's city is optional free text: trimmed, inner whitespace collapsed, at most 60
+characters, no control characters. If one of the operator's active personas already uses the
+same city (ignoring case), that spelling is stored. Add person offers the cities in use as
+buttons; there is no city filter.
+
+## Environment
+
+| Name                     | Meaning                                                                                                                                                |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ADMIN_HOST`             | Hostname of the dashboard, e.g. `admin.weifapp.com`, with an optional port. Unset, or a value with a scheme or path (logged at startup), turns it off. |
+| `PERSONA_BASE_EMAIL`     | Inbox behind the `+weifN` addresses. Unset disables Add person.                                                                                        |
+| `ADMIN_BOOTSTRAP_EMAILS` | Existing: grants initial admins.                                                                                                                       |
+| `ADMIN_COOKIE_INSECURE`  | Local only: `1` allows http, and only when `ADMIN_HOST` is `localhost` or `*.localhost`.                                                               |
+
+Never set `DEV_LOGIN_ENABLED`, `EMAIL_LOGIN_DEV_LOG_CODES` or `ADMIN_COOKIE_INSECURE` in production.
+
+## Commands
+
+Both are subcommands of the server binary, because the production image has no Go toolchain.
+
+- `link-personas -manager <email> [-city <city>] <userID>...` puts existing accounts under an operator.
+  `-city` sets their city; without it, an account that is already linked keeps its own.
+- `seed-personas` fills a local database with sample personas. It refuses to run unless
+  `DEV_LOGIN_ENABLED=1`. `SEED_LAT`/`SEED_LNG` place the plans.
+
+## Try it locally
+
+Use a scratch folder so no real database is touched:
+
+```sh
+cd server && mkdir -p /tmp/weif-admin && go build -o /tmp/weif-admin/weif-server .
+ln -sfn "$PWD/assets" /tmp/weif-admin/assets
+ln -sfn "$PWD/covers_catalog.json" /tmp/weif-admin/covers_catalog.json
+cd /tmp/weif-admin
+export PORT=8085 ADMIN_HOST=admin.localhost ADMIN_COOKIE_INSECURE=1 DEV_LOGIN_ENABLED=1 \
+  EMAIL_LOGIN_DEV_LOG_CODES=1 ADMIN_BOOTSTRAP_EMAILS=operator@example.com \
+  PERSONA_BASE_EMAIL=operator@example.com
+./weif-server seed-personas && ./weif-server
+```
+
+Open `http://admin.localhost:8085`, sign in as `operator@example.com` and take the code from the
+server log. Screenshots of each release are in `report/persona-dashboard-evidence/`.
