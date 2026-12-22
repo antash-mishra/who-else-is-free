@@ -282,6 +282,8 @@ Then PR, merge and a production smoke test, with one real accept and reply on a 
 
 ## Release 3 · Safety
 
+> Replaced on 2026-12-23 by the detailed plan in `2026-12-23-persona-dashboard-r3-safety.md`. The outline below is kept for history.
+
 ### Task R3.1: Extract remove, report-block and delete (behaviour pinned)
 
 **Interfaces (Produces), in `server/chat_services.go` and `server/event_services.go`:**
