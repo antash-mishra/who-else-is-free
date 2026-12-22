@@ -2,7 +2,8 @@
 
 import { patch } from './dom.js';
 import { needsReply } from './parts.js';
-import { hostOptions, openEvent, visibleEvents } from './plans.js';
+import { nameOf } from './people.js';
+import { hostOptions, openEvent, requestKey, visibleEvents } from './plans.js';
 import { NOTE_MAX_LENGTH, page, SYNC_FAILED } from './views.js';
 
 const POLL_MS = 15000;
@@ -36,6 +37,7 @@ const state = {
   workspaceGone: false,
   tab: null,
   threadId: null,
+  deciding: new Set(), // requests being answered, as requestKey()
   opened: false, // whether the operator chose the open plan, not the page
   readEventId: null, // the open plan, once its messages were marked read
 
@@ -161,14 +163,14 @@ const PERSONAS_PATH = '/api/admin/personas';
 const EVENTS_PATH = `${PERSONAS_PATH}/events`;
 const workspacePath = (id) => `${EVENTS_PATH}/${id}/workspace`;
 
-/** Answers to requests sent before a chat was marked read still count it as unread. */
-let readsVersion = 0;
+/** Answers to requests sent before the operator's last change don't show it yet. */
+let changesVersion = 0;
 
 async function loadEvents() {
-  const version = readsVersion;
+  const version = changesVersion;
   try {
     const { events } = await getOnce(EVENTS_PATH);
-    if (version !== readsVersion) return loadEvents();
+    if (version !== changesVersion) return loadEvents();
     state.events = events;
     state.eventsFailed = false;
     state.lastSync = Date.now();
@@ -216,11 +218,11 @@ async function loadPersonas() {
 async function loadWorkspace() {
   const id = state.eventId;
   if (id === null || state.workspaceGone) return true;
-  const version = readsVersion;
+  const version = changesVersion;
   try {
     const workspace = await getOnce(workspacePath(id));
     if (id !== state.eventId) return true;
-    if (version !== readsVersion) return loadWorkspace();
+    if (version !== changesVersion) return loadWorkspace();
     state.workspace = workspace;
     state.workspaceFailed = false;
     // Picked once, so a later poll can't switch what is being read.
@@ -267,10 +269,15 @@ async function markRead() {
   } catch {
     return; // a later poll tries again
   }
-  readsVersion += 1;
+  await reloadPlan(eventId);
+}
+
+/** Reloads after a change, discarding answers that were already on their way. */
+function reloadPlan(eventId) {
+  changesVersion += 1;
   inFlight.delete(EVENTS_PATH);
   inFlight.delete(workspacePath(eventId));
-  show(loadEvents(), loadWorkspace());
+  return show(loadEvents(), loadWorkspace());
 }
 
 /** Loads and redraws; for anything outside the poll. */
@@ -422,6 +429,41 @@ async function copy(text, done) {
 const personaById = (id) =>
   state.personas?.find((persona) => persona.id === Number(id)) || state.dialog?.persona;
 
+// ---------- Join requests ----------
+
+const DECISIONS = {
+  approve: { done: 'Accepted', verb: 'accept' },
+  deny: { done: 'Declined', verb: 'decline' },
+};
+
+async function decide(userId, decision) {
+  const { eventId, workspace } = state;
+  const request = workspace?.requests.find(({ user }) => user.id === userId);
+  const key = requestKey(eventId, userId);
+  if (!request || state.deciding.has(key)) return;
+  const name = nameOf(state, request.user);
+  const { done, verb } = DECISIONS[decision];
+  state.opened = true;
+  state.deciding.add(key);
+  render();
+  try {
+    await api(`${EVENTS_PATH}/${eventId}/requests/${userId}/${decision}`, { method: 'POST' });
+    toast(`${done} ${name}`);
+  } catch (error) {
+    if (error.status === 401) return;
+    if (error.status === 409) toast(`${name}’s request was already handled`, false);
+    else if (error.status === 410) toast('This plan has ended', false);
+    else if (error.status === 404) toast('This plan isn’t available', false);
+    else toast(`Couldn’t ${verb} ${name}. Try again.`, false);
+  }
+  // Also after a failure: the answer may have been lost, not the decision.
+  await reloadPlan(eventId);
+  state.deciding.delete(key);
+  render();
+  // Not the next person's button: a second Enter would answer them too.
+  if (state.eventId === eventId) focusIfLost('[role="tab"][aria-selected="true"]');
+}
+
 // ---------- Clicks ----------
 
 const actions = {
@@ -465,6 +507,9 @@ const actions = {
     state.opened = true;
     render();
   },
+  // The second click of a double-click may land on the next person.
+  accept: (el, { detail }) => detail < 2 && decide(Number(el.dataset.id), 'approve'),
+  decline: (el, { detail }) => detail < 2 && decide(Number(el.dataset.id), 'deny'),
   copyLink: () => {
     const url = openEvent(state).share_url;
     closeDialog();

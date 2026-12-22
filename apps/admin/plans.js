@@ -132,6 +132,21 @@ function tabButton(state, tab, count) {
   );
 }
 
+export const requestKey = (eventId, userId) => `${eventId}:${userId}`;
+
+function decisionButton(state, event, user, act, style, label) {
+  return button(
+    `wa-btn ${style} sm`,
+    act,
+    {
+      'data-id': user.id,
+      'aria-label': `${label} ${nameOf(state, user)}`,
+      'aria-disabled': state.deciding.has(requestKey(event.id, user.id)) || null,
+    },
+    label,
+  );
+}
+
 function requestsBody(state, { event, requests }) {
   if (!requests.length) {
     return empty(
@@ -160,6 +175,12 @@ function requestsBody(state, { event, requests }) {
             ),
           ),
           request.message && h('p', { class: 'intro' }, request.message),
+          h(
+            'div',
+            { class: 'acts' },
+            decisionButton(state, event, request.user, 'accept', 'primary', 'Accept'),
+            decisionButton(state, event, request.user, 'decline', 'secondary', 'Decline'),
+          ),
         ),
       ),
     ),
@@ -353,7 +374,6 @@ function mainPane(state) {
     body = state.workspaceFailed ? loadError('This plan didn’t load') : loading('Loading plan…');
   } else if (state.tab === 'requests') {
     body = requestsBody(state, workspace);
-    note = workspace.requests.length > 0;
   } else if (state.tab === 'details') {
     body = contextPanel(state, true);
   } else {
@@ -376,7 +396,7 @@ function mainPane(state) {
       },
       body,
     ),
-    note && h('p', { class: 'wa-note', key: 'note' }, 'For now, answer in the weif app.'),
+    note && h('p', { class: 'wa-note', key: 'note' }, 'For now, reply in the weif app.'),
   );
 }
 
