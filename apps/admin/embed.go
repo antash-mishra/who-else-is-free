@@ -3,5 +3,5 @@ package admin
 
 import "embed"
 
-//go:embed *.html *.css *.js *.png
+//go:embed *.html *.css *.js *.png *.svg
 var Files embed.FS

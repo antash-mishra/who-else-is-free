@@ -29,6 +29,8 @@ func registerAdminWebRoutes(r gin.IRouter) {
 	r.GET("/people", redirectSignedOut, index)
 	r.GET("/sign-in", index)
 	r.GET("/app.css", serveAdminWebFile("app.css", css))
+	// The same favicon as weifapp.com; the PNG is for phone home screens.
+	r.GET("/icon.svg", serveAdminWebFile("icon.svg", "image/svg+xml"))
 	r.GET("/icon.png", serveAdminWebFile("icon.png", "image/png"))
 	for _, script := range []string{"app.js", "dom.js", "parts.js", "people.js", "plans.js", "views.js"} {
 		r.GET("/"+script, serveAdminWebFile(script, js))
