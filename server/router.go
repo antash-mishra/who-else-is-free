@@ -1,11 +1,15 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"os"
+	"runtime/debug"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/getsentry/sentry-go/gin"
@@ -43,6 +47,38 @@ func requestLogger(out io.Writer) gin.HandlerFunc {
 	})
 }
 
+// safeRecovery replaces gin.Recovery, which in debug mode logs the request line
+// and headers, and so the chat socket's ?token= and the dashboard's session
+// cookie. The panic value is left out too, because it can hold request data; its
+// type and the stack are enough to find the cause. A hijacked connection counts
+// as written, so nothing more is sent on it.
+func safeRecovery() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		defer func() {
+			value := recover()
+			if value == nil {
+				return
+			}
+			if value == http.ErrAbortHandler {
+				panic(value) // net/http's signal to drop the connection quietly
+			}
+			method, path := c.Request.Method, c.Request.URL.Path
+			if err, ok := value.(error); ok && (errors.Is(err, syscall.EPIPE) || errors.Is(err, syscall.ECONNRESET)) {
+				log.Printf("server: client went away: %s %q", method, path)
+				c.Abort()
+				return
+			}
+			log.Printf("server: panic recovered: %s %q (%T)\n%s", method, path, value, debug.Stack())
+			if c.Writer.Written() {
+				c.Abort()
+				return
+			}
+			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "Something went wrong. Please try again."})
+		}()
+		c.Next()
+	}
+}
+
 // newEngine returns a bare engine whose ClientIP comes from Fly's proxy header.
 // Forwarding headers are never trusted, so a client cannot choose its own IP
 // for the per-IP rate limits (email sign-in, anonymous help).
@@ -57,7 +93,7 @@ func newEngine() *gin.Engine {
 
 func setupRouter(eventHandler *EventHandler, authHandler *AuthHandler, profileHandler *ProfileHandler, chatHub *ChatHub, pushHandler *PushHandler, signer *tokenSigner) *gin.Engine {
 	r := newEngine()
-	r.Use(requestLogger(gin.DefaultWriter), gin.Recovery(), sentrygin.New(sentrygin.Options{Repanic: true}))
+	r.Use(requestLogger(gin.DefaultWriter), safeRecovery(), sentrygin.New(sentrygin.Options{Repanic: true}))
 	collector := newAnalyticsCollector()
 	opsCollector := newOpsMetricsCollector(eventHandler.repo.db)
 

@@ -1,16 +1,13 @@
 package main
 
 import (
-	"errors"
 	"log"
 	"net"
 	"net/http"
 	"os"
 	"regexp"
-	"runtime/debug"
 	"strconv"
 	"strings"
-	"syscall"
 
 	sentrygin "github.com/getsentry/sentry-go/gin"
 	"github.com/gin-gonic/gin"
@@ -94,7 +91,7 @@ func setupAdminRouter(sessions *AdminSessionHandler, hub *ChatHub) *gin.Engine {
 	// Gin answers trailing-slash redirects without running middleware.
 	r.RedirectTrailingSlash = false
 	r.Use(
-		requestLogger(gin.DefaultWriter), adminRecovery(), sentrygin.New(sentrygin.Options{Repanic: true}),
+		requestLogger(gin.DefaultWriter), safeRecovery(), sentrygin.New(sentrygin.Options{Repanic: true}),
 		adminSecurityHeaders(), requireAdminOrigin(),
 	)
 	repo := sessions.auth.repo
@@ -108,36 +105,6 @@ func setupAdminRouter(sessions *AdminSessionHandler, hub *ChatHub) *gin.Engine {
 	registerAdminWebRoutes(r)
 
 	return r
-}
-
-// adminRecovery replaces gin.Recovery, which logs request headers and so the
-// session cookie. The panic value is left out too, because it can hold request
-// data; its type and the stack are enough to find the cause.
-func adminRecovery() gin.HandlerFunc {
-	return func(c *gin.Context) {
-		defer func() {
-			value := recover()
-			if value == nil {
-				return
-			}
-			if value == http.ErrAbortHandler {
-				panic(value) // net/http's signal to drop the connection quietly
-			}
-			method, path := c.Request.Method, c.Request.URL.Path
-			if err, ok := value.(error); ok && (errors.Is(err, syscall.EPIPE) || errors.Is(err, syscall.ECONNRESET)) {
-				log.Printf("admin: client went away: %s %q", method, path)
-				c.Abort()
-				return
-			}
-			log.Printf("admin: panic recovered: %s %q (%T)\n%s", method, path, value, debug.Stack())
-			if c.Writer.Written() {
-				c.Abort()
-				return
-			}
-			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "Something went wrong. Please try again."})
-		}()
-		c.Next()
-	}
 }
 
 func adminSecurityHeaders() gin.HandlerFunc {
