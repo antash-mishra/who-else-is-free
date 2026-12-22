@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -138,6 +140,112 @@ func TestPushCheckWhileSocketsChange(t *testing.T) {
 		default:
 		}
 	}
+}
+
+// slowClient is in two chats and has a full send buffer.
+func slowClient(hub *ChatHub, conn *websocket.Conn) *ChatClient {
+	client := &ChatClient{hub: hub, conn: conn, userID: 1, send: make(chan []byte, 1), subscriptions: map[int64]struct{}{1: {}, 2: {}}}
+	client.send <- []byte("unread")
+	hub.attachClient(client)
+	for chat := range client.subscriptions {
+		hub.subscriptions[chat] = map[*ChatClient]struct{}{client: {}}
+	}
+	return client
+}
+
+// expectClosed drains a send channel and fails if it is still open.
+func expectClosed(t *testing.T, send <-chan []byte) {
+	t.Helper()
+	timeout := time.After(3 * time.Second)
+	for {
+		select {
+		case _, open := <-send:
+			if !open {
+				return
+			}
+		case <-timeout:
+			t.Fatal("the send channel is still open")
+		}
+	}
+}
+
+func TestSlowSocketLeavesEveryChatAtOnce(t *testing.T) {
+	for name, push := range map[string]func(*ChatHub){
+		"chat message":   func(hub *ChatHub) { hub.pushToConversation(1, []byte("hello")) },
+		"per-user frame": func(hub *ChatHub) { hub.pushToUser(1, []byte("hello")) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			hub := NewChatHub(nil, nil, nil)
+			client := slowClient(hub, nil)
+
+			// The later frames arrive before the socket unregisters.
+			push(hub)
+			hub.pushToConversation(1, []byte("again"))
+			hub.pushToConversation(2, []byte("other chat"))
+			hub.pushToUser(1, []byte("inbox"))
+
+			expectClosed(t, client.send)
+			if len(hub.subscriptions) != 0 || len(hub.clientsByUser) != 0 {
+				t.Errorf("still in chats %v, users %v", hub.subscriptions, hub.clientsByUser)
+			}
+		})
+	}
+}
+
+// The read goroutine may answer a ping after the hub dropped the socket, or
+// while its buffer is full.
+func TestPingFromSlowOrDroppedSocket(t *testing.T) {
+	for name, dropped := range map[string]bool{"slow": false, "dropped": true} {
+		t.Run(name, func(t *testing.T) {
+			conns := make(chan *websocket.Conn, 1)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				conn, err := upgrader.Upgrade(w, r, nil)
+				if err != nil {
+					t.Errorf("upgrade: %v", err)
+				}
+				conns <- conn
+			}))
+			defer server.Close()
+			phone, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(server.URL, "http"), nil)
+			if err != nil {
+				t.Fatalf("dial: %v", err)
+			}
+			defer phone.Close()
+
+			hub := NewChatHub(nil, nil, nil)
+			client := slowClient(hub, <-conns)
+			if dropped {
+				hub.pushToConversation(1, []byte("hello"))
+			}
+			go hub.Run()
+			done := make(chan struct{})
+			go func() {
+				client.readPump()
+				close(done)
+			}()
+
+			if err := phone.WriteJSON(map[string]string{"type": "ping"}); err != nil {
+				t.Fatalf("ping: %v", err)
+			}
+			phone.Close()
+
+			select {
+			case <-done: // the hub took the socket's unregister too
+			case <-time.After(3 * time.Second):
+				t.Fatal("the read goroutine is stuck")
+			}
+			expectClosed(t, client.send)
+		})
+	}
+}
+
+func TestPingGetsPong(t *testing.T) {
+	env := newChatActionsEnv(t)
+	host := env.dial(t, env.hostToken)
+	if err := host.WriteJSON(map[string]string{"type": "ping"}); err != nil {
+		t.Fatalf("ping: %v", err)
+	}
+	readFrame(t, host, "pong")
 }
 
 // expectNoJoinRequestFrame reads up to the chat message "The end".

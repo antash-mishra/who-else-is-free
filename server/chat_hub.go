@@ -28,6 +28,7 @@ type ChatHub struct {
 	broadcast     chan chatBroadcast                 // queue of conversation payloads to fan back out
 	membership    chan membershipUpdate              // join/leave notifications from the HTTP layer
 	presence      chan presenceUpdate                // presence updates from readPump goroutines
+	pings         chan *ChatClient                   // sockets waiting for a pong
 	direct        chan userDirectMessage             // per-user frames (inbox notifications, join requests) from HTTP/push goroutines
 	subscriptions map[int64]map[*ChatClient]struct{} // conversationID -> live clients in that room
 	clientsByUser map[int64]map[*ChatClient]struct{} // userID -> live sockets for that user
@@ -159,6 +160,7 @@ func NewChatHub(repo *EventRepository, signer *tokenSigner, pushSender PushSende
 		broadcast:     make(chan chatBroadcast),
 		membership:    make(chan membershipUpdate, 16),
 		presence:      make(chan presenceUpdate, 16),
+		pings:         make(chan *ChatClient, 16),
 		direct:        make(chan userDirectMessage, 64),
 		subscriptions: make(map[int64]map[*ChatClient]struct{}),
 		clientsByUser: make(map[int64]map[*ChatClient]struct{}),
@@ -181,23 +183,15 @@ func (h *ChatHub) Run() {
 			}
 			h.attachClient(client)
 		case client := <-h.unregister:
-			// A connection has gone away: close it if needed and remove every
-			// pointer to it so the GC can reclaim the client.
+			// A connection has gone away: close it if needed and drop the client,
+			// unless a full buffer already did.
 			if err := client.conn.Close(); err != nil {
 				log.Printf("chat client close error: %v", err)
 			}
-			h.detachClient(client)
+			h.dropClient(client)
 			// Clear presence if this was the last socket for the user.
 			if _, hasOther := h.clientsByUser[client.userID]; !hasOther {
 				h.setActiveConversation(client.userID, 0)
-			}
-			for conversationID := range client.subscriptions {
-				if subs, ok := h.subscriptions[conversationID]; ok {
-					delete(subs, client)
-					if len(subs) == 0 {
-						delete(h.subscriptions, conversationID)
-					}
-				}
 			}
 		case msg := <-h.broadcast:
 			// Persisted message payloads are fanned out to every subscribed client,
@@ -211,6 +205,15 @@ func (h *ChatHub) Run() {
 			h.applyMembershipUpdate(update)
 		case p := <-h.presence:
 			h.setActiveConversation(p.userID, p.activeConversationID)
+		case client := <-h.pings:
+			// Answered here because only this goroutine knows whether the send
+			// channel is still open. A full buffer skips the pong.
+			if h.isAttached(client) {
+				select {
+				case client.send <- []byte(`{"type":"pong"}`):
+				default:
+				}
+			}
 		case m := <-h.direct:
 			// Per-user frames (e.g. `notification:new`) are delivered to every
 			// live socket for that user, regardless of conversation membership.
@@ -265,6 +268,32 @@ func (h *ChatHub) detachClient(client *ChatClient) {
 	}
 }
 
+// isAttached reports whether the hub still sends to this socket. Must run on the
+// hub goroutine.
+func (h *ChatHub) isAttached(client *ChatClient) bool {
+	_, ok := h.clientsByUser[client.userID][client]
+	return ok
+}
+
+// dropClient takes a socket out of every conversation and closes its send
+// channel. It does nothing the second time, so the channel closes once however
+// the socket is lost. Must run on the hub goroutine.
+func (h *ChatHub) dropClient(client *ChatClient) {
+	if !h.isAttached(client) {
+		return
+	}
+	h.detachClient(client)
+	for conversationID := range client.subscriptions {
+		if subs, ok := h.subscriptions[conversationID]; ok {
+			delete(subs, client)
+			if len(subs) == 0 {
+				delete(h.subscriptions, conversationID)
+			}
+		}
+	}
+	close(client.send)
+}
+
 func (h *ChatHub) pushToConversation(conversationID int64, payload []byte) {
 	subs := h.subscriptions[conversationID]
 	if subs == nil {
@@ -274,9 +303,7 @@ func (h *ChatHub) pushToConversation(conversationID int64, payload []byte) {
 		select {
 		case client.send <- payload:
 		default:
-			close(client.send)
-			delete(subs, client)
-			h.detachClient(client)
+			h.dropClient(client)
 		}
 	}
 	if len(subs) == 0 {
@@ -296,16 +323,7 @@ func (h *ChatHub) pushToUser(userID int64, payload []byte) {
 		select {
 		case client.send <- payload:
 		default:
-			close(client.send)
-			for conversationID := range client.subscriptions {
-				if subs, ok := h.subscriptions[conversationID]; ok {
-					delete(subs, client)
-					if len(subs) == 0 {
-						delete(h.subscriptions, conversationID)
-					}
-				}
-			}
-			h.detachClient(client)
+			h.dropClient(client)
 		}
 	}
 }
@@ -516,7 +534,7 @@ func (c *ChatClient) readPump() {
 		case "message:send":
 			c.handleSend(inbound)
 		case "ping":
-			c.send <- []byte(`{"type":"pong"}`)
+			c.hub.pings <- c
 		case "presence:active_conversation":
 			c.hub.presence <- presenceUpdate{
 				userID:               c.userID,
