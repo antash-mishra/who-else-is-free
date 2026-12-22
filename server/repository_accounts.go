@@ -746,8 +746,12 @@ func (r *EventRepository) ListBlockedUserIDs(ctx context.Context, blockerUserID 
 
 // IsUserBlocked reports whether blockerUserID blocks blockedUserID.
 func (r *EventRepository) IsUserBlocked(ctx context.Context, blockerUserID, blockedUserID int64) (bool, error) {
+	return isUserBlocked(ctx, r.db, blockerUserID, blockedUserID)
+}
+
+func isUserBlocked(ctx context.Context, q rowQuery, blockerUserID, blockedUserID int64) (bool, error) {
 	var exists int
-	err := r.db.QueryRowContext(ctx, selectUserBlockRelationship, blockerUserID, blockedUserID).Scan(&exists)
+	err := q.QueryRowContext(ctx, selectUserBlockRelationship, blockerUserID, blockedUserID).Scan(&exists)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return false, nil
@@ -759,11 +763,15 @@ func (r *EventRepository) IsUserBlocked(ctx context.Context, blockerUserID, bloc
 
 // AreUsersBlocked reports whether either user has blocked the other.
 func (r *EventRepository) AreUsersBlocked(ctx context.Context, userA, userB int64) (bool, error) {
+	return areUsersBlocked(ctx, r.db, userA, userB)
+}
+
+func areUsersBlocked(ctx context.Context, q rowQuery, userA, userB int64) (bool, error) {
 	if userA <= 0 || userB <= 0 || userA == userB {
 		return false, nil
 	}
 
-	aBlocksB, err := r.IsUserBlocked(ctx, userA, userB)
+	aBlocksB, err := isUserBlocked(ctx, q, userA, userB)
 	if err != nil {
 		return false, err
 	}
@@ -771,7 +779,7 @@ func (r *EventRepository) AreUsersBlocked(ctx context.Context, userA, userB int6
 		return true, nil
 	}
 
-	bBlocksA, err := r.IsUserBlocked(ctx, userB, userA)
+	bBlocksA, err := isUserBlocked(ctx, q, userB, userA)
 	if err != nil {
 		return false, err
 	}

@@ -123,7 +123,7 @@ func TestAdminPanicKeepsSessionTokenOutOfLogsAndSentry(t *testing.T) {
 	if !json.Valid(rec.Body.Bytes()) {
 		t.Errorf("panic body = %q, want JSON", rec.Body)
 	}
-	for _, want := range []string{`admin: panic recovered: GET "/panic" (*errors.errorString)`, "admin_session_test.go"} {
+	for _, want := range []string{`server: panic recovered: GET "/panic" (*errors.errorString)`, "admin_session_test.go"} {
 		if !strings.Contains(logs.String(), want) {
 			t.Errorf("log lacks %q:\n%s", want, logs.String())
 		}

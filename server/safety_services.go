@@ -119,6 +119,11 @@ func (s *ChatServices) ReportAndBlock(ctx context.Context, actorID, eventID, use
 		return nil, false, stepFailed(errBlockMember, err)
 	}
 
+	// The rest finishes even if the caller goes away, or the blocked person
+	// would stay in the other plans.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), requestTimeout)
+	defer cancel()
+
 	// Create the member report (idempotent with block semantics). It comes
 	// before the declines and removals because its snapshot reads the live rows.
 	report, err := s.repo.CreateMemberReport(ctx, eventID, actorID, userID, reason)
@@ -131,21 +136,28 @@ func (s *ChatServices) ReportAndBlock(ctx context.Context, actorID, eventID, use
 	}
 
 	// Memberships are listed last, so an acceptance that slipped in before its
-	// request could be declined is removed too.
-	s.declineRequestsToHost(ctx, actorID, userID)
+	// request could be declined is removed too. The reported plan goes last in
+	// both: the report can only be sent again while the person is still in that
+	// plan or waiting to join it.
+	s.declineRequestsToHost(ctx, actorID, userID, eventID)
 	s.removeFromHostPlans(ctx, actorID, userID, eventID)
 	s.removeFromHostPlans(ctx, userID, actorID, 0)
+	s.removeAfterReport(ctx, eventID, userID)
 
 	return report, alreadyReported, nil
 }
 
 // declineRequestsToHost declines requesterID's waiting requests to hostID's
-// plans. An ended plan's request is left alone: declining it would send a stale
-// push. Failures are logged and skipped: the block is already saved.
-func (s *ChatServices) declineRequestsToHost(ctx context.Context, hostID, requesterID int64) {
+// plans, lastEventID's after the others. An ended plan's request is left alone:
+// declining it would send a stale push. Failures are logged and skipped: the
+// block is already saved.
+func (s *ChatServices) declineRequestsToHost(ctx context.Context, hostID, requesterID, lastEventID int64) {
 	eventIDs, err := s.repo.ListHostPendingRequestEventIDs(ctx, hostID, requesterID)
 	if err != nil {
 		log.Printf("failed to list pending requests to host %d from user %d: %v", hostID, requesterID, err)
+	}
+	if i := slices.Index(eventIDs, lastEventID); i >= 0 {
+		eventIDs = append(slices.Delete(eventIDs, i, i+1), lastEventID)
 	}
 	for _, eventID := range eventIDs {
 		event, err := s.repo.GetEventByID(ctx, eventID)
@@ -162,40 +174,36 @@ func (s *ChatServices) declineRequestsToHost(ctx context.Context, hostID, reques
 	}
 }
 
-// removeFromHostPlans takes memberID out of every plan hostID hosts, plus
-// mustIncludeEventID when it is set. Failures are logged and skipped: the block
-// is already saved.
-func (s *ChatServices) removeFromHostPlans(ctx context.Context, hostID, memberID, mustIncludeEventID int64) {
-	hostEventIDs, err := s.repo.ListHostEventIDsForMember(ctx, hostID, memberID)
+// removeFromHostPlans takes memberID out of every plan hostID hosts, except
+// skipEventID. Failures are logged and skipped: the block is already saved.
+func (s *ChatServices) removeFromHostPlans(ctx context.Context, hostID, memberID, skipEventID int64) {
+	eventIDs, err := s.repo.ListHostEventIDsForMember(ctx, hostID, memberID)
 	if err != nil {
 		log.Printf("failed to list host events for host %d member %d: %v", hostID, memberID, err)
 	}
-	eventIDs := make(map[int64]struct{}, len(hostEventIDs)+1)
-	for _, eventID := range hostEventIDs {
-		if eventID > 0 {
-			eventIDs[eventID] = struct{}{}
+	for _, eventID := range eventIDs {
+		if eventID != skipEventID {
+			s.removeAfterReport(ctx, eventID, memberID)
 		}
 	}
-	if mustIncludeEventID > 0 {
-		eventIDs[mustIncludeEventID] = struct{}{}
+}
+
+// removeAfterReport takes memberID out of one plan, if they are in it.
+func (s *ChatServices) removeAfterReport(ctx context.Context, eventID, memberID int64) {
+	convo, err := s.repo.findUserConversationForEventPublic(ctx, eventID, memberID)
+	if err != nil && !errors.Is(err, ErrConversationNotFound) {
+		log.Printf("failed to find member conversation for event %d user %d: %v", eventID, memberID, err)
 	}
 
-	for eventID := range eventIDs {
-		convo, err := s.repo.findUserConversationForEventPublic(ctx, eventID, memberID)
-		if err != nil && !errors.Is(err, ErrConversationNotFound) {
-			log.Printf("failed to find member conversation for event %d user %d: %v", eventID, memberID, err)
-		}
+	removeErr := s.repo.RemoveEventMember(ctx, eventID, memberID)
+	if removeErr != nil &&
+		!errors.Is(removeErr, ErrNotConversationMember) &&
+		!errors.Is(removeErr, ErrCannotRemoveHost) {
+		log.Printf("failed to remove member %d from event %d after report: %v", memberID, eventID, removeErr)
+	}
 
-		removeErr := s.repo.RemoveEventMember(ctx, eventID, memberID)
-		if removeErr != nil &&
-			!errors.Is(removeErr, ErrNotConversationMember) &&
-			!errors.Is(removeErr, ErrCannotRemoveHost) {
-			log.Printf("failed to remove member %d from event %d after report: %v", memberID, eventID, removeErr)
-		}
-
-		if convo != nil {
-			s.hub.NotifyMembership(convo.ID, memberID, "removed")
-		}
+	if convo != nil {
+		s.hub.NotifyMembership(convo.ID, memberID, "removed")
 	}
 }
 

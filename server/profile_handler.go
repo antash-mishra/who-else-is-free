@@ -112,6 +112,18 @@ func (h *ProfileHandler) DeleteProfile(c *gin.Context) {
 	ctx, cancel := context.WithTimeout(c.Request.Context(), requestTimeout)
 	defer cancel()
 
+	// The team runs persona accounts from the dashboard, so the app can't delete them.
+	managed, err := h.repo.IsManagedPersona(ctx, claims.UserID)
+	if err != nil {
+		log.Printf("profile delete: failed to check user %d: %v", claims.UserID, err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to delete account"})
+		return
+	}
+	if managed {
+		c.JSON(http.StatusConflict, gin.H{"code": "managed_persona", "error": "This account is managed by the weif team and can't be deleted here."})
+		return
+	}
+
 	result, err := h.repo.DeleteUserAccount(ctx, claims.UserID)
 	if err != nil {
 		if errors.Is(err, ErrUserNotFound) {

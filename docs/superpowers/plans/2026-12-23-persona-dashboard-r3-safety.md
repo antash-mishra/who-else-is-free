@@ -34,13 +34,13 @@ This replaces the Release 3 section of `2026-12-22-persona-dashboard.md`. That p
 
 ## Pull requests
 
-| PR                                         | Branch                               | Tasks |
-| ------------------------------------------ | ------------------------------------ | ----- |
-| 1. Server groundwork                       | `feat/persona-dashboard-r3-services` | 1, 2  |
-| 2. Dashboard routes and the deletion guard | `feat/persona-dashboard-r3-routes`   | 3, 4  |
-| 3. Dashboard screens and proof             | `feat/persona-dashboard-r3-ui`       | 5, 6  |
+| PR                                         | Branch                               | Tasks   |
+| ------------------------------------------ | ------------------------------------ | ------- |
+| 1. Server groundwork                       | `feat/persona-dashboard-r3-services` | 1, 2    |
+| 2. Dashboard routes and the deletion guard | `feat/persona-dashboard-r3-routes`   | 7, 3, 4 |
+| 3. Dashboard screens and proof             | `feat/persona-dashboard-r3-ui`       | 5, 6    |
 
-Each starts from an up-to-date `main` after the previous one merges. Merging deploys to production, so the owner approves every merge.
+The branches are stacked, each on the one before. On 2026-12-23 the owner asked to open all three, then merge them together once everything is done. Merging deploys to production. PR 2 starts with Task 7, the fixes found while reviewing PR 1.
 
 ## File structure
 
@@ -221,7 +221,7 @@ To avoid an import cycle, move `dialogTitle` from `views.js` to `parts.js`.
 
 **Files:** Create `report/persona-dashboard-evidence/r3/*.png`. Modify `docs/persona-dashboard.md`, `CLAUDE.md`, `AGENTS.md`, `report/seed-persona-dashboard-plan.html`, `docs/superpowers/plans/2026-12-22-persona-dashboard.md`.
 
-- [ ] **Step 1: Take the screenshots** against a local server and the emulator:
+- [x] **Step 1: Take the screenshots** against a local server and the emulator:
   1. `01-report-dialog.png`: the reason box filled in.
   2. `02-reported.png`: the toast, with the request gone.
   3. `03-app-blocked-user.png`: the blocked person's Discover without that persona's plans.
@@ -231,6 +231,31 @@ To avoid an import cycle, move `dialogTitle` from `views.js` to `parts.js`.
   7. `07-app-plan-deleted.png`: the member's notification in the app.
   8. `08-persona-delete-refused.png`: the app's error, with the persona still able to sign in.
   9. `09-phone-report.png`: the report dialog at 390 wide.
-- [ ] **Step 2: Update the docs.** `docs/persona-dashboard.md` gets a "Keeping plans safe" section (the three actions, block scope, no undo, the deletion guard) and loses the line saying these happen in the app. `CLAUDE.md` and `AGENTS.md` add remove, report and delete to the persona dashboard bullet, and `subject_intro` to the safety-report bullet. Tick Release 3 in the main plan and in the HTML plan's Proof section.
-- [ ] **Step 3: Full check.** Run: `cd server && go vet ./... && go test ./...`. Expected: PASS.
+- [x] **Step 2: Update the docs.** `docs/persona-dashboard.md` gets a "Keeping plans safe" section (the three actions, block scope, no undo, the deletion guard) and loses the line saying these happen in the app. `CLAUDE.md` and `AGENTS.md` add remove, report and delete to the persona dashboard bullet, and `subject_intro` to the safety-report bullet. Tick Release 3 in the main plan and in the HTML plan's Proof section.
+- [x] **Step 3: Full check.** Run: `cd server && go vet ./... && go test ./...`. Expected: PASS.
 - [ ] **Step 4: Open PR 3.** After the owner merges it, they test in production with their own test account: report a pending request, remove a member, delete a test plan. A test block stays in place, so don't use an account that needs to meet that persona again.
+
+### Task 7: Fixes found while reviewing PR 1
+
+Built before Task 3, on the PR 2 branch.
+
+**Files:** Modify `server/chat_hub.go`, `server/chat_services.go`, `server/safety_services.go`, `server/repository_chat.go`. Test: `server/safety_services_test.go`, `server/chat_services_test.go`, `server/event_report_retention_test.go`, and a hub test in `server/chat_hub_test.go` (create it if it doesn't exist).
+
+**Interfaces:**
+
+- Produces: `func (h *ChatHub) emitJoinRequestEvent(hostID, conversationID int64, action string, view JoinRequestView)`, which reaches the host's sockets only. The frame's JSON is unchanged.
+
+- [ ] **Step 1: Write the failing tests:**
+  - `TestJoinRequestFramesReachOnlyTheHost`: for `created`, `approved` and `denied` on a Group plan, the host's socket gets `conversation:join_request` and another member's socket gets none. For `denied` on a Single plan with an accepted guest, the guest gets none.
+  - `TestHubAppliesMembershipBeforeBroadcast`: an "added" update queued before a broadcast to that conversation is always applied first, so the new member gets the message. Repeat it at least 200 times, with no sleeps; it must fail reliably on the old hub.
+  - `TestReportFinishesAfterCallerDisconnects`: cancel the caller's context right after the block and report are saved; the declines and removals in every plan still happen.
+  - `TestApproveChecksBlockInsideTransaction` (Group and Single): a block saved after the first check but before the approval commits still stops it. If this can't be forced without a hook in production code, don't add a hook; say so in the report and rely on `TestApproveRefusedWhenBlocked`.
+- [ ] **Step 2: Run them.** Expected: FAIL.
+- [ ] **Step 3: Implement.**
+  - Join request frames go through the hub's per-user path, not the conversation broadcast. Keep today's rule on when a frame is sent.
+  - In `ChatHub.Run`, before handling a broadcast, apply every membership update already waiting in the channel, without blocking.
+  - In `ReportAndBlock`, once the block is saved, continue on `context.WithTimeout(context.WithoutCancel(ctx), requestTimeout)`. Remove the reported plan last, so a retry is still possible if something fails.
+  - Move the block check into both approval transactions, reading through `tx`. Keep it in one place per path.
+- [ ] **Step 4: Fill the two test gaps:** assert `coverKey` on the removed push and `coverKey` and `coverUrl` on the deleted push; assert `subject_intro IS NULL` on the rows in `TestEventReportsRebuildMigratesLegacyRows`.
+- [ ] **Step 5: Run everything**, plus `TestApproveJoinSideEffects` 100 times. Expected: PASS every time.
+- [ ] **Step 6: Commit** `fix(server): keep join requests private to the host and finish interrupted reports`

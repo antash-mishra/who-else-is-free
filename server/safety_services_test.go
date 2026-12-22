@@ -1,14 +1,19 @@
 package main
 
 import (
+	"context"
 	"database/sql"
+	"database/sql/driver"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/gorilla/websocket"
+	"modernc.org/sqlite"
 )
 
 // These tests pin what the app's remove, leave, report and delete plan do for
@@ -94,7 +99,8 @@ func TestRemoveMemberSideEffects(t *testing.T) {
 			expectFields(t, "push", waitForPush(t, env.push, "token-noah@example.com", NotificationTypeMemberRemoved), map[string]string{
 				"eventId": fmt.Sprint(eventID), "title": "Pinned " + groupType,
 				"removedUserId": fmt.Sprint(env.guestID), "removedByUserId": fmt.Sprint(env.hostID),
-				"body": notificationPushBody(NotificationTypeMemberRemoved, "Pinned "+groupType, ""),
+				"coverKey": defaultCoverKey,
+				"body":     notificationPushBody(NotificationTypeMemberRemoved, "Pinned "+groupType, ""),
 			})
 			if n := countRows(t, env.repo, `SELECT COUNT(*) FROM conversation_join_requests WHERE event_id = ? AND user_id = ?`, eventID, env.guestID); n != 0 {
 				t.Errorf("%d join requests left", n)
@@ -189,6 +195,13 @@ func TestDeleteEventSideEffects(t *testing.T) {
 	env := newChatActionsEnv(t)
 	eventID := env.joinedPlan(t, "Group")
 	conversationID := mustGroupConversation(t, env.repo, eventID)
+	const coverID = "11111111-2222-3333-4444-555555555555"
+	if _, err := env.db.Exec(`INSERT INTO event_cover_uploads (id, user_id) VALUES (?, ?)`, coverID, env.hostID); err != nil {
+		t.Fatalf("cover upload: %v", err)
+	}
+	if _, err := env.db.Exec(`UPDATE events SET cover_upload_id = ? WHERE id = ?`, coverID, eventID); err != nil {
+		t.Fatalf("custom cover: %v", err)
+	}
 	guest := env.dial(t, env.guestAuth)
 
 	body := env.call(t, http.MethodDelete, fmt.Sprintf("/api/events/%d", eventID), env.hostToken, nil, http.StatusOK)
@@ -201,7 +214,8 @@ func TestDeleteEventSideEffects(t *testing.T) {
 	}
 	expectFields(t, "push", waitForPush(t, env.push, "token-noah@example.com", NotificationTypeEventDeleted), map[string]string{
 		"eventId": fmt.Sprint(eventID), "title": "Pinned Group",
-		"body": notificationPushBody(NotificationTypeEventDeleted, "Pinned Group", ""),
+		"body":     notificationPushBody(NotificationTypeEventDeleted, "Pinned Group", ""),
+		"coverKey": defaultCoverKey, "coverUrl": "/api/event-covers/" + coverID,
 	})
 	time.Sleep(300 * time.Millisecond)
 	if n := env.pushCount("token-noah@example.com", NotificationTypeEventDeleted); n != 1 {
@@ -477,5 +491,221 @@ func TestReportAndBlockFailureAfterBlockIsMarked(t *testing.T) {
 	body := env.call(t, http.MethodPost, fmt.Sprintf("/api/events/%d/members/%d/report", eventID, env.guestID), env.hostToken, map[string]string{"reason": "Rude"}, http.StatusInternalServerError)
 	if body["error"] != "failed to submit report" {
 		t.Errorf("body = %v", body)
+	}
+}
+
+// onTestHook runs when a trigger calls test_hook(), which lets a test act at an
+// exact point inside a service call.
+var onTestHook = func() {}
+
+func init() {
+	sqlite.MustRegisterScalarFunction("test_hook", 0, func(*sqlite.FunctionContext, []driver.Value) (driver.Value, error) {
+		onTestHook()
+		return nil, nil
+	})
+}
+
+// A phone that goes offline must not leave the blocked person in other plans.
+func TestReportFinishesAfterCallerDisconnects(t *testing.T) {
+	for name, trigger := range map[string]string{
+		"while the report is saved": `CREATE TRIGGER disconnect AFTER INSERT ON event_reports BEGIN SELECT test_hook(); END;`,
+		"right after the report":    `CREATE TRIGGER disconnect BEFORE UPDATE ON conversation_join_requests BEGIN SELECT test_hook(); END;`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := newChatActionsEnv(t)
+			plan := func(hostID, userID int64, title string, accept bool) int64 {
+				t.Helper()
+				eventID := mustCreatePlan(t, env.repo, hostID, "Group", title, time.Now().Add(48*time.Hour))
+				mustRequestJoin(t, env.repo, eventID, userID, "Hi", "")
+				if accept {
+					mustApproveJoin(t, env.repo, eventID, userID, hostID)
+				}
+				return eventID
+			}
+			reported := plan(env.hostID, env.guestID, "Reported", true)
+			second := plan(env.hostID, env.guestID, "Second", true)
+			reverse := plan(env.guestID, env.hostID, "Reverse", true)
+			waiting := []int64{plan(env.hostID, env.guestID, "Waiting", false), plan(env.hostID, env.guestID, "Waiting too", false)}
+			ctx, disconnect := context.WithCancel(t.Context())
+			defer disconnect()
+			onTestHook = disconnect
+			defer func() { onTestHook = func() {} }()
+			if _, err := env.db.Exec(trigger); err != nil {
+				t.Fatalf("trigger: %v", err)
+			}
+
+			report, _, err := env.services().ReportAndBlock(ctx, env.hostID, reported, env.guestID, "Rude", false)
+
+			if ctx.Err() == nil {
+				t.Fatal("the caller never disconnected")
+			}
+			if err != nil || report == nil {
+				t.Errorf("report = %v, err = %v", report, err)
+			}
+			env.expectBlocked(t)
+			for _, eventID := range waiting {
+				if status := env.requestStatus(t, eventID); status != "denied" {
+					t.Errorf("request for plan %d is %s", eventID, status)
+				}
+			}
+			for _, m := range []struct{ eventID, userID int64 }{{reported, env.guestID}, {second, env.guestID}, {reverse, env.hostID}} {
+				if n := memberRows(t, env.repo, m.eventID, m.userID); n != 0 {
+					t.Errorf("user %d still in plan %d", m.userID, m.eventID)
+				}
+			}
+		})
+	}
+}
+
+// The app only accepts a retry while the person is still in the reported plan.
+func TestReportRemovesReportedPlanLast(t *testing.T) {
+	env := newChatActionsEnv(t)
+	join := func(hostID, userID int64, title string) int64 {
+		eventID := mustCreatePlan(t, env.repo, hostID, "Group", title, time.Now().Add(48*time.Hour))
+		mustRequestJoin(t, env.repo, eventID, userID, "Hi", "")
+		mustApproveJoin(t, env.repo, eventID, userID, hostID)
+		return eventID
+	}
+	reported := join(env.hostID, env.guestID, "Reported")
+	join(env.hostID, env.guestID, "Second")
+	join(env.guestID, env.hostID, "Reverse")
+	// This hub isn't running, so its queue keeps the order of the removals.
+	hub := NewChatHub(env.repo, nil, nil)
+
+	if _, _, err := (&ChatServices{repo: env.repo, hub: hub}).ReportAndBlock(t.Context(), env.hostID, reported, env.guestID, "Rude", false); err != nil {
+		t.Fatalf("report: %v", err)
+	}
+
+	if n := len(hub.membership); n != 3 {
+		t.Fatalf("%d removals, want 3", n)
+	}
+	var last membershipUpdate
+	for len(hub.membership) > 0 {
+		last = <-hub.membership
+	}
+	if want := mustGroupConversation(t, env.repo, reported); last.conversationID != want {
+		t.Errorf("last removal is from chat %d, want %d", last.conversationID, want)
+	}
+}
+
+// The dashboard only accepts a retry while the person still waits to join the
+// reported plan, or is in it.
+func TestReportDeclinesReportedPlanLast(t *testing.T) {
+	env := newChatActionsEnv(t)
+	var plans []int64
+	for _, title := range []string{"Before", "Reported", "After"} {
+		eventID := mustCreatePlan(t, env.repo, env.hostID, "Group", title, time.Now().Add(48*time.Hour))
+		mustRequestJoin(t, env.repo, eventID, env.guestID, "Hi", "")
+		plans = append(plans, eventID)
+	}
+	// This hub isn't running, so its queue keeps the order of the declines.
+	hub := NewChatHub(env.repo, nil, env.push)
+
+	if _, _, err := (&ChatServices{repo: env.repo, hub: hub}).ReportAndBlock(t.Context(), env.hostID, plans[1], env.guestID, "Rude", true); err != nil {
+		t.Fatalf("report: %v", err)
+	}
+
+	var declined []int64
+	for len(hub.direct) > 0 {
+		var frame joinRequestEvent
+		if err := json.Unmarshal((<-hub.direct).payload, &frame); err != nil {
+			t.Fatalf("decode frame: %v", err)
+		}
+		if frame.Type == "conversation:join_request" {
+			declined = append(declined, frame.Request.EventID)
+		}
+	}
+	if want := []int64{plans[0], plans[2], plans[1]}; !slices.Equal(declined, want) {
+		t.Errorf("declined in order %v, want %v", declined, want)
+	}
+}
+
+// The database has one connection. This test takes it between each of the
+// approval's steps and saves the block there, so every gap is covered.
+func TestApproveChecksBlockInsideTransaction(t *testing.T) {
+	for _, groupType := range []string{"Group", "Single"} {
+		t.Run(groupType, func(t *testing.T) {
+			env := newChatActionsEnv(t)
+			hold := func() *sql.Conn {
+				t.Helper()
+				conn, err := env.db.Conn(t.Context())
+				if err != nil {
+					t.Fatalf("take the connection: %v", err)
+				}
+				return conn
+			}
+			waitFor := func(count int64, done <-chan error) {
+				deadline := time.Now().Add(100 * time.Millisecond)
+				for env.db.Stats().WaitCount < count && len(done) == 0 && time.Now().Before(deadline) {
+					time.Sleep(50 * time.Microsecond)
+				}
+			}
+			for gap := 0; ; gap++ {
+				if gap == 50 {
+					t.Fatal("the approval never finished")
+				}
+				eventID := mustCreatePlan(t, env.repo, env.hostID, groupType, fmt.Sprintf("Gap %d", gap), time.Now().Add(48*time.Hour))
+				mustRequestJoin(t, env.repo, eventID, env.guestID, "Hi", "")
+
+				conn := hold()
+				waits := env.db.Stats().WaitCount
+				done := make(chan error, 1)
+				go func() {
+					_, err := env.repo.ApproveJoinRequest(context.Background(), eventID, env.guestID, env.hostID)
+					done <- err
+				}()
+				waitFor(waits+1, done)
+				for range gap {
+					waits = env.db.Stats().WaitCount
+					conn.Close() // the waiting approval gets the connection
+					conn = hold()
+					waitFor(waits+2, done)
+				}
+
+				var status string
+				if err := conn.QueryRowContext(t.Context(), `SELECT status FROM conversation_join_requests WHERE event_id = ?`, eventID).Scan(&status); err != nil {
+					t.Fatalf("request: %v", err)
+				}
+				if status == "approved" {
+					conn.Close()
+					if err := <-done; err != nil {
+						t.Errorf("approval: %v", err)
+					}
+					if gap == 0 {
+						t.Error("the block was never saved before the approval")
+					}
+					return
+				}
+				if _, err := conn.ExecContext(t.Context(), insertUserBlock, env.hostID, env.guestID); err != nil {
+					t.Fatalf("block: %v", err)
+				}
+				conn.Close()
+
+				if err := <-done; !errors.Is(err, ErrUsersBlocked) {
+					t.Errorf("block saved in gap %d: err = %v", gap, err)
+				}
+				if n := memberRows(t, env.repo, eventID, env.guestID); n != 0 {
+					t.Errorf("block saved in gap %d: the requester was added", gap)
+				}
+				if _, err := env.db.Exec(`DELETE FROM user_blocks`); err != nil {
+					t.Fatalf("unblock: %v", err)
+				}
+			}
+		})
+	}
+}
+
+// A block is the answer even when the person is already in the plan.
+func TestApproveReportsBlockBeforeMembership(t *testing.T) {
+	for _, groupType := range []string{"Group", "Single"} {
+		t.Run(groupType, func(t *testing.T) {
+			env := newChatActionsEnv(t)
+			eventID := env.joinedPlan(t, groupType)
+			env.decide(t, eventID, "approve", http.StatusConflict)
+			if err := env.repo.CreateMutualBlock(t.Context(), env.hostID, env.guestID); err != nil {
+				t.Fatalf("block: %v", err)
+			}
+			env.decide(t, eventID, "approve", http.StatusForbidden)
+		})
 	}
 }

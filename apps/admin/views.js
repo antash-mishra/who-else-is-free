@@ -1,9 +1,10 @@
 // Turns the state in app.js into elements. Nothing here fetches or changes state.
 
 import { h, icon } from './dom.js';
-import { avatar, button, firstName, needsReply, timeAgo } from './parts.js';
+import { avatar, button, dialogTitle, firstName, formEnd, needsReply, timeAgo } from './parts.js';
 import { plansView } from './plans.js';
 import { codeInbox, peopleView } from './people.js';
+import { SAFETY_DIALOGS } from './safety.js';
 
 /** Characters allowed in a persona's note; the server has the same limit. */
 export const NOTE_MAX_LENGTH = 120;
@@ -162,8 +163,6 @@ function signInView(state) {
 /** How the server compares cities: spacing and case don't matter. */
 const cityKey = (city) => city.trim().replace(/\s+/g, ' ').toLowerCase();
 
-const dialogTitle = (text) => h('h2', { id: 'dialog-title', tabindex: -1 }, text);
-
 function addDialog(state, dialog) {
   return h(
     'form',
@@ -222,17 +221,7 @@ function addDialog(state, dialog) {
     h('div', { class: 'lbl' }, 'Login email'),
     h('div', { class: 'wa-email-box' }, h('span', {}, state.nextAliasEmail)),
     h('div', { class: 'hint' }, `Sign-in codes for this address arrive in ${state.baseEmail}.`),
-    dialog.error && h('div', { class: 'err', role: 'alert', key: 'err' }, dialog.error),
-    h(
-      'div',
-      { class: 'wa-dialog-acts', key: 'acts' },
-      button('wa-btn secondary', 'close', { disabled: dialog.busy }, 'Cancel'),
-      h(
-        'button',
-        { type: 'submit', class: 'wa-btn primary', 'aria-disabled': Boolean(dialog.busy) },
-        dialog.busy ? 'Creating…' : 'Create account',
-      ),
-    ),
+    formEnd(dialog, 'Create account', 'Creating…'),
   );
 }
 
@@ -279,7 +268,7 @@ function setupDialog(_state, { persona, fresh }) {
   ];
 }
 
-const DIALOGS = { add: addDialog, setup: setupDialog };
+const DIALOGS = { add: addDialog, setup: setupDialog, ...SAFETY_DIALOGS };
 
 function dialogView(state) {
   const { dialog } = state;
@@ -291,6 +280,7 @@ function dialogView(state) {
       {
         class: 'wa-dialog',
         role: 'dialog',
+        tabindex: -1, // so pressing its text keeps the focus inside
         'aria-modal': true,
         'aria-labelledby': 'dialog-title',
         key: dialog.type,

@@ -4,6 +4,7 @@ import { patch } from './dom.js';
 import { needsReply } from './parts.js';
 import { nameOf } from './people.js';
 import { hostOptions, openEvent, requestKey, visibleEvents } from './plans.js';
+import { REASON_MAX_LENGTH } from './safety.js';
 import { NOTE_MAX_LENGTH, page, SYNC_FAILED } from './views.js';
 
 const POLL_MS = 15000;
@@ -67,13 +68,13 @@ function render() {
   markRead();
 }
 
-/** When an action hid the focused element, focuses the first of these to exist. */
+/** When an action hid the focused element, focuses the first of these on screen. */
 function focusIfLost(...selectors) {
   const active = document.activeElement;
   const lost = !active || active === document.body || active.getClientRects().length === 0;
   if (!lost) return;
   const targets = selectors.map((selector) => root.querySelector(selector));
-  targets.find(Boolean)?.focus();
+  targets.find((el) => el?.getClientRects().length)?.focus();
 }
 
 let toastTimer;
@@ -92,9 +93,10 @@ function toast(text, ok = true) {
 // ---------- Server ----------
 
 class ApiError extends Error {
-  constructor(status, message) {
+  constructor(status, message, code = '') {
     super(message);
     this.status = status; // 0 when no answer arrived
+    this.code = code;
   }
 }
 
@@ -131,7 +133,7 @@ async function api(path, { body, method = body ? 'POST' : 'GET', signedOut401 = 
     goToSignIn();
     throw new ApiError(401, '');
   }
-  if (!response.ok) throw new ApiError(response.status, data?.error || '');
+  if (!response.ok) throw new ApiError(response.status, data?.error || '', data?.code);
   if (response.status !== 204 && !data) throw new ApiError(0, '');
   return data;
 }
@@ -375,7 +377,12 @@ function showList() {
   state.opened = false;
 }
 
-const focusList = () => focusIfLost('.wa-plan-row[aria-current]', '.wa-select');
+const SELECTED_TAB = '[role="tab"][aria-selected="true"]';
+const LIST = ['.wa-plan-row[aria-current]', '.wa-select'];
+const focusList = () => focusIfLost(...LIST);
+
+/** For when a dialog's button is gone, perhaps with the whole plan. */
+const focusPlan = () => focusIfLost(SELECTED_TAB, ...LIST, '.wa-back', '.wa-nav a[aria-current]');
 
 /** Keeps the open plan unless the filters now hide it. */
 function applyFilters() {
@@ -400,8 +407,9 @@ function setView(view, { push = true } = {}) {
 
 let dialogOpener = null;
 
-function openDialog(dialog) {
-  if (!state.dialog) dialogOpener = document.activeElement;
+/** `opener` gets the focus back; Safari doesn't focus a button that is clicked. */
+function openDialog(dialog, opener) {
+  if (!state.dialog) dialogOpener = opener;
   state.dialog = dialog;
   render();
   root.querySelector('#dialog-title').focus();
@@ -412,7 +420,7 @@ function closeDialog() {
   state.dialog = null;
   render();
   if (dialogOpener?.isConnected) dialogOpener.focus();
-  focusIfLost('.wa-nav a[aria-current]');
+  focusPlan();
   dialogOpener = null;
 }
 
@@ -429,6 +437,8 @@ const personaById = (id) =>
   state.personas?.find((persona) => persona.id === Number(id)) || state.dialog?.persona;
 
 // ---------- Join requests ----------
+
+const PLAN_CLOSED = { 404: 'This plan isn’t available', 410: 'This plan has ended' };
 
 const DECISIONS = {
   approve: { done: 'Accepted', verb: 'accept' },
@@ -450,9 +460,9 @@ async function decide(userId, decision) {
     toast(`${done} ${name}`);
   } catch (error) {
     if (error.status === 401) return;
-    if (error.status === 409) toast(`${name}’s request was already handled`, false);
-    else if (error.status === 410) toast('This plan has ended', false);
-    else if (error.status === 404) toast('This plan isn’t available', false);
+    if (error.code === 'blocked') toast(error.message, false);
+    else if (error.status === 409) toast(`${name}’s request was already handled`, false);
+    else if (PLAN_CLOSED[error.status]) toast(PLAN_CLOSED[error.status], false);
     else toast(`Couldn’t ${verb} ${name}. Try again.`, false);
   }
   // Also after a failure: the answer may have been lost, not the decision.
@@ -460,7 +470,63 @@ async function decide(userId, decision) {
   state.deciding.delete(key);
   render();
   // Not the next person's button: a second Enter would answer them too.
-  if (state.eventId === eventId) focusIfLost('[role="tab"][aria-selected="true"]');
+  if (state.eventId === eventId) focusIfLost(SELECTED_TAB);
+}
+
+// ---------- Removing, reporting and deleting ----------
+
+const openPlan = () => ({ event: openEvent(state), host: state.workspace.host });
+
+/**
+ * Sends what the open dialog confirms, and returns whether it was done. Refusals
+ * close the dialog; after other failures it stays, to try again.
+ */
+async function confirmDialog(path, done, options = { method: 'POST' }) {
+  const { dialog } = state;
+  const { event } = dialog;
+  Object.assign(dialog, { busy: true, error: '' });
+  render();
+  let failure = null;
+  try {
+    await api(`${EVENTS_PATH}/${event.id}${path}`, options);
+  } catch (error) {
+    if (error.status === 401) return false;
+    failure = error;
+  }
+  dialog.busy = false;
+  if (failure && ![404, 409, 410].includes(failure.status)) {
+    dialog.error = 'That didn’t work. Try again.';
+    if (failure.status === 400 && failure.message) dialog.error = failure.message;
+    if (!failure.status) {
+      dialog.error = 'No answer from the server. Check the plan before trying again.';
+    }
+    reloadPlan(event.id);
+    return false;
+  }
+  closeDialog();
+  if (failure) toast(PLAN_CLOSED[failure.status] || failure.message, false);
+  else toast(done);
+  return !failure;
+}
+
+/** confirmDialog for something done to one person in the plan. */
+async function confirmForPerson(action, done, options) {
+  const { event, user } = state.dialog;
+  await confirmDialog(`/users/${user.id}/${action}`, `${done} ${nameOf(state, user)}`, options);
+  if (state.dialog) return;
+  await reloadPlan(event.id);
+  focusPlan();
+}
+
+/** Drops what the page remembers about a deleted plan, so another one opens. */
+function forgetPlan(id, threads) {
+  threads.forEach((thread) => state.drafts.delete(thread.id));
+  state.events = state.events?.filter((event) => event.id !== id) ?? null;
+  // As showList does; the plan's own entry no longer finds it, so Forward shows the list.
+  if (window.history.state?.plan === id) window.history.back();
+  if (state.eventId !== id) return;
+  selectEvent(null);
+  showList();
 }
 
 // ---------- Messages ----------
@@ -558,8 +624,26 @@ const actions = {
   // The second click of a double-click may land on the next person.
   accept: (el, { detail }) => detail < 2 && decide(Number(el.dataset.id), 'approve'),
   decline: (el, { detail }) => detail < 2 && decide(Number(el.dataset.id), 'deny'),
+  planMenu: (el) => openDialog({ type: 'planMenu', ...openPlan() }, el),
+  memberMenu: (el) => {
+    const user = state.workspace.members.find(({ id }) => id === Number(el.dataset.id));
+    openDialog({ type: 'memberMenu', ...openPlan(), user }, el);
+  },
+  removeMember: () => openDialog({ ...state.dialog, type: 'removeMember' }),
+  deletePlan: () => openDialog({ ...state.dialog, type: 'deletePlan' }),
+  // From the member menu, or straight from a join request.
+  report: (el) => {
+    if (state.dialog) {
+      openDialog({ ...state.dialog, type: 'report' });
+      return;
+    }
+    const userId = Number(el.dataset.id);
+    if (state.deciding.has(requestKey(state.eventId, userId))) return;
+    const { user } = state.workspace.requests.find((request) => request.user.id === userId);
+    openDialog({ type: 'report', ...openPlan(), user, pending: true }, el);
+  },
   copyLink: () => {
-    const url = openEvent(state).share_url;
+    const url = (state.dialog?.event || openEvent(state)).share_url;
     closeDialog();
     copy(url, 'Link copied');
   },
@@ -570,7 +654,7 @@ const actions = {
   person: (el) => {
     const persona = personaById(el.dataset.id);
     if (!persona.ready) {
-      openDialog({ type: 'setup', persona });
+      openDialog({ type: 'setup', persona }, el);
       return;
     }
     state.personFilter = String(persona.id);
@@ -580,7 +664,7 @@ const actions = {
     focusIfLost('.wa-plan-row', '.wa-select');
   },
   copyEmail: (el) => copy(personaById(el.dataset.id).email, 'Email copied'),
-  addPerson: () => openDialog({ type: 'add', city: '' }),
+  addPerson: (el) => openDialog({ type: 'add', city: '' }, el),
   newCity: (el) => {
     state.dialog.city = el.dataset.v;
     el.closest('form').elements.city.value = el.dataset.v;
@@ -613,8 +697,17 @@ let pressedOn = null;
 root.addEventListener('pointerdown', (event) => {
   pressedOn = event.target;
 });
+// Pressing the backdrop would otherwise take the focus out of the dialog.
+root.addEventListener('mousedown', (event) => {
+  if (event.target.dataset.act === 'backdrop') event.preventDefault();
+});
 
 root.addEventListener('click', (event) => {
+  // The second click of a double-click may land on a dialog the first one opened.
+  if (state.dialog && event.detail > 1) {
+    event.preventDefault();
+    return;
+  }
   const el = event.target.closest('[data-act]');
   if (!el) return;
   const newTab = event.metaKey || event.ctrlKey || event.shiftKey;
@@ -643,10 +736,12 @@ root.addEventListener(
 );
 
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape') closeDialog();
-  // Enter also confirms a word in Japanese, Chinese and other input methods.
+  // In Japanese, Chinese and other input methods, Enter confirms the word being
+  // typed and Escape cancels it.
+  const composing = event.isComposing || event.keyCode === 229;
+  if (event.key === 'Escape' && !composing) closeDialog();
   if (event.key === 'Enter' && event.target.dataset?.thread && !event.shiftKey) {
-    if (event.isComposing || event.keyCode === 229) return;
+    if (composing) return;
     event.preventDefault();
     if (!event.repeat) event.target.form.requestSubmit();
   }
@@ -692,6 +787,39 @@ const forms = {
       await api('/api/session/verify', { body: { email, code }, signedOut401: false });
       window.location.replace('/');
     });
+  },
+  removeMember: () => {
+    if (!state.dialog.busy) confirmForPerson('remove', 'Removed');
+  },
+  report: (form) => {
+    const { dialog } = state;
+    if (dialog.busy) return;
+    const reason = form.elements.reason.value.trim();
+    let problem = '';
+    if (!reason) problem = 'Add a reason to send this report.';
+    else if ([...reason].length > REASON_MAX_LENGTH) {
+      problem = `Keep the reason to ${REASON_MAX_LENGTH} characters or fewer.`;
+    }
+    if (problem) {
+      dialog.error = problem;
+      render();
+      form.elements.reason.focus();
+      return;
+    }
+    confirmForPerson('report-block', 'Reported and blocked', { body: { reason } });
+  },
+  deletePlan: async () => {
+    const { dialog, workspace } = state;
+    if (dialog.busy) return;
+    const { id, title } = dialog.event;
+    const threads = workspace?.event.id === id ? workspace.conversations : [];
+    if (await confirmDialog('', `Deleted ${title}`, { method: 'DELETE' })) {
+      forgetPlan(id, threads);
+    }
+    if (state.dialog) return;
+    await reloadPlan(id);
+    await show(loadWorkspace()); // the plan that opened instead
+    focusPlan();
   },
   addPerson: async (form) => {
     const { dialog } = state;

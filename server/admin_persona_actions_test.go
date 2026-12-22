@@ -277,12 +277,12 @@ func TestAdminSendRefusals(t *testing.T) {
 		expectStatus(t, label, env.send(t, id, "Hi"), http.StatusNotFound)
 	}
 	expectStatus(t, "bad id", env.act(t, "/conversations/x/messages", map[string]string{"body": "Hi"}), http.StatusNotFound)
-	for label, body := range map[string]any{"blank": " \n ", "missing": nil, "number": 7, "too long": strings.Repeat("é", personaMessageMaxLength+1)} {
+	for label, body := range map[string]any{"blank": " \n ", "missing": nil, "number": 7, "too long": strings.Repeat("é", personaTextMaxLength+1)} {
 		expectStatus(t, label, env.send(t, open, body), http.StatusBadRequest)
 	}
 	env.expectNothingHappened(t, "a refused message", audits, pushes)
 	if n := countRows(t, env.repo, `SELECT COUNT(*) FROM messages`); n != messages {
 		t.Errorf("%d messages were stored", n-messages)
 	}
-	expectStatus(t, "longest", env.send(t, open, strings.Repeat("😀", personaMessageMaxLength)), http.StatusCreated)
+	expectStatus(t, "longest", env.send(t, open, strings.Repeat("😀", personaTextMaxLength)), http.StatusCreated)
 }

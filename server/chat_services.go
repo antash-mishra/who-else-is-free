@@ -72,7 +72,7 @@ func (s *ChatServices) ApproveJoin(ctx context.Context, actorID, eventID, userID
 		}
 	}
 	if event.GroupType == "Group" {
-		s.hub.emitJoinRequestEvent(convo.ID, "approved", view)
+		s.hub.emitJoinRequestEvent(event.UserID, convo.ID, "approved", view)
 	}
 	if err := s.postJoinAnnouncement(ctx, convo.ID, view); err != nil {
 		log.Printf("post join announcement failed: %v", err)
@@ -131,7 +131,7 @@ func (s *ChatServices) DenyJoin(ctx context.Context, actorID, eventID, userID in
 
 	convo, err := s.repo.GetConversationByEventID(ctx, eventID)
 	if err == nil {
-		s.hub.emitJoinRequestEvent(convo.ID, "denied", view)
+		s.hub.emitJoinRequestEvent(actorID, convo.ID, "denied", view)
 	}
 
 	// Push: notify the requester they were denied
