@@ -1,0 +1,215 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"strconv"
+)
+
+// Removing, reporting and deleting are shared by the app and the admin
+// dashboard, like the rest of ChatServices.
+
+// ErrNotReportable: only people already in the plan can be report-blocked.
+var ErrNotReportable = errors.New("person is not in the plan")
+
+// These mark which step failed, so the caller can say so.
+var (
+	errLoadEvent    = errors.New("load event")
+	errVerifyMember = errors.New("verify member state")
+	errBlockMember  = errors.New("block member")
+	errSubmitReport = errors.New("submit report")
+)
+
+func stepFailed(step, err error) error {
+	return fmt.Errorf("%w: %w", step, err)
+}
+
+func (s *ChatServices) loadEvent(ctx context.Context, eventID int64) (*Event, error) {
+	event, err := s.repo.GetEventByID(ctx, eventID)
+	if err != nil && !errors.Is(err, ErrEventNotFound) {
+		return nil, stepFailed(errLoadEvent, err)
+	}
+	return event, err
+}
+
+// RemoveMember takes userID out of the plan's chat. The host can remove anyone
+// else; anyone can remove themselves, which is leaving and sends no push.
+func (s *ChatServices) RemoveMember(ctx context.Context, actorID, eventID, userID int64) error {
+	event, err := s.loadEvent(ctx, eventID)
+	if err != nil {
+		return err
+	}
+	if actorID != event.UserID && actorID != userID {
+		return ErrNotEventHost
+	}
+
+	// Find the user's conversation BEFORE removal so we have the ID for WebSocket notification.
+	// This is important for 1:1 events where multiple private conversations can exist.
+	convo, _ := s.repo.findUserConversationForEventPublic(ctx, eventID, userID)
+
+	invalidationReason := NotificationReasonAccessRemoved
+	if actorID == userID {
+		invalidationReason = NotificationReasonMemberLeft
+	}
+	if err := s.repo.RemoveEventMemberWithReason(ctx, eventID, userID, invalidationReason); err != nil {
+		return err
+	}
+
+	if convo != nil {
+		s.hub.NotifyMembership(convo.ID, userID, "removed")
+	}
+	if actorID == event.UserID && userID != actorID {
+		removedData := map[string]string{
+			"type":            NotificationTypeMemberRemoved,
+			"eventId":         strconv.FormatInt(eventID, 10),
+			"title":           event.Title,
+			"body":            notificationPushBody(NotificationTypeMemberRemoved, event.Title, ""),
+			"removedUserId":   strconv.FormatInt(userID, 10),
+			"removedByUserId": strconv.FormatInt(actorID, 10),
+		}
+		setPayloadIfPresent(removedData, "coverKey", event.CoverKey)
+		s.hub.recordAndSendPushToUser(userID, removedData)
+	}
+	return nil
+}
+
+// ReportAndBlock reports an accepted member as the plan's host, blocks the two
+// from each other and takes each out of the other's plans. When the report
+// already exists it returns a nil report and true; the block and the removals
+// still happen.
+func (s *ChatServices) ReportAndBlock(ctx context.Context, actorID, eventID, userID int64, reason string) (*EventReport, bool, error) {
+	event, err := s.loadEvent(ctx, eventID)
+	if err != nil {
+		return nil, false, err
+	}
+	if event.UserID != actorID {
+		return nil, false, ErrNotEventHost
+	}
+	// The host is in their own chat, so the membership check would let them through.
+	if userID == actorID {
+		return nil, false, ErrNotReportable
+	}
+
+	// Accepted-members only: pending/non-members cannot be report-blocked.
+	if _, err := s.repo.findUserConversationForEventPublic(ctx, eventID, userID); err != nil {
+		if errors.Is(err, ErrConversationNotFound) {
+			return nil, false, ErrNotReportable
+		}
+		return nil, false, stepFailed(errVerifyMember, err)
+	}
+
+	if err := s.repo.CreateMutualBlock(ctx, actorID, userID); err != nil {
+		return nil, false, stepFailed(errBlockMember, err)
+	}
+
+	// Create the member report (idempotent with block semantics). It comes
+	// before the removals because its snapshot reads the live rows.
+	report, err := s.repo.CreateMemberReport(ctx, eventID, actorID, userID, reason)
+	alreadyReported := errors.Is(err, ErrReportAlreadyExists)
+	if alreadyReported {
+		report = nil
+	} else if err != nil {
+		return nil, false, stepFailed(errSubmitReport, err)
+	}
+
+	s.removeFromHostPlans(ctx, actorID, userID, eventID)
+	s.removeFromHostPlans(ctx, userID, actorID, 0)
+
+	return report, alreadyReported, nil
+}
+
+// removeFromHostPlans takes memberID out of every plan hostID hosts, plus
+// mustIncludeEventID when it is set. Failures are logged and skipped: the block
+// is already saved.
+func (s *ChatServices) removeFromHostPlans(ctx context.Context, hostID, memberID, mustIncludeEventID int64) {
+	hostEventIDs, err := s.repo.ListHostEventIDsForMember(ctx, hostID, memberID)
+	if err != nil {
+		log.Printf("failed to list host events for host %d member %d: %v", hostID, memberID, err)
+	}
+	eventIDs := make(map[int64]struct{}, len(hostEventIDs)+1)
+	for _, eventID := range hostEventIDs {
+		if eventID > 0 {
+			eventIDs[eventID] = struct{}{}
+		}
+	}
+	if mustIncludeEventID > 0 {
+		eventIDs[mustIncludeEventID] = struct{}{}
+	}
+
+	for eventID := range eventIDs {
+		convo, err := s.repo.findUserConversationForEventPublic(ctx, eventID, memberID)
+		if err != nil && !errors.Is(err, ErrConversationNotFound) {
+			log.Printf("failed to find member conversation for event %d user %d: %v", eventID, memberID, err)
+		}
+
+		removeErr := s.repo.RemoveEventMember(ctx, eventID, memberID)
+		if removeErr != nil &&
+			!errors.Is(removeErr, ErrNotConversationMember) &&
+			!errors.Is(removeErr, ErrCannotRemoveHost) {
+			log.Printf("failed to remove member %d from event %d after report: %v", memberID, eventID, removeErr)
+		}
+
+		if convo != nil {
+			s.hub.NotifyMembership(convo.ID, memberID, "removed")
+		}
+	}
+}
+
+// DeletePlan deletes a plan actorID hosts and tells its members. Anyone else
+// gets ErrEventNotFound.
+func (s *ChatServices) DeletePlan(ctx context.Context, actorID, eventID int64) error {
+	event, err := s.loadEvent(ctx, eventID)
+	if err != nil {
+		return err
+	}
+	if event.UserID != actorID {
+		return ErrEventNotFound
+	}
+
+	// Members are read before the delete takes their rows with it.
+	members, membersErr := s.repo.ListEventConversationMembers(ctx, eventID)
+	if membersErr != nil {
+		log.Printf("failed to list event members for deletion notification (event %d): %v", eventID, membersErr)
+	}
+
+	affectedMembers := make([]EventConversationMember, 0, len(members))
+	recipientIDs := make([]int64, 0, len(members))
+	seenRecipients := make(map[int64]struct{}, len(members))
+	for _, member := range members {
+		if member.UserID == actorID {
+			continue
+		}
+		affectedMembers = append(affectedMembers, member)
+		if _, seen := seenRecipients[member.UserID]; seen {
+			continue
+		}
+		seenRecipients[member.UserID] = struct{}{}
+		recipientIDs = append(recipientIDs, member.UserID)
+	}
+
+	if err := s.repo.Delete(ctx, eventID, actorID); err != nil {
+		return err
+	}
+
+	// The app's event handler may run without a hub.
+	if s.hub == nil {
+		return nil
+	}
+	for _, member := range affectedMembers {
+		s.hub.NotifyMembership(member.ConversationID, member.UserID, "removed")
+	}
+	if len(recipientIDs) > 0 {
+		deletedData := map[string]string{
+			"type":    NotificationTypeEventDeleted,
+			"eventId": strconv.FormatInt(eventID, 10),
+			"title":   event.Title,
+			"body":    notificationPushBody(NotificationTypeEventDeleted, event.Title, ""),
+		}
+		setPayloadIfPresent(deletedData, "coverKey", event.CoverKey)
+		setPayloadIfPresent(deletedData, "coverUrl", coverURL(event.CoverUploadID))
+		s.hub.recordAndSendPushToUsers(recipientIDs, deletedData)
+	}
+	return nil
+}

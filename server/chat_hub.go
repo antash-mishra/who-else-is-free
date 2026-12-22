@@ -1177,57 +1177,22 @@ func (h *ChatHTTPHandler) removeMember(c *gin.Context) {
 	ctx, cancel := context.WithTimeout(c.Request.Context(), requestTimeout)
 	defer cancel()
 
-	event, err := h.repo.GetEventByID(ctx, eventID)
-	if err != nil {
-		if errors.Is(err, ErrEventNotFound) {
-			c.JSON(http.StatusNotFound, gin.H{"error": "event not found"})
-			return
-		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load event"})
-		return
-	}
-
-	if claims.UserID != event.UserID && claims.UserID != userID {
-		c.JSON(http.StatusForbidden, gin.H{"error": "not authorized to update membership"})
-		return
-	}
-
-	// Find the user's conversation BEFORE removal so we have the ID for WebSocket notification.
-	// This is important for 1:1 events where multiple private conversations can exist.
-	convo, _ := h.repo.findUserConversationForEventPublic(ctx, eventID, userID)
-
-	invalidationReason := NotificationReasonAccessRemoved
-	if claims.UserID == userID {
-		invalidationReason = NotificationReasonMemberLeft
-	}
-	if err := h.repo.RemoveEventMemberWithReason(ctx, eventID, userID, invalidationReason); err != nil {
+	if err := h.services().RemoveMember(ctx, claims.UserID, eventID, userID); err != nil {
 		switch {
+		case errors.Is(err, ErrNotEventHost):
+			c.JSON(http.StatusForbidden, gin.H{"error": "not authorized to update membership"})
 		case errors.Is(err, ErrCannotRemoveHost):
 			c.JSON(http.StatusBadRequest, gin.H{"error": "event host cannot leave the event chat"})
 		case errors.Is(err, ErrNotConversationMember):
 			c.JSON(http.StatusNotFound, gin.H{"error": "user is not part of this chat"})
 		case errors.Is(err, ErrEventNotFound):
 			c.JSON(http.StatusNotFound, gin.H{"error": "event not found"})
+		case errors.Is(err, errLoadEvent):
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load event"})
 		default:
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update membership"})
 		}
 		return
-	}
-
-	if convo != nil {
-		h.hub.NotifyMembership(convo.ID, userID, "removed")
-	}
-	if h.hub != nil && claims.UserID == event.UserID && userID != claims.UserID {
-		removedData := map[string]string{
-			"type":            NotificationTypeMemberRemoved,
-			"eventId":         strconv.FormatInt(eventID, 10),
-			"title":           event.Title,
-			"body":            notificationPushBody(NotificationTypeMemberRemoved, event.Title, ""),
-			"removedUserId":   strconv.FormatInt(userID, 10),
-			"removedByUserId": strconv.FormatInt(claims.UserID, 10),
-		}
-		setPayloadIfPresent(removedData, "coverKey", event.CoverKey)
-		h.hub.recordAndSendPushToUser(userID, removedData)
 	}
 
 	c.Status(http.StatusNoContent)
@@ -1604,89 +1569,27 @@ func (h *ChatHTTPHandler) reportMember(c *gin.Context) {
 		return
 	}
 
-	// Accepted-members only: pending/non-members cannot be report-blocked.
-	_, convoErr := h.repo.findUserConversationForEventPublic(ctx, eventID, reportedUserID)
-	if convoErr != nil {
-		if errors.Is(convoErr, ErrConversationNotFound) {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "member is not in accepted state"})
-			return
-		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to verify member state"})
-		return
-	}
-
-	if err := h.repo.CreateMutualBlock(ctx, claims.UserID, reportedUserID); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to block member"})
-		return
-	}
-
-	// Create the member report (idempotent with block semantics).
-	report, err := h.repo.CreateMemberReport(ctx, eventID, claims.UserID, reportedUserID, reason)
-	alreadyReported := false
+	report, alreadyReported, err := h.services().ReportAndBlock(ctx, claims.UserID, eventID, reportedUserID, reason)
 	if err != nil {
-		if errors.Is(err, ErrReportAlreadyExists) {
-			alreadyReported = true
-			report = nil
-		} else {
+		// The step markers come first: their cause may be "not found" too.
+		switch {
+		case errors.Is(err, errLoadEvent):
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load event"})
+		case errors.Is(err, errVerifyMember):
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to verify member state"})
+		case errors.Is(err, errBlockMember):
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to block member"})
+		case errors.Is(err, errSubmitReport):
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to submit report"})
-			return
+		case errors.Is(err, ErrNotReportable):
+			c.JSON(http.StatusBadRequest, gin.H{"error": "member is not in accepted state"})
+		case errors.Is(err, ErrEventNotFound):
+			c.JSON(http.StatusNotFound, gin.H{"error": "event not found"})
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to submit report"})
 		}
+		return
 	}
-
-	// Remove memberships in both directions:
-	// 1) reported user from all reporter-hosted events
-	// 2) reporter from all reported-user-hosted events
-	removeMembershipAcrossHostEvents := func(hostUserID, memberUserID, mustIncludeEventID int64) {
-		hostEventIDs, hostEventErr := h.repo.ListHostEventIDsForMember(ctx, hostUserID, memberUserID)
-		if hostEventErr != nil {
-			log.Printf(
-				"failed to list host events for host %d member %d: %v",
-				hostUserID,
-				memberUserID,
-				hostEventErr,
-			)
-		}
-		eventIDSet := make(map[int64]struct{}, len(hostEventIDs)+1)
-		for _, memberEventID := range hostEventIDs {
-			if memberEventID > 0 {
-				eventIDSet[memberEventID] = struct{}{}
-			}
-		}
-		if mustIncludeEventID > 0 {
-			eventIDSet[mustIncludeEventID] = struct{}{}
-		}
-
-		for memberEventID := range eventIDSet {
-			memberConvo, err := h.repo.findUserConversationForEventPublic(ctx, memberEventID, memberUserID)
-			if err != nil && !errors.Is(err, ErrConversationNotFound) {
-				log.Printf(
-					"failed to find member conversation for event %d user %d: %v",
-					memberEventID,
-					memberUserID,
-					err,
-				)
-			}
-
-			removeErr := h.repo.RemoveEventMember(ctx, memberEventID, memberUserID)
-			if removeErr != nil &&
-				!errors.Is(removeErr, ErrNotConversationMember) &&
-				!errors.Is(removeErr, ErrCannotRemoveHost) {
-				log.Printf(
-					"failed to remove member %d from event %d after report: %v",
-					memberUserID,
-					memberEventID,
-					removeErr,
-				)
-			}
-
-			if memberConvo != nil {
-				h.hub.NotifyMembership(memberConvo.ID, memberUserID, "removed")
-			}
-		}
-	}
-
-	removeMembershipAcrossHostEvents(claims.UserID, reportedUserID, eventID)
-	removeMembershipAcrossHostEvents(reportedUserID, claims.UserID, 0)
 
 	status := http.StatusCreated
 	if alreadyReported {
