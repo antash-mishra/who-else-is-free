@@ -51,6 +51,7 @@ const state = {
 const nearBottom = (el) => el.scrollHeight - el.scrollTop - el.clientHeight < 80;
 
 function render() {
+  if (leaving) return; // keep the page as it was until the next one opens
   const before = root.querySelector('.ad-messages');
   // A hidden log has no height, so it goes to the newest message once shown.
   const follow = before && (before.clientHeight === 0 || nearBottom(before));
@@ -96,6 +97,7 @@ class ApiError extends Error {
 
 /** Leaves through a page load, which also drops everything held in memory. */
 function goToSignIn() {
+  if (leaving) return; // asking again would restart the page load
   clearTimeout(pollTimer);
   leaving = true;
   window.location.replace('/sign-in');
