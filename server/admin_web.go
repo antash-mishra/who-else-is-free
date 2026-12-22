@@ -6,9 +6,10 @@ import (
 	"fmt"
 	"net/http"
 	"time"
-	admin "weif-admin"
 
 	"github.com/gin-gonic/gin"
+
+	admin "weif-admin"
 )
 
 // The persona dashboard: plain HTML, CSS and ES modules with no build step.
