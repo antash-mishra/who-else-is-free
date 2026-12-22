@@ -74,6 +74,7 @@ func TestAdminPagesAssets(t *testing.T) {
 	for path, contentType := range map[string]string{
 		"/app.js":                "text/javascript; charset=utf-8",
 		"/app.css":               "text/css; charset=utf-8",
+		"/icon.png":              "image/png",
 		"/fonts/inter-400.woff2": "font/woff2",
 		"/fonts/inter-500.woff2": "font/woff2",
 		"/fonts/inter-600.woff2": "font/woff2",
@@ -115,6 +116,9 @@ func TestAdminPagesServeImportedModules(t *testing.T) {
 	}
 	// Preloaded, so the browser doesn't find them one round trip at a time.
 	index := env.adminWebGet(t, "/sign-in", nil).Body.String()
+	if !strings.Contains(index, `<link rel="icon" type="image/png" href="/icon.png" />`) {
+		t.Error("index.html has no favicon")
+	}
 	for path := range seen {
 		if path != "/app.js" && !strings.Contains(index, `<link rel="modulepreload" href="`+path+`" />`) {
 			t.Errorf("index.html does not preload %s", path)

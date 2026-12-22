@@ -29,6 +29,7 @@ func registerAdminWebRoutes(r gin.IRouter) {
 	r.GET("/people", redirectSignedOut, index)
 	r.GET("/sign-in", index)
 	r.GET("/app.css", serveAdminWebFile("app.css", css))
+	r.GET("/icon.png", serveAdminWebFile("icon.png", "image/png"))
 	for _, script := range []string{"app.js", "dom.js", "parts.js", "people.js", "plans.js", "views.js"} {
 		r.GET("/"+script, serveAdminWebFile(script, js))
 	}
