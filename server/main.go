@@ -87,7 +87,7 @@ func main() {
 	startAuthCleanupJob(context.Background(), repo, 24*time.Hour)
 	go chatHub.Run()
 	public := setupRouter(eventHandler, authHandler, profileHandler, chatHub, pushHandler, signer)
-	admin := setupAdminRouter(NewAdminSessionHandler(authHandler))
+	admin := setupAdminRouter(NewAdminSessionHandler(authHandler), chatHub)
 
 	port := os.Getenv("PORT")
 	if port == "" {

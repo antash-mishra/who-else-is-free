@@ -28,7 +28,9 @@ const (
 	personaAliasMaxTries         = 50
 	personaWorkspaceMessageLimit = 100
 
-	auditCreatePersona = "create_persona"
+	auditCreatePersona  = "create_persona"
+	auditApproveRequest = "approve_request" // target: the requester
+	auditDenyRequest    = "deny_request"    // target: the requester
 )
 
 // persona_user_id deliberately has no foreign key, like
@@ -477,17 +479,27 @@ func workspacePerson(p ConversationParticipant) WorkspacePerson {
 	return person
 }
 
+// PersonaPlan returns a plan and the operator's persona hosting it, else
+// ErrNotManaged.
+func (r *EventRepository) PersonaPlan(ctx context.Context, managerID, eventID int64) (*Event, *Persona, error) {
+	event, err := r.GetEventByID(ctx, eventID)
+	if errors.Is(err, ErrEventNotFound) {
+		return nil, nil, ErrNotManaged
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	host, err := r.ManagedPersona(ctx, managerID, event.UserID)
+	if err != nil {
+		return nil, nil, err
+	}
+	return event, host, nil
+}
+
 // PersonaWorkspace loads one plan hosted by a persona. It never touches the
 // persona's read state.
 func (r *EventRepository) PersonaWorkspace(ctx context.Context, managerID, eventID int64) (*Workspace, error) {
-	event, err := r.GetEventByID(ctx, eventID)
-	if errors.Is(err, ErrEventNotFound) {
-		return nil, ErrNotManaged
-	}
-	if err != nil {
-		return nil, err
-	}
-	host, err := r.ManagedPersona(ctx, managerID, event.UserID)
+	event, host, err := r.PersonaPlan(ctx, managerID, eventID)
 	if err != nil {
 		return nil, err
 	}

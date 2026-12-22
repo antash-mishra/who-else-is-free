@@ -530,7 +530,7 @@ func TestPersonaFailLogsOnlyRealFailures(t *testing.T) {
 	log.SetOutput(&logs)
 	defer log.SetOutput(os.Stderr)
 	repo, _ := newPersonaTestRepo(t)
-	h := NewAdminPersonasHandler(repo)
+	h := NewAdminPersonasHandler(repo, nil)
 	read := func(ctx context.Context) int {
 		c, _ := gin.CreateTestContext(httptest.NewRecorder())
 		c.Request = httptest.NewRequest(http.MethodGet, personasPath, nil).WithContext(ctx)

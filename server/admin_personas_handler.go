@@ -30,10 +30,11 @@ const (
 // is scoped to the signed-in operator.
 type AdminPersonasHandler struct {
 	repo *EventRepository
+	chat *ChatServices
 }
 
-func NewAdminPersonasHandler(repo *EventRepository) *AdminPersonasHandler {
-	return &AdminPersonasHandler{repo: repo}
+func NewAdminPersonasHandler(repo *EventRepository, hub *ChatHub) *AdminPersonasHandler {
+	return &AdminPersonasHandler{repo: repo, chat: &ChatServices{repo: repo, hub: hub}}
 }
 
 // RegisterRoutes expects a group at /api/admin/personas behind
@@ -43,6 +44,8 @@ func (h *AdminPersonasHandler) RegisterRoutes(group *gin.RouterGroup) {
 	group.POST("", h.create)
 	group.GET("/events", h.events)
 	group.GET("/events/:id/workspace", h.workspace)
+	group.POST("/events/:id/requests/:userId/approve", h.approve)
+	group.POST("/events/:id/requests/:userId/deny", h.deny)
 	group.POST("/conversations/:id/read", h.markRead)
 }
 

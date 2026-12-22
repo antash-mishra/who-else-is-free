@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"strconv"
@@ -154,11 +155,13 @@ func (s *ChatServices) DenyJoin(ctx context.Context, actorID, eventID, userID in
 	return view, nil
 }
 
-// afterDecision reports a failure that came after the decision was saved. It
-// hides the cause's identity: "event not found" here must not read as "nothing
-// happened".
+// errDecisionSaved marks a failure that came after the decision was saved.
+var errDecisionSaved = errors.New("the join request was decided, but a later step failed")
+
+// afterDecision hides the cause's identity: "event not found" here must not
+// read as "nothing happened".
 func afterDecision(step string, err error) error {
-	return fmt.Errorf("join request was decided, then %s failed: %v", step, err)
+	return fmt.Errorf("%w: %s: %v", errDecisionSaved, step, err)
 }
 
 // SendChatMessage posts a message as actorID and notifies the other members.
