@@ -221,7 +221,7 @@ To avoid an import cycle, move `dialogTitle` from `views.js` to `parts.js`.
 
 **Files:** Create `report/persona-dashboard-evidence/r3/*.png`. Modify `docs/persona-dashboard.md`, `CLAUDE.md`, `AGENTS.md`, `report/seed-persona-dashboard-plan.html`, `docs/superpowers/plans/2026-12-22-persona-dashboard.md`.
 
-- [ ] **Step 1: Take the screenshots** against a local server and the emulator:
+- [x] **Step 1: Take the screenshots** against a local server and the emulator:
   1. `01-report-dialog.png`: the reason box filled in.
   2. `02-reported.png`: the toast, with the request gone.
   3. `03-app-blocked-user.png`: the blocked person's Discover without that persona's plans.
@@ -231,8 +231,8 @@ To avoid an import cycle, move `dialogTitle` from `views.js` to `parts.js`.
   7. `07-app-plan-deleted.png`: the member's notification in the app.
   8. `08-persona-delete-refused.png`: the app's error, with the persona still able to sign in.
   9. `09-phone-report.png`: the report dialog at 390 wide.
-- [ ] **Step 2: Update the docs.** `docs/persona-dashboard.md` gets a "Keeping plans safe" section (the three actions, block scope, no undo, the deletion guard) and loses the line saying these happen in the app. `CLAUDE.md` and `AGENTS.md` add remove, report and delete to the persona dashboard bullet, and `subject_intro` to the safety-report bullet. Tick Release 3 in the main plan and in the HTML plan's Proof section.
-- [ ] **Step 3: Full check.** Run: `cd server && go vet ./... && go test ./...`. Expected: PASS.
+- [x] **Step 2: Update the docs.** `docs/persona-dashboard.md` gets a "Keeping plans safe" section (the three actions, block scope, no undo, the deletion guard) and loses the line saying these happen in the app. `CLAUDE.md` and `AGENTS.md` add remove, report and delete to the persona dashboard bullet, and `subject_intro` to the safety-report bullet. Tick Release 3 in the main plan and in the HTML plan's Proof section.
+- [x] **Step 3: Full check.** Run: `cd server && go vet ./... && go test ./...`. Expected: PASS.
 - [ ] **Step 4: Open PR 3.** After the owner merges it, they test in production with their own test account: report a pending request, remove a member, delete a test plan. A test block stays in place, so don't use an account that needs to meet that persona again.
 
 ### Task 7: Fixes found while reviewing PR 1
