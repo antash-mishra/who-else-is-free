@@ -77,7 +77,7 @@ cd server && ADMIN_HOST=admin.localhost ADMIN_COOKIE_INSECURE=1 \
 | `server/admin_session.go` | `admin_sessions` table, start/verify/dev/logout/me handlers, cookie, `adminSessionMiddleware` |
 | `server/repository_personas.go` | `managed_personas` + `admin_persona_audit_logs` schema, persona and plan queries, audit insert |
 | `server/admin_personas_handler.go` | `/api/admin/personas/*` routes |
-| `server/admin_web.go`, `server/admin_web/{index.html,app.css,app.js}` | Embedded dashboard (ported prototype) and page routes `/`, `/people`, `/sign-in` |
+| `server/admin_web.go`, `apps/admin/{index.html,app.css,app.js}` | Embedded dashboard (ported prototype) and page routes `/`, `/people`, `/sign-in` |
 | `server/chat_services.go` | Extracted services shared by mobile handlers and admin routes |
 | `server/persona_commands.go` | Subcommands of the server binary: `seed-personas` (local proof data) and `link-personas` (link existing accounts in production) |
 | `server/router.go` | Unchanged; `server/admin_host.go` builds the admin engine and the hostname dispatcher used by `main.go` |
@@ -173,7 +173,7 @@ cd server && ADMIN_HOST=admin.localhost ADMIN_COOKIE_INSECURE=1 \
 
 ### Task R1.4: Dashboard web app (read-only + Add person)
 
-**Files:** Create `server/admin_web.go`, `server/admin_web/index.html`, `app.css`, `app.js`, `server/admin_web_test.go`.
+**Files:** Create `server/admin_web.go`, `apps/admin/index.html`, `app.css`, `app.js`, `server/admin_web_test.go`.
 
 **Interfaces:** Consumes the R1.2 session routes and R1.3 data routes. Page routes `/`, `/people`, `/sign-in` serve `index.html`; `app.js` routes on `location.pathname`.
 

@@ -225,8 +225,11 @@ Who Else Is Free is an event discovery and social coordination app.
   `ADMIN_BOOTSTRAP_EMAILS` only provisions verified initial accounts. Support Inbox API mapping is
   in `src/api/adminHelp.ts`, feature state is in `useAdminAccess`/`useAdminHelpSubmissions`, and
   support content must stay out of analytics and routine logs.
+- Repository layout and the plan for the website and the Expo app: `docs/monorepo.md`. The server
+  bundles `apps/admin` through a `replace` in `server/go.mod`, so its image is built from the
+  repository root: `fly deploy --config server/fly.toml`, never `cd server && fly deploy`.
 - Persona dashboard (`docs/persona-dashboard.md`): a separate Gin engine chosen by hostname
-  (`ADMIN_HOST`, unset = off; `server/admin_host.go`), pages in `server/admin_web/` (plain JS, embedded,
+  (`ADMIN_HOST`, unset = off; `server/admin_host.go`), pages in `apps/admin/` (plain JS, embedded,
   no build step). Register its routes on the admin engine only, never on the public router, and keep
   persona data (`managed_personas`) out of every public response. Admin handlers never log emails, codes,
   message text or reasons, and never return a member's or requester's age or gender. An account the

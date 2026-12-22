@@ -5,6 +5,8 @@ Mobile app to see who’s free, create events, and chat with friends in real tim
 ### Tech stack
 - **Frontend:** React Native (Expo, TypeScript) in `src/`
 - **Backend:** Go HTTP server with SQLite in `server/`
+- **Admin web:** operator dashboard in `apps/admin/`, bundled into the server
+- **Layout:** see `docs/monorepo.md`
 - **Features:** Google Sign-In auth, event scheduling, join requests, in-app chat (WebSocket)
 
 ### Getting started

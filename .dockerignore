@@ -1,0 +1,11 @@
+# The server image is built from the repository root (see server/Dockerfile) and
+# needs only these two folders.
+*
+!server
+!apps/admin
+
+# Local data, and files the image fetches for itself.
+server/.env
+server/.go
+server/*.sqlite*
+server/assets/geoip

@@ -21,7 +21,7 @@ The Go server picks a separate Gin engine by hostname (`server/admin_host.go`). 
 means the dashboard is off. The admin host serves only its pages, `/api/session*`,
 `/api/admin/personas*`, `/assets/covers/*` and `/api/event-covers/:id`; every other path is 404
 there, and the persona and session routes are 404 on the public hosts. The page is plain HTML, CSS and JS in
-`server/admin_web/`, embedded in the binary, with no build step.
+`apps/admin/`, embedded in the binary, with no build step.
 
 Sign-in is an emailed 6-digit code for accounts in `admin_users`. The session is an HttpOnly,
 Secure, SameSite=Strict cookie valid for 12 hours, and changes also need a matching `Origin`.

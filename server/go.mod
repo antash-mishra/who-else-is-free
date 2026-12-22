@@ -15,6 +15,7 @@ require (
 	golang.org/x/image v0.45.0
 	google.golang.org/api v0.254.0
 	modernc.org/sqlite v1.29.6
+	weif-admin v0.0.0
 )
 
 require (
@@ -103,3 +104,5 @@ require (
 	modernc.org/token v1.1.0 // indirect
 	rsc.io/qr v0.2.0 // indirect
 )
+
+replace weif-admin => ../apps/admin
