@@ -1,7 +1,7 @@
 // Turns the state in app.js into elements. Nothing here fetches or changes state.
 
 import { h, icon } from './dom.js';
-import { avatar, button, dialogTitle, firstName, needsReply, timeAgo } from './parts.js';
+import { avatar, button, dialogTitle, firstName, formEnd, needsReply, timeAgo } from './parts.js';
 import { plansView } from './plans.js';
 import { codeInbox, peopleView } from './people.js';
 import { SAFETY_DIALOGS } from './safety.js';
@@ -221,17 +221,7 @@ function addDialog(state, dialog) {
     h('div', { class: 'lbl' }, 'Login email'),
     h('div', { class: 'wa-email-box' }, h('span', {}, state.nextAliasEmail)),
     h('div', { class: 'hint' }, `Sign-in codes for this address arrive in ${state.baseEmail}.`),
-    dialog.error && h('div', { class: 'err', role: 'alert', key: 'err' }, dialog.error),
-    h(
-      'div',
-      { class: 'wa-dialog-acts', key: 'acts' },
-      button('wa-btn secondary', 'close', { disabled: dialog.busy }, 'Cancel'),
-      h(
-        'button',
-        { type: 'submit', class: 'wa-btn primary', 'aria-disabled': Boolean(dialog.busy) },
-        dialog.busy ? 'Creating…' : 'Create account',
-      ),
-    ),
+    formEnd(dialog, 'Create account', 'Creating…'),
   );
 }
 
@@ -290,6 +280,7 @@ function dialogView(state) {
       {
         class: 'wa-dialog',
         role: 'dialog',
+        tabindex: -1, // so pressing its text keeps the focus inside
         'aria-modal': true,
         'aria-labelledby': 'dialog-title',
         key: dialog.type,

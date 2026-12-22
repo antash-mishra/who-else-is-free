@@ -378,7 +378,11 @@ function showList() {
 }
 
 const SELECTED_TAB = '[role="tab"][aria-selected="true"]';
-const focusList = () => focusIfLost('.wa-plan-row[aria-current]', '.wa-select');
+const LIST = ['.wa-plan-row[aria-current]', '.wa-select'];
+const focusList = () => focusIfLost(...LIST);
+
+/** For when a dialog's button is gone, perhaps with the whole plan. */
+const focusPlan = () => focusIfLost(SELECTED_TAB, ...LIST, '.wa-back', '.wa-nav a[aria-current]');
 
 /** Keeps the open plan unless the filters now hide it. */
 function applyFilters() {
@@ -403,8 +407,9 @@ function setView(view, { push = true } = {}) {
 
 let dialogOpener = null;
 
-function openDialog(dialog) {
-  if (!state.dialog) dialogOpener = document.activeElement;
+/** `opener` gets the focus back; Safari doesn't focus a button that is clicked. */
+function openDialog(dialog, opener) {
+  if (!state.dialog) dialogOpener = opener;
   state.dialog = dialog;
   render();
   root.querySelector('#dialog-title').focus();
@@ -415,7 +420,7 @@ function closeDialog() {
   state.dialog = null;
   render();
   if (dialogOpener?.isConnected) dialogOpener.focus();
-  focusIfLost(SELECTED_TAB, '.wa-nav a[aria-current]');
+  focusPlan();
   dialogOpener = null;
 }
 
@@ -504,10 +509,6 @@ async function confirmDialog(path, done, options = { method: 'POST' }) {
   return !failure;
 }
 
-/** Where the focus goes once its button is gone, perhaps with the whole plan. */
-const focusPlan = () =>
-  focusIfLost(SELECTED_TAB, '.wa-plan-row[aria-current]', '.wa-select', '.wa-back');
-
 /** confirmDialog for something done to one person in the plan. */
 async function confirmForPerson(action, done, options) {
   const { event, user } = state.dialog;
@@ -518,10 +519,11 @@ async function confirmForPerson(action, done, options) {
 }
 
 /** Drops what the page remembers about a deleted plan, so another one opens. */
-function forgetPlan(id, threadIds) {
-  threadIds.forEach((threadId) => state.drafts.delete(threadId));
-  if (window.history.state?.plan === id) window.history.replaceState(null, '');
+function forgetPlan(id, threads) {
+  threads.forEach((thread) => state.drafts.delete(thread.id));
   state.events = state.events?.filter((event) => event.id !== id) ?? null;
+  // As showList does; the plan's own entry no longer finds it, so Forward shows the list.
+  if (window.history.state?.plan === id) window.history.back();
   if (state.eventId !== id) return;
   selectEvent(null);
   showList();
@@ -622,10 +624,10 @@ const actions = {
   // The second click of a double-click may land on the next person.
   accept: (el, { detail }) => detail < 2 && decide(Number(el.dataset.id), 'approve'),
   decline: (el, { detail }) => detail < 2 && decide(Number(el.dataset.id), 'deny'),
-  planMenu: () => openDialog({ type: 'planMenu', ...openPlan() }),
+  planMenu: (el) => openDialog({ type: 'planMenu', ...openPlan() }, el),
   memberMenu: (el) => {
     const user = state.workspace.members.find(({ id }) => id === Number(el.dataset.id));
-    openDialog({ type: 'memberMenu', ...openPlan(), user });
+    openDialog({ type: 'memberMenu', ...openPlan(), user }, el);
   },
   removeMember: () => openDialog({ ...state.dialog, type: 'removeMember' }),
   deletePlan: () => openDialog({ ...state.dialog, type: 'deletePlan' }),
@@ -638,7 +640,7 @@ const actions = {
     const userId = Number(el.dataset.id);
     if (state.deciding.has(requestKey(state.eventId, userId))) return;
     const { user } = state.workspace.requests.find((request) => request.user.id === userId);
-    openDialog({ type: 'report', ...openPlan(), user, pending: true });
+    openDialog({ type: 'report', ...openPlan(), user, pending: true }, el);
   },
   copyLink: () => {
     const url = (state.dialog?.event || openEvent(state)).share_url;
@@ -652,7 +654,7 @@ const actions = {
   person: (el) => {
     const persona = personaById(el.dataset.id);
     if (!persona.ready) {
-      openDialog({ type: 'setup', persona });
+      openDialog({ type: 'setup', persona }, el);
       return;
     }
     state.personFilter = String(persona.id);
@@ -662,7 +664,7 @@ const actions = {
     focusIfLost('.wa-plan-row', '.wa-select');
   },
   copyEmail: (el) => copy(personaById(el.dataset.id).email, 'Email copied'),
-  addPerson: () => openDialog({ type: 'add', city: '' }),
+  addPerson: (el) => openDialog({ type: 'add', city: '' }, el),
   newCity: (el) => {
     state.dialog.city = el.dataset.v;
     el.closest('form').elements.city.value = el.dataset.v;
@@ -734,11 +736,12 @@ root.addEventListener(
 );
 
 document.addEventListener('keydown', (event) => {
-  // While composing, Escape only cancels the word being typed.
-  if (event.key === 'Escape' && !event.isComposing) closeDialog();
-  // Enter also confirms a word in Japanese, Chinese and other input methods.
+  // In Japanese, Chinese and other input methods, Enter confirms the word being
+  // typed and Escape cancels it.
+  const composing = event.isComposing || event.keyCode === 229;
+  if (event.key === 'Escape' && !composing) closeDialog();
   if (event.key === 'Enter' && event.target.dataset?.thread && !event.shiftKey) {
-    if (event.isComposing || event.keyCode === 229) return;
+    if (composing) return;
     event.preventDefault();
     if (!event.repeat) event.target.form.requestSubmit();
   }
@@ -809,9 +812,9 @@ const forms = {
     const { dialog, workspace } = state;
     if (dialog.busy) return;
     const { id, title } = dialog.event;
-    const threadIds = workspace?.conversations.map((thread) => thread.id) || [];
+    const threads = workspace?.event.id === id ? workspace.conversations : [];
     if (await confirmDialog('', `Deleted ${title}`, { method: 'DELETE' })) {
-      forgetPlan(id, threadIds);
+      forgetPlan(id, threads);
     }
     if (state.dialog) return;
     await reloadPlan(id);

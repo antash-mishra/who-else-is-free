@@ -88,6 +88,23 @@ export function cover(state, url) {
 /** openDialog moves focus here, so screen readers start with the title. */
 export const dialogTitle = (text) => h('h2', { id: 'dialog-title', tabindex: -1 }, text);
 
+/** The end of a dialog's form: what went wrong, if anything, and the buttons. */
+export function formEnd(dialog, label, busyLabel) {
+  return [
+    dialog.error && h('div', { class: 'err', role: 'alert', key: 'err' }, dialog.error),
+    h(
+      'div',
+      { class: 'wa-dialog-acts', key: 'acts' },
+      button('wa-btn secondary', 'close', { disabled: dialog.busy }, 'Cancel'),
+      h(
+        'button',
+        { type: 'submit', class: 'wa-btn primary', 'aria-disabled': Boolean(dialog.busy) },
+        dialog.busy ? busyLabel : label,
+      ),
+    ),
+  ];
+}
+
 export function empty(title, text, ...actions) {
   return h('div', { class: 'wa-empty' }, h('h2', {}, title), text && h('p', {}, text), ...actions);
 }

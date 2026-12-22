@@ -3,7 +3,7 @@
 // change that.
 
 import { h } from './dom.js';
-import { button, dialogTitle, firstName } from './parts.js';
+import { button, dialogTitle, firstName, formEnd } from './parts.js';
 import { nameOf } from './people.js';
 
 /** Characters allowed in a report's reason; the server has the same limit. */
@@ -30,23 +30,6 @@ function memberMenu(state, { user }) {
   ];
 }
 
-/** The end of every confirmation: what went wrong, if anything, and the buttons. */
-function confirmation(dialog, label, busyLabel) {
-  return [
-    dialog.error && h('div', { class: 'err', role: 'alert', key: 'err' }, dialog.error),
-    h(
-      'div',
-      { class: 'wa-dialog-acts', key: 'acts' },
-      button('wa-btn secondary', 'close', { disabled: dialog.busy }, 'Cancel'),
-      h(
-        'button',
-        { type: 'submit', class: 'wa-btn primary', 'aria-disabled': Boolean(dialog.busy) },
-        dialog.busy ? busyLabel : label,
-      ),
-    ),
-  ];
-}
-
 function removeDialog(state, dialog) {
   const host = firstName(nameOf(state, dialog.host));
   return h(
@@ -58,7 +41,7 @@ function removeDialog(state, dialog) {
       { class: 'desc' },
       `They leave this plan and its chat. They can still ask to join ${host}’s plans.`,
     ),
-    confirmation(dialog, 'Remove', 'Removing…'),
+    formEnd(dialog, 'Remove', 'Removing…'),
   );
 }
 
@@ -85,7 +68,7 @@ function reportDialog(state, dialog) {
       autocomplete: 'off',
       readonly: dialog.busy,
     }),
-    confirmation(dialog, 'Report & block', 'Sending…'),
+    formEnd(dialog, 'Report & block', 'Sending…'),
   );
 }
 
@@ -99,7 +82,7 @@ function deleteDialog(_state, dialog) {
       { class: 'desc' },
       'Everyone who joined is told it was deleted, and its chat closes. This can’t be undone.',
     ),
-    confirmation(dialog, 'Delete plan', 'Deleting…'),
+    formEnd(dialog, 'Delete plan', 'Deleting…'),
   );
 }
 

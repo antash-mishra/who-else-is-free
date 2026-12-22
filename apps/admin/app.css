@@ -578,6 +578,7 @@ h2:focus-visible,
 }
 .wa-main-title > div {
   flex: 1;
+  min-width: 0;
 }
 .wa-main-title h1 {
   overflow-wrap: anywhere;
@@ -666,8 +667,7 @@ h2:focus-visible,
   grid-template-columns: 40px minmax(0, 1fr);
   gap: 12px;
 }
-.wa-request > div,
-.wa-main-title > div {
+.wa-request > div {
   min-width: 0;
 }
 .wa-request:last-child {
@@ -1275,6 +1275,13 @@ h2:focus-visible,
   color: var(--wa-row);
   max-width: 340px;
   text-wrap: balance;
+}
+/* A double-click on the button that opened the dialog would select a word here. */
+.wa-dialog h2,
+.wa-dialog .desc,
+.wa-dialog .lbl {
+  -webkit-user-select: none;
+  user-select: none;
 }
 .wa-dialog .lbl {
   display: block;
