@@ -88,7 +88,7 @@ func hostDispatcher(public, admin http.Handler) http.Handler {
 
 // setupAdminRouter builds everything the admin host serves. Security headers
 // and the origin check cover the whole engine, so new routes get both.
-func setupAdminRouter(sessions *AdminSessionHandler) *gin.Engine {
+func setupAdminRouter(sessions *AdminSessionHandler, hub *ChatHub) *gin.Engine {
 	logAdminHost()
 	r := newEngine()
 	// Gin answers trailing-slash redirects without running middleware.
@@ -104,7 +104,7 @@ func setupAdminRouter(sessions *AdminSessionHandler) *gin.Engine {
 	r.Static("/assets/covers", coverAssetsDir())
 	r.GET("/api/event-covers/:id", newEventCoverHandler(repo).serve)
 
-	NewAdminPersonasHandler(repo).RegisterRoutes(r.Group("/api/admin/personas", adminSessionMiddleware(repo)))
+	NewAdminPersonasHandler(repo, hub).RegisterRoutes(r.Group("/api/admin/personas", adminSessionMiddleware(repo)))
 	registerAdminWebRoutes(r)
 
 	return r

@@ -690,6 +690,12 @@ h2:focus-visible,
   line-height: 21px;
   color: var(--wa-row);
 }
+.wa-request .acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
 
 /* Chat */
 .wa-threads {

@@ -36,6 +36,7 @@ type adminTestEnv struct {
 	sessions *AdminSessionHandler
 	engine   *gin.Engine
 	handler  http.Handler
+	push     *mockPushSender
 	adminID  int64
 	// pending holds background sends until a test runs them, when hold is set.
 	hold    bool
@@ -52,7 +53,7 @@ func setupAdminTestEnv(t *testing.T) *adminTestEnv {
 		t.Setenv("DEV_LOGIN_ENABLED", "")
 	}
 	base := setupAuthTestEnv(t, nil, nil)
-	env := &adminTestEnv{repo: base.repo, auth: base.handler, sender: &recordingEmailSender{}}
+	env := &adminTestEnv{repo: base.repo, auth: base.handler, sender: &recordingEmailSender{}, push: &mockPushSender{}}
 	env.auth.emailSender = env.sender
 
 	ctx := context.Background()
@@ -77,8 +78,9 @@ func setupAdminTestEnv(t *testing.T) *adminTestEnv {
 		job()
 	}
 	sessions.verifyFailureTime = 0
-	env.sessions, env.engine = sessions, setupAdminRouter(sessions)
-	hub := NewChatHub(env.repo, env.auth.signer, nil)
+	hub := NewChatHub(env.repo, env.auth.signer, env.push)
+	go hub.Run()
+	env.sessions, env.engine = sessions, setupAdminRouter(sessions, hub)
 	public := setupRouter(NewEventHandler(env.repo, hub), env.auth, NewProfileHandler(env.repo, hub), hub, NewPushHandler(env.repo, nil), env.auth.signer)
 	env.handler = hostDispatcher(public, env.engine)
 	return env
@@ -313,7 +315,7 @@ func TestAdminHostIsLoggedAtStartup(t *testing.T) {
 		var logs bytes.Buffer
 		log.SetOutput(&logs)
 		defer log.SetOutput(os.Stderr)
-		setupAdminRouter(NewAdminSessionHandler(auth))
+		setupAdminRouter(NewAdminSessionHandler(auth), nil)
 		return logs.String()
 	}
 
@@ -347,7 +349,7 @@ func TestAdminHostServesCoverImages(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("EVENT_COVERS_DIR", dir)
 	sessions := NewAdminSessionHandler(env.auth)
-	env.handler = hostDispatcher(http.NotFoundHandler(), setupAdminRouter(sessions))
+	env.handler = hostDispatcher(http.NotFoundHandler(), setupAdminRouter(sessions, nil))
 
 	const id = "0b7c5f0e-7a52-4c39-9d0c-3f2f7e0c1a11"
 	if _, err := env.repo.db.Exec(`INSERT INTO event_cover_uploads (id, user_id) VALUES (?, ?)`, id, env.adminID); err != nil {
