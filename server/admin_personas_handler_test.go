@@ -367,7 +367,24 @@ func TestMarkReadClearsUnread(t *testing.T) {
 		}
 	}
 	expectStatus(t, "no message id", mark(0), http.StatusBadRequest)
-	expectStatus(t, "message from elsewhere", mark(999999), http.StatusNotFound)
+	expectStatus(t, "unknown message", mark(999999), http.StatusNotFound)
+	elsewhere := 0
+	for _, other := range decodeBody[PersonaEventsResponse](t, env.get(t, personasPath+"/events", cookie)).Events {
+		workspace := decodeBody[Workspace](t, env.get(t, workspacePath(other.ID), cookie))
+		for _, conversation := range workspace.Conversations {
+			if conversation.ID != chat.ID && len(conversation.Messages) > 0 {
+				expectStatus(t, "another chat's message", mark(conversation.Messages[0].ID), http.StatusNotFound)
+				elsewhere++
+			}
+		}
+	}
+	if elsewhere == 0 {
+		t.Error("the seed has no other chat with messages")
+	}
+	if _, err := env.repo.db.Exec(`UPDATE managed_personas SET retired_at = CURRENT_TIMESTAMP`); err != nil {
+		t.Fatalf("retire: %v", err)
+	}
+	expectStatus(t, "retired persona", mark(chat.Messages[newest].ID), http.StatusNotFound)
 }
 
 func TestMarkReadOnlyWorksForOwnPersonas(t *testing.T) {

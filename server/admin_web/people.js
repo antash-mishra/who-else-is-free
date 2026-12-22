@@ -87,7 +87,7 @@ function personRow(state, persona) {
         { class: 'ad-waiting' },
         waiting.length
           ? h('span', { class: 'ad-num' }, plural(waiting.length, 'plan', 'plans'))
-          : dash(),
+          : state.events && dash(),
         waiting.some((event) => hasNews(state, event)) && newDot(),
       ),
     ),

@@ -40,7 +40,7 @@
 | Release | What the operator can do once it's live | Days |
 |---|---|---|
 | **R1 · Run personas from the browser** | Sign in at admin.weifapp.com; add people (`+weifN` emails) and see setup steps; see every persona's plans, details, plan link, members, pending requests and chats (read-only). Replying still happens on the phone. | 3–4 |
-| **R2 · Reply and decide** | Accept or decline requests and chat as any persona; reading a thread marks it read for the persona. | 2.5–3 |
+| **R2 · Reply and decide** | Accept or decline requests and chat as any persona. | 2.5–3 |
 | **R3 · Safety** | Remove members, report & block (members and pending requesters), delete plans. Personas can't be deleted from the app by mistake. | 2–3 |
 | **R4 · Clean numbers and hardening** | Seeded activity kept out of organic metrics and Firebase; Cloudflare Access in front; unread count in the tab title. | 1.5–2 |
 
@@ -237,20 +237,19 @@ cd server && ADMIN_HOST=admin.localhost ADMIN_COOKIE_INSECURE=1 \
 
 ### Task R2.3: Admin send and mark-read
 
-**Interfaces:** `POST /api/admin/personas/conversations/:id/messages {"body"}` → `201 {"message":{…contract message…}}`; `POST /api/admin/personas/conversations/:id/read` → 204 (advances the persona's read state to the latest message and resolves its `chat.message` notifications for that conversation). Body must be non-empty after trimming, the same rule as the socket path (which has no maximum).
+**Interfaces:** `POST /api/admin/personas/conversations/:id/messages {"body"}` → `201 {"message":{…contract message…}}`; `POST /api/admin/personas/conversations/:id/read {"message_id"}` → 204 (**shipped in R1**: advances the persona's read state to the newest message the operator was shown; like the app's own chat read, it leaves inbox notifications alone, and as a read it writes no audit row). Body must be non-empty after trimming, the same rule as the socket path (which has no maximum).
 
 - [ ] **Step 1:** Write tests:
   - `TestAdminSendAsPersonaReachesMembers` (hub emits `message:new` from the persona; push goes to the other members, not the persona).
   - `TestAdminSendRemovedConversation403` (Review Focus 5).
   - `TestAdminSendEndedPlan410`.
-  - `TestAdminReadClearsPersonaUnread` (persona `unread_messages` → 0; notifications resolved).
 - [ ] **Step 2:** Implement; run the tests. Expected: PASS.
 - [ ] **Step 3:** Commit: `feat(server): admin chat send and read as persona`.
 
 ### Task R2.4: Turn on actions in the dashboard
 
 - Show Accept, Decline and the composer. Optimistic toast ("Accepted Alex Murphy", "Declined …"), then refetch the workspace. On 409 or 410, show the server's state with the toast "Already handled in the app" or "This plan has ended".
-- Opening a chat thread calls `/read`. Sending clears the input and keeps focus. Enter sends. A failed send keeps the text and shows "Couldn't send. Try again."
+- Sending clears the input and keeps focus. Enter sends. A failed send keeps the text and shows "Couldn't send. Try again."
 - [ ] **Step 1:** Playwright at 1440 and 390: accept, decline and send against the local stack. Expected: toasts, lists update, no console errors.
 - [ ] **Step 2:** Commit: `feat(admin-web): accept, decline and reply as persona`.
 

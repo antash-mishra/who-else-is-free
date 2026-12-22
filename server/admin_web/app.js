@@ -73,6 +73,7 @@ function render() {
 
   const titles = { plans: 'Plans', people: 'People', signin: 'Sign in' };
   document.title = `${titles[state.view]} · weif admin`;
+  noteSeen();
 }
 
 /** When an action hid the focused element, focuses the first of these to exist. */
@@ -171,9 +172,14 @@ const PERSONAS_PATH = '/api/admin/personas';
 const EVENTS_PATH = `${PERSONAS_PATH}/events`;
 const workspacePath = (id) => `${EVENTS_PATH}/${id}/workspace`;
 
+/** Answers to requests sent before a chat was marked read still count it as unread. */
+let readsVersion = 0;
+
 async function loadEvents() {
+  const version = readsVersion;
   try {
     const { events } = await getOnce(EVENTS_PATH);
+    if (version !== readsVersion) return loadEvents();
     state.events = events;
     state.eventsFailed = false;
     state.lastSync = Date.now();
@@ -216,9 +222,11 @@ async function loadPersonas() {
 async function loadWorkspace() {
   const id = state.eventId;
   if (id === null || state.workspaceGone) return true;
+  const version = readsVersion;
   try {
     const workspace = await getOnce(workspacePath(id));
     if (id !== state.eventId) return true;
+    if (version !== readsVersion) return loadWorkspace();
     state.workspace = workspace;
     state.workspaceFailed = false;
     // Picked once, so a later poll can't switch what is being read.
@@ -228,7 +236,6 @@ async function loadWorkspace() {
       const first = conversations.find(({ unread }) => unread > 0) || conversations[0];
       state.threadId = first ? first.id : null;
     }
-    noteSeen();
     return true;
   } catch (error) {
     if (id !== state.eventId) return true;
@@ -243,49 +250,51 @@ async function loadWorkspace() {
   }
 }
 
-/** What the operator has looked at stops counting as new. */
+/** What the operator has looked at stops counting as new. Runs after every redraw. */
 function noteSeen() {
-  if (!state.opened || !state.workspace || state.view !== 'plans') return;
-  if (document.visibilityState !== 'visible') return;
-  if (state.tab === 'chat') markRead();
-  if (state.tab === 'requests') markRequestsSeen();
+  if (!state.opened || !state.workspace || document.visibilityState !== 'visible') return;
+  const messages = root.querySelector('.ad-messages');
+  // Scrolled up, or hidden behind the list, the newest message isn't on screen.
+  if (messages?.clientHeight && nearBottom(messages)) markRead();
+  if (root.querySelector('.ad-requests')?.offsetParent) markRequestsSeen();
 }
 
 function markRequestsSeen() {
-  const newest = Math.max(0, ...state.workspace.requests.map(({ id }) => id));
+  const newest = Math.max(...state.workspace.requests.map(({ id }) => id));
   if (newest <= (state.seenRequests[state.eventId] || 0)) return;
-  state.seenRequests[state.eventId] = newest;
+  // Read again first, because another tab may have added to it.
+  state.seenRequests = { ...state.seenRequests, ...loadSeenRequests(), [state.eventId]: newest };
   try {
     localStorage.setItem(SEEN_REQUESTS_KEY, JSON.stringify(state.seenRequests));
   } catch {
     // Without storage they count as new again after a reload.
   }
+  render();
 }
 
-/** The newest message sent as read, per chat, so none is sent twice. */
-const sentRead = new Map();
+/** The last read sent per chat, so redraws don't repeat it; a later poll may. */
+const sentReads = new Map();
 
 async function markRead() {
   const { workspace, eventId } = state;
   const thread = workspace.conversations.find(({ id }) => id === state.threadId);
   if (!thread?.unread || !thread.messages.length) return;
   const newest = Math.max(...thread.messages.map(({ id }) => id));
-  if (sentRead.get(thread.id) >= newest) return;
-  sentRead.set(thread.id, newest);
+  const sent = sentReads.get(thread.id);
+  if (sent?.newest >= newest && Date.now() - sent.at < POLL_MS) return;
+  sentReads.set(thread.id, { newest, at: Date.now() });
+  state.readEventId = eventId;
   try {
     await api(`${PERSONAS_PATH}/conversations/${thread.id}/read`, {
       body: { message_id: newest },
     });
   } catch {
-    sentRead.delete(thread.id); // the next refresh tries again
-    return;
+    return; // a later poll tries again
   }
-  if (state.eventId === eventId) state.readEventId = eventId;
-  // Answers to requests sent before now still count these messages as unread.
+  readsVersion += 1;
   inFlight.delete(EVENTS_PATH);
   inFlight.delete(workspacePath(eventId));
-  expirePersonas();
-  show(loadEvents(), loadWorkspace(), loadPersonas());
+  show(loadEvents(), loadWorkspace());
 }
 
 /** Loads and redraws; for anything outside the poll. */
@@ -361,11 +370,6 @@ function selectEvent(event) {
   state.opened = false;
   state.readEventId = null;
   if (event) show(loadWorkspace());
-}
-
-function openedByOperator() {
-  state.opened = true;
-  noteSeen();
 }
 
 function openFirst() {
@@ -448,7 +452,7 @@ const actions = {
     const id = Number(el.dataset.id);
     state.listOpen = false;
     selectEvent(state.events.find((event) => event.id === id));
-    openedByOperator();
+    state.opened = true;
     render();
     focusIfLost('.ad-main h1');
   },
@@ -460,12 +464,12 @@ const actions = {
   },
   tab: (el) => {
     state.tab = el.dataset.v;
-    openedByOperator();
+    state.opened = true;
     render();
   },
   thread: (el) => {
     state.threadId = Number(el.dataset.id);
-    openedByOperator();
+    state.opened = true;
     render();
   },
   planMenu: () => openDialog({ type: 'planMenu' }),
@@ -524,6 +528,9 @@ const actions = {
     renderSignIn();
   },
 };
+
+// Scrolling down to the newest message reads it. Scroll events don't bubble.
+root.addEventListener('scroll', noteSeen, { capture: true, passive: true });
 
 let pressedOn = null;
 root.addEventListener('pointerdown', (event) => {
