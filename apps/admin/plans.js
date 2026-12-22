@@ -32,7 +32,7 @@ export const openEvent = (state) => state.workspace?.event || state.openEvent;
 function select(name, label, value, options) {
   return h(
     'select',
-    { class: 'ad-select', 'data-change': name, 'data-value': value, 'aria-label': label },
+    { class: 'wa-select', 'data-change': name, 'data-value': value, 'aria-label': label },
     options.map(([key, text]) => h('option', { value: key, selected: key === value }, text)),
   );
 }
@@ -50,14 +50,14 @@ export function hostOptions(state) {
 function planRow(state, event) {
   const { host } = event;
   return button(
-    'ad-plan-row',
+    'wa-plan-row',
     'open',
     {
       key: event.id,
       'data-id': event.id,
       'aria-current': event.id === state.eventId ? 'true' : null,
     },
-    h('span', { class: 'ad-thumb' }, cover(state, event.cover_url)),
+    h('span', { class: 'wa-thumb' }, cover(state, event.cover_url)),
     h(
       'span',
       {},
@@ -85,7 +85,7 @@ function planList(state, all) {
   const isWaiting = (event) => needsReply(event) || event.id === state.readEventId;
   const group = (label, events) =>
     events.length > 0 && [
-      h('h2', { class: 'ad-list-label', key: label }, label),
+      h('h2', { class: 'wa-list-label', key: label }, label),
       events.map((event) => planRow(state, event)),
     ];
   return [
@@ -100,13 +100,13 @@ function planList(state, all) {
 function sidebar(state) {
   return h(
     'aside',
-    { class: 'ad-side', 'aria-label': 'Plans' },
+    { class: 'wa-side', 'aria-label': 'Plans' },
     h(
       'div',
-      { class: 'ad-side-head' },
+      { class: 'wa-side-head' },
       select('personFilter', 'Host', state.personFilter, hostOptions(state)),
     ),
-    h('div', { class: 'ad-list' }, planList(state, visibleEvents(state))),
+    h('div', { class: 'wa-list' }, planList(state, visibleEvents(state))),
   );
 }
 
@@ -141,11 +141,11 @@ function requestsBody(state, { event, requests }) {
   }
   return h(
     'div',
-    { class: 'ad-requests' },
+    { class: 'wa-requests' },
     requests.map((request) =>
       h(
         'article',
-        { class: 'ad-request', key: request.user.id },
+        { class: 'wa-request', key: request.user.id },
         avatar(state, request.user, 40),
         h(
           'div',
@@ -172,10 +172,10 @@ const activeConversation = (state, { conversations }) =>
   conversations.find(({ id }) => id === state.threadId) || conversations[0];
 
 function message(state, msg, sender, own, showName) {
-  if (msg.kind === 'system') return h('div', { class: 'ad-sys', key: msg.id }, msg.body);
+  if (msg.kind === 'system') return h('div', { class: 'wa-sys', key: msg.id }, msg.body);
   return h(
     'div',
-    { class: `ad-msg${own ? ' own' : ''}`, key: msg.id },
+    { class: `wa-msg${own ? ' own' : ''}`, key: msg.id },
     !own && avatar(state, sender, 28),
     h(
       'div',
@@ -213,10 +213,10 @@ function chatBody(state, workspace) {
     single &&
       h(
         'div',
-        { class: 'ad-threads', role: 'group', 'aria-label': 'Conversations', key: 'threads' },
+        { class: 'wa-threads', role: 'group', 'aria-label': 'Conversations', key: 'threads' },
         conversations.map(({ id, partner, unread }) =>
           button(
-            'ad-thread',
+            'wa-thread',
             'thread',
             { key: id, 'data-id': id, 'aria-pressed': id === thread.id },
             avatar(state, partner || PAST_MEMBER, 28),
@@ -228,7 +228,7 @@ function chatBody(state, workspace) {
     h(
       'div',
       {
-        class: 'ad-messages',
+        class: 'wa-messages',
         role: 'log',
         'aria-label': 'Messages',
         tabindex: 0,
@@ -240,24 +240,24 @@ function chatBody(state, workspace) {
 }
 
 const infoRow = (name, text) =>
-  text && h('div', { class: 'ad-info' }, icon(name, 20), h('span', {}, text));
+  text && h('div', { class: 'wa-info' }, icon(name, 20), h('span', {}, text));
 
 function contextPanel(state, inline) {
   const { workspace } = state;
   const event = openEvent(state);
-  if (!event) return !inline && h('aside', { class: 'ad-context', 'aria-label': 'Plan details' });
+  if (!event) return !inline && h('aside', { class: 'wa-context', 'aria-label': 'Plan details' });
   const going = workspace ? [workspace.host, ...workspace.members] : [];
   return h(
     inline ? 'div' : 'aside',
     {
-      class: 'ad-context',
+      class: 'wa-context',
       'aria-label': inline ? null : 'Plan details',
       key: `details-${event.id}`,
     },
-    h('div', { class: 'ad-cover' }, cover(state, event.cover_url)),
+    h('div', { class: 'wa-cover' }, cover(state, event.cover_url)),
     h(
       'div',
-      { class: 'ad-rows' },
+      { class: 'wa-rows' },
       infoRow('person', event.audience_line),
       infoRow('lines', event.description),
     ),
@@ -265,26 +265,26 @@ function contextPanel(state, inline) {
       h(
         'div',
         { key: 'link' },
-        h('h2', { class: 'ad-h' }, 'Plan link'),
+        h('h2', { class: 'wa-h' }, 'Plan link'),
         h(
           'div',
-          { class: 'ad-link' },
+          { class: 'wa-link' },
           h('span', {}, event.share_url.replace(/^https?:\/\//, '')),
-          button('ad-btn secondary sm', 'copyLink', { 'aria-label': 'Copy plan link' }, 'Copy'),
+          button('wa-btn secondary sm', 'copyLink', { 'aria-label': 'Copy plan link' }, 'Copy'),
         ),
       ),
     workspace &&
       h(
         'div',
         { key: 'going' },
-        h('h2', { class: 'ad-h' }, 'Going ', h('span', { class: 'n' }, going.length)),
+        h('h2', { class: 'wa-h' }, 'Going ', h('span', { class: 'n' }, going.length)),
         going.map((person, index) =>
           h(
             'div',
-            { class: 'ad-person', key: person.id },
+            { class: 'wa-person', key: person.id },
             avatar(state, person, 32),
             h('div', { class: 'grow' }, h('div', { class: 'n' }, nameOf(state, person))),
-            index === 0 && h('span', { class: 'ad-host-tag' }, 'Host'),
+            index === 0 && h('span', { class: 'wa-host-tag' }, 'Host'),
           ),
         ),
       ),
@@ -299,10 +299,10 @@ function planHeader(state, event, host) {
     : event.unread_messages;
   return h(
     'div',
-    { class: 'ad-main-head' },
+    { class: 'wa-main-head' },
     h(
       'div',
-      { class: 'ad-main-title' },
+      { class: 'wa-main-title' },
       backButton(),
       h(
         'div',
@@ -313,14 +313,14 @@ function planHeader(state, event, host) {
     ),
     h(
       'div',
-      { class: 'ad-acting' },
+      { class: 'wa-acting' },
       avatar(state, host, 20),
       h('span', {}, 'You’re acting as ', h('b', {}, nameOf(state, host))),
     ),
     state.tab &&
       h(
         'div',
-        { class: 'ad-tabs', role: 'tablist', 'aria-label': 'Plan', key: 'tabs' },
+        { class: 'wa-tabs', role: 'tablist', 'aria-label': 'Plan', key: 'tabs' },
         tabButton(state, 'requests', requests),
         tabButton(state, 'chat', unread),
         tabButton(state, 'details', 0),
@@ -329,7 +329,7 @@ function planHeader(state, event, host) {
 }
 
 const backButton = () =>
-  button('ad-icon-btn ghost ad-back', 'showList', { 'aria-label': 'All plans' }, icon('back', 18));
+  button('wa-icon-btn ghost wa-back', 'showList', { 'aria-label': 'All plans' }, icon('back', 18));
 
 function mainPane(state) {
   const event = openEvent(state);
@@ -337,8 +337,8 @@ function mainPane(state) {
   if (!event || state.workspaceGone) {
     return h(
       'section',
-      { class: 'ad-main', 'aria-label': 'Plan', key: 'main-empty' },
-      h('div', { class: 'ad-main-head' }, backButton()),
+      { class: 'wa-main', 'aria-label': 'Plan', key: 'main-empty' },
+      h('div', { class: 'wa-main-head' }, backButton()),
       state.workspaceGone &&
         empty(
           'This plan isn’t available',
@@ -363,12 +363,12 @@ function mainPane(state) {
   const chat = workspace && state.tab === 'chat';
   return h(
     'section',
-    { class: 'ad-main', 'aria-label': event.title, key: `main-${event.id}` },
+    { class: 'wa-main', 'aria-label': event.title, key: `main-${event.id}` },
     planHeader(state, event, workspace?.host || state.openEvent.host),
     h(
       'div',
       {
-        class: `ad-body${chat ? ' chat' : ''}`,
+        class: `wa-body${chat ? ' chat' : ''}`,
         key: `body-${state.tab}`,
         id: 'plan-panel',
         role: state.tab ? 'tabpanel' : null,
@@ -376,18 +376,18 @@ function mainPane(state) {
       },
       body,
     ),
-    note && h('p', { class: 'ad-note', key: 'note' }, 'For now, answer in the weif app.'),
+    note && h('p', { class: 'wa-note', key: 'note' }, 'For now, answer in the weif app.'),
   );
 }
 
 export function plansView(state) {
   return h(
     'main',
-    { class: `ad-plans${state.listOpen ? ' list-open' : ''}`, key: 'plans' },
+    { class: `wa-plans${state.listOpen ? ' list-open' : ''}`, key: 'plans' },
     sidebar(state),
     mainPane(state),
     state.workspaceGone
-      ? h('aside', { class: 'ad-context', 'aria-label': 'Plan details' })
+      ? h('aside', { class: 'wa-context', 'aria-label': 'Plan details' })
       : contextPanel(state, false),
   );
 }

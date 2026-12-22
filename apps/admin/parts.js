@@ -76,7 +76,7 @@ export function avatar(state, person, size) {
   const initials = words.map((word) => [...word][0]?.toUpperCase() ?? '').slice(0, 2);
   return h(
     'span',
-    { class: `ad-avatar s${size} g${Math.abs(person.id) % 10}`, 'aria-hidden': true },
+    { class: `wa-avatar s${size} g${Math.abs(person.id) % 10}`, 'aria-hidden': true },
     src && !state.brokenImages.has(src) ? h('img', { src, alt: '' }) : initials.join('') || '?',
   );
 }
@@ -86,17 +86,17 @@ export function cover(state, url) {
 }
 
 export function empty(title, text, ...actions) {
-  return h('div', { class: 'ad-empty' }, h('h2', {}, title), text && h('p', {}, text), ...actions);
+  return h('div', { class: 'wa-empty' }, h('h2', {}, title), text && h('p', {}, text), ...actions);
 }
 
 export const loading = (text) =>
-  h('div', { class: 'ad-empty', role: 'status', key: 'loading' }, h('p', {}, text));
+  h('div', { class: 'wa-empty', role: 'status', key: 'loading' }, h('p', {}, text));
 
 export const loadError = (title) =>
   empty(
     title,
     'Check your connection. This page keeps trying.',
-    button('ad-btn secondary sm', 'retry', {}, 'Try again'),
+    button('wa-btn secondary sm', 'retry', {}, 'Try again'),
   );
 
 /** A join request nobody has answered, or messages nobody has read. */
@@ -104,7 +104,7 @@ export const needsReply = ({ pending_requests: requests, unread_messages: unread
   requests > 0 || unread > 0;
 
 const waitingIcon = (name, label) =>
-  h('span', { class: 'ad-sign', role: 'img', 'aria-label': label, title: label }, icon(name, 20));
+  h('span', { class: 'wa-sign', role: 'img', 'aria-label': label, title: label }, icon(name, 20));
 
 /** What a plan is waiting for: an answer to a join request, a message to read, or both. */
 export const waitingIcons = (event) => [

@@ -52,11 +52,11 @@ const nearBottom = (el) => el.scrollHeight - el.scrollTop - el.clientHeight < 80
 
 function render() {
   if (leaving) return; // keep the page as it was until the next one opens
-  const before = root.querySelector('.ad-messages');
+  const before = root.querySelector('.wa-messages');
   // A hidden log has no height, so it goes to the newest message once shown.
   const follow = before && (before.clientHeight === 0 || nearBottom(before));
   patch(root, [page(state)]);
-  const messages = root.querySelector('.ad-messages');
+  const messages = root.querySelector('.wa-messages');
   if (messages && (messages !== before || follow)) messages.scrollTop = messages.scrollHeight;
 
   const titles = { plans: 'Plans', people: 'People', signin: 'Sign in' };
@@ -250,7 +250,7 @@ const sentReads = new Map();
 async function markRead() {
   const { workspace, eventId } = state;
   if (!state.opened || !workspace || document.visibilityState !== 'visible') return;
-  const messages = root.querySelector('.ad-messages');
+  const messages = root.querySelector('.wa-messages');
   // Scrolled up, or hidden behind the list, the newest message isn't on screen.
   if (!messages?.clientHeight || !nearBottom(messages)) return;
   const thread = workspace.conversations.find(({ id }) => id === state.threadId);
@@ -326,7 +326,7 @@ function showSync(failed) {
   if (tryRender()) return;
   // The page can't be redrawn, but it must not go on claiming to be up to date.
   state.syncFailed = true;
-  for (const el of root.querySelectorAll('.ad-sync, .ad-offline, .ad-announce')) {
+  for (const el of root.querySelectorAll('.wa-sync, .wa-offline, .wa-announce')) {
     if (el.textContent !== SYNC_FAILED) el.textContent = SYNC_FAILED;
     el.classList.add('failed');
   }
@@ -369,7 +369,7 @@ function showList() {
   state.opened = false;
 }
 
-const focusList = () => focusIfLost('.ad-plan-row[aria-current]', '.ad-select');
+const focusList = () => focusIfLost('.wa-plan-row[aria-current]', '.wa-select');
 
 /** Keeps the open plan unless the filters now hide it. */
 function applyFilters() {
@@ -406,7 +406,7 @@ function closeDialog() {
   state.dialog = null;
   render();
   if (dialogOpener?.isConnected) dialogOpener.focus();
-  focusIfLost('.ad-nav a[aria-current]');
+  focusIfLost('.wa-nav a[aria-current]');
   dialogOpener = null;
 }
 
@@ -444,7 +444,7 @@ const actions = {
     render();
     if (window.history.state?.plan) window.history.replaceState({ plan: id }, '');
     else if (!el.getClientRects().length) window.history.pushState({ plan: id }, '');
-    focusIfLost('.ad-main h1');
+    focusIfLost('.wa-main h1');
   },
   showList: () => {
     if (window.history.state?.plan) {
@@ -484,7 +484,7 @@ const actions = {
     showList();
     applyFilters();
     setView('plans');
-    focusIfLost('.ad-plan-row', '.ad-select');
+    focusIfLost('.wa-plan-row', '.wa-select');
   },
   copyEmail: (el) => copy(personaById(el.dataset.id).email, 'Email copied'),
   addPerson: () => openDialog({ type: 'add', city: '' }),

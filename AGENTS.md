@@ -491,7 +491,7 @@ One emulator is a shared device, so verify changes sequentially, never call `mob
   repository root: `fly deploy --config server/fly.toml`, never `cd server && fly deploy`.
 - Persona dashboard (`docs/persona-dashboard.md`): a separate Gin engine chosen by hostname
   (`ADMIN_HOST`, unset = off; `server/admin_host.go`), pages in `apps/admin/` (plain JS, embedded,
-  no build step). Register its routes on the admin engine only, never on the public router, and keep
+  no build step). Its class names start with `wa-`, never `ad-`: ad blockers hide those. Register its routes on the admin engine only, never on the public router, and keep
   persona data (`managed_personas`) out of every public response. Admin handlers never log emails, codes,
   message text or reasons, and never return a member's or requester's age or gender. An account the
   operator does not manage is a 404. `seed-personas` and `link-personas` are subcommands of the server
