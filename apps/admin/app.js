@@ -41,7 +41,6 @@ const state = {
   drafts: new Map(), // unsent text per chat
   sending: new Set(), // chats with a message on its way
   opened: false, // whether the operator chose the open plan, not the page
-  readEventId: null, // the open plan, once its messages were marked read
 
   peopleFilter: 'all',
   signIn: { step: 'email', email: '', error: '', busy: false },
@@ -263,7 +262,6 @@ async function markRead() {
   const sent = sentReads.get(thread.id);
   if (sent?.newest >= newest && Date.now() - sent.at < POLL_MS) return;
   sentReads.set(thread.id, { newest, at: Date.now() });
-  state.readEventId = eventId;
   try {
     await api(`${PERSONAS_PATH}/conversations/${thread.id}/read`, {
       body: { message_id: newest },
@@ -353,7 +351,6 @@ function selectEvent(event) {
   state.tab = null;
   state.threadId = null;
   state.opened = false;
-  state.readEventId = null;
   if (event) show(loadWorkspace());
 }
 

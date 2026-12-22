@@ -82,18 +82,16 @@ function planList(state, all) {
   if (!all.length) {
     return empty('No plans yet', 'Plans these people create in the app show up here.');
   }
-  // The plan being read stays in place until another one is opened.
-  const isWaiting = (event) => needsReply(event) || event.id === state.readEventId;
   const group = (label, events) =>
     events.length > 0 && [
       h('h2', { class: 'wa-list-label', key: label }, label),
       events.map((event) => planRow(state, event)),
     ];
   return [
-    group('Waiting for you', all.filter(isWaiting)),
+    group('Waiting for you', all.filter(needsReply)),
     group(
       'Up to date',
-      all.filter((event) => !isWaiting(event)),
+      all.filter((event) => !needsReply(event)),
     ),
   ];
 }

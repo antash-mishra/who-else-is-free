@@ -276,7 +276,7 @@ Screenshots to `report/persona-dashboard-evidence/r2/`:
 
 All ten were taken on 2026-12-22 against a local server.
 
-Then PR, merge and a production smoke test, with one real accept and reply on a test plan.
+Then PR, merge and a production smoke test, with one real accept and reply on a test plan. Done: PRs #275 and #276 merged on 2026-12-22, and the owner confirmed a real accept and messages in production.
 
 ---
 

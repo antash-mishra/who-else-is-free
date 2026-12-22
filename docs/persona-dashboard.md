@@ -11,7 +11,8 @@ in the app. Plan and later releases:
   read. Its icons say which: a person for a request, a speech bubble for messages. The number next to
   Plans counts these plans; everything else is under Up to date.
 - Opening the chat marks it read for the persona, as in the app; in a 1:1 plan each chat counts
-  separately. Messages below the part you scrolled to stay unread. A chat the page opened by itself
+  separately. Messages below the part you scrolled to stay unread. Once
+  everything is read and answered, the plan moves to Up to date and stays open. A chat the page opened by itself
   counts as read only once you click the plan or one of its tabs.
 - A join request waits until it is accepted or declined, here or in the app. Accepting someone here
   leaves a group's unread messages unread; the app marks them read.
