@@ -1,7 +1,6 @@
 // weif admin: state, server calls and user actions. views.js draws the page.
 
 import { patch } from './dom.js';
-import { nameOf } from './people.js';
 import { needsReply } from './parts.js';
 import { hostOptions, openEvent, visibleEvents } from './plans.js';
 import { NOTE_MAX_LENGTH, page, SYNC_FAILED } from './views.js';
@@ -230,7 +229,6 @@ async function loadWorkspace() {
     if (error.status === 404) {
       state.workspaceGone = true;
       state.workspace = null;
-      if (state.dialog?.type === 'planMenu') state.dialog = null;
       return true;
     }
     state.workspaceFailed = true;
@@ -439,18 +437,11 @@ const actions = {
     state.opened = true;
     render();
   },
-  planMenu: () => openDialog({ type: 'planMenu' }),
   copyLink: () => {
     const url = openEvent(state).share_url;
     closeDialog();
     copy(url, 'Link copied');
   },
-  openInApp: () => {
-    const name = nameOf(state, state.workspace?.host || state.openEvent.host);
-    closeDialog();
-    toast(`Sign in as ${name} in the app to edit`);
-  },
-
   peopleFilter: (el) => {
     state.peopleFilter = el.dataset.v;
     render();

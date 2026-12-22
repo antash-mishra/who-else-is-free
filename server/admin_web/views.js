@@ -2,7 +2,7 @@
 
 import { h, icon } from './dom.js';
 import { avatar, button, firstName, needsReply, timeAgo } from './parts.js';
-import { openEvent, plansView } from './plans.js';
+import { plansView } from './plans.js';
 import { codeInbox, peopleView } from './people.js';
 
 /** Characters allowed in a persona's note; the server has the same limit. */
@@ -279,20 +279,7 @@ function setupDialog(state, { persona, fresh }) {
   ];
 }
 
-function planMenuDialog(state) {
-  const event = openEvent(state);
-  return [
-    dialogTitle(event.title),
-    h(
-      'ul',
-      { class: 'ad-menu' },
-      event.share_url && h('li', {}, button(null, 'copyLink', {}, 'Copy plan link')),
-      h('li', {}, button(null, 'openInApp', {}, 'Edit in the app')),
-    ),
-  ];
-}
-
-const DIALOGS = { add: addDialog, setup: setupDialog, planMenu: planMenuDialog };
+const DIALOGS = { add: addDialog, setup: setupDialog };
 
 function dialogView(state) {
   const { dialog } = state;

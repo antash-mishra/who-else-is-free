@@ -6,7 +6,6 @@ import {
   button,
   cover,
   empty,
-  firstName,
   joinParts,
   loadError,
   loading,
@@ -14,7 +13,6 @@ import {
   needsReply,
   planTime,
   planType,
-  plural,
   timeAgo,
   waitingIcons,
 } from './parts.js';
@@ -87,12 +85,7 @@ function planList(state, all) {
   const isWaiting = (event) => needsReply(event) || event.id === state.readEventId;
   const group = (label, events) =>
     events.length > 0 && [
-      h(
-        'h2',
-        { class: 'ad-list-label', key: label },
-        label,
-        h('span', { class: 'n' }, events.length),
-      ),
+      h('h2', { class: 'ad-list-label', key: label }, label),
       events.map((event) => planRow(state, event)),
     ];
   return [
@@ -149,11 +142,6 @@ function requestsBody(state, { event, requests }) {
   return h(
     'div',
     { class: 'ad-requests' },
-    h(
-      'h2',
-      { class: 'ad-h', key: 'count' },
-      `${plural(requests.length, 'person wants', 'people want')} to join`,
-    ),
     requests.map((request) =>
       h(
         'article',
@@ -266,17 +254,10 @@ function contextPanel(state, inline) {
       'aria-label': inline ? null : 'Plan details',
       key: `details-${event.id}`,
     },
-    h(
-      'div',
-      { class: 'ad-cover' },
-      cover(state, event.cover_url),
-      h('span', { class: 'badge' }, planType(event)),
-    ),
+    h('div', { class: 'ad-cover' }, cover(state, event.cover_url)),
     h(
       'div',
       { class: 'ad-rows' },
-      infoRow('clock', planTime(event.starts_at)),
-      infoRow('pin', event.location_name),
       infoRow('person', event.audience_line),
       infoRow('lines', event.description),
     ),
@@ -329,38 +310,12 @@ function planHeader(state, event, host) {
         h('h1', { tabindex: -1 }, event.title),
         h('div', { class: 'm' }, joinParts(planTime(event.starts_at), event.location_name)),
       ),
-      h(
-        'div',
-        { class: 'acts' },
-        event.share_url &&
-          button(
-            'ad-icon-btn share',
-            'copyLink',
-            { key: 'copy', 'aria-label': 'Copy plan link', title: 'Copy plan link' },
-            icon('share', 17),
-          ),
-        button(
-          'ad-icon-btn',
-          'planMenu',
-          { key: 'menu', 'aria-label': 'More actions', title: 'More actions' },
-          icon('dots', 18),
-        ),
-      ),
     ),
     h(
       'div',
       { class: 'ad-acting' },
-      avatar(state, host, 32),
-      h(
-        'div',
-        {},
-        h('div', { class: 'who' }, 'You’re acting as ', h('b', {}, nameOf(state, host))),
-        h(
-          'div',
-          { class: 'sub' },
-          `This is the plan as ${firstName(host.name) || nameOf(state, host)} sees it in the app.`,
-        ),
-      ),
+      avatar(state, host, 20),
+      h('span', {}, 'You’re acting as ', h('b', {}, nameOf(state, host))),
     ),
     state.tab &&
       h(
@@ -380,21 +335,15 @@ function mainPane(state) {
   const event = openEvent(state);
   const { workspace } = state;
   if (!event || state.workspaceGone) {
-    let content = null;
-    if (state.workspaceGone) {
-      content = empty(
-        'This plan isn’t available',
-        'It may have been deleted. Pick another plan from the list.',
-      );
-    } else if (state.events) {
-      const text = 'Plans these people create in the app show up here.';
-      content = empty('No plans yet', text);
-    }
     return h(
       'section',
       { class: 'ad-main', 'aria-label': 'Plan', key: 'main-empty' },
       h('div', { class: 'ad-main-head' }, backButton()),
-      content,
+      state.workspaceGone &&
+        empty(
+          'This plan isn’t available',
+          'It may have been deleted. Pick another plan from the list.',
+        ),
     );
   }
 
