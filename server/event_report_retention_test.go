@@ -162,6 +162,10 @@ func TestEventReportsRebuildMigratesLegacyRows(t *testing.T) {
 		t.Fatalf("live row = event %v user %v subject %v %q %q", eventID, userID, subjectID, title.String, subjectName.String)
 	}
 
+	if n := countRows(t, repo, `SELECT count(*) FROM event_reports WHERE subject_intro IS NULL`); n != 2 {
+		t.Fatalf("%d legacy reports without an intro, want 2", n)
+	}
+
 	if n := countRows(t, repo, `SELECT count(*) FROM event_report_messages WHERE report_id = 1 AND body = 'legacy abuse'`); n != 1 {
 		t.Fatalf("legacy snapshot rows for the user message = %d, want exactly 1 after two Init runs", n)
 	}
@@ -774,5 +778,42 @@ func TestPurgeExpiredEventReports(t *testing.T) {
 		if n := countRows(t, f.repo, `SELECT count(*) FROM `+table+` WHERE report_id = ?`, held); n != 1 {
 			t.Fatalf("%s rows for the held report = %d, want 1", table, n)
 		}
+	}
+}
+
+func TestPlanReportHasNoIntro(t *testing.T) {
+	repo := newRetentionTestRepo(t)
+	host := seedNotificationActionUser(t, repo, "host")
+	guest := seedNotificationActionUser(t, repo, "guest")
+	eventID := seedNotificationActionEvent(t, repo, host, "Group")
+	seedNotificationActionConversation(t, repo, eventID, host)
+	mustRequestJoin(t, repo, eventID, guest, "Hi", "")
+	report, err := repo.CreateEventReport(t.Context(), eventID, guest, "unsafe plan")
+	if err != nil {
+		t.Fatalf("plan report: %v", err)
+	}
+	if n := countRows(t, repo, `SELECT count(*) FROM event_reports WHERE id = ? AND subject_intro IS NULL`, report.ID); n != 1 {
+		t.Fatal("a plan report must not carry an intro")
+	}
+}
+
+func TestSubjectIntroColumnIsAddedToExistingDatabase(t *testing.T) {
+	f := seedMemberReportFixture(t)
+	if _, err := f.repo.db.Exec(`ALTER TABLE event_reports DROP COLUMN subject_intro;`); err != nil {
+		t.Fatalf("drop column: %v", err)
+	}
+	for run := 1; run <= 2; run++ {
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		err := f.repo.Init(ctx)
+		cancel()
+		if err != nil {
+			t.Fatalf("Init run %d: %v", run, err)
+		}
+	}
+	if n := countRows(t, f.repo, `SELECT count(*) FROM event_reports WHERE id = ? AND subject_intro IS NULL`, f.reportID); n != 1 {
+		t.Fatal("the old report was not kept")
+	}
+	if n := countRows(t, f.repo, `SELECT count(*) FROM event_report_messages WHERE report_id = ?`, f.reportID); n != 2 {
+		t.Fatalf("%d of the old report's 2 messages kept", n)
 	}
 }

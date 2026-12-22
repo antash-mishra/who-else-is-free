@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -27,10 +28,16 @@ type ChatHub struct {
 	broadcast     chan chatBroadcast                 // queue of conversation payloads to fan back out
 	membership    chan membershipUpdate              // join/leave notifications from the HTTP layer
 	presence      chan presenceUpdate                // presence updates from readPump goroutines
-	direct        chan userDirectMessage             // per-user frames (inbox notifications) from HTTP/push goroutines
+	replies       chan clientReply                   // answers to one socket from its readPump goroutine
+	direct        chan userDirectMessage             // per-user frames (inbox notifications, join requests) from HTTP/push goroutines
 	subscriptions map[int64]map[*ChatClient]struct{} // conversationID -> live clients in that room
 	clientsByUser map[int64]map[*ChatClient]struct{} // userID -> live sockets for that user
 	activeConvos  map[int64]int64                    // userID -> activeConversationID (for push suppression)
+
+	// The maps belong to the Run goroutine. shouldSuppressPush also reads
+	// clientsByUser and activeConvos from push goroutines, so Run writes those
+	// two under this lock. Never hold it across a channel send or socket write.
+	presenceMu sync.RWMutex
 }
 
 // chatBroadcast represents a message that should be fanned out to listeners.
@@ -48,6 +55,12 @@ type membershipUpdate struct {
 type presenceUpdate struct {
 	userID               int64
 	activeConversationID int64 // 0 means cleared
+}
+
+// clientReply is a frame for the one socket that asked for it.
+type clientReply struct {
+	client  *ChatClient
+	payload []byte
 }
 
 // userDirectMessage is a frame addressed to every live socket of one user,
@@ -153,6 +166,7 @@ func NewChatHub(repo *EventRepository, signer *tokenSigner, pushSender PushSende
 		broadcast:     make(chan chatBroadcast),
 		membership:    make(chan membershipUpdate, 16),
 		presence:      make(chan presenceUpdate, 16),
+		replies:       make(chan clientReply, 16),
 		direct:        make(chan userDirectMessage, 64),
 		subscriptions: make(map[int64]map[*ChatClient]struct{}),
 		clientsByUser: make(map[int64]map[*ChatClient]struct{}),
@@ -175,36 +189,36 @@ func (h *ChatHub) Run() {
 			}
 			h.attachClient(client)
 		case client := <-h.unregister:
-			// A connection has gone away: close it if needed and remove every
-			// pointer to it so the GC can reclaim the client.
+			// A connection has gone away: close it if needed and drop the client,
+			// unless a full buffer already did.
 			if err := client.conn.Close(); err != nil {
 				log.Printf("chat client close error: %v", err)
 			}
-			h.detachClient(client)
+			h.dropClient(client)
 			// Clear presence if this was the last socket for the user.
 			if _, hasOther := h.clientsByUser[client.userID]; !hasOther {
-				delete(h.activeConvos, client.userID)
-			}
-			for conversationID := range client.subscriptions {
-				if subs, ok := h.subscriptions[conversationID]; ok {
-					delete(subs, client)
-					if len(subs) == 0 {
-						delete(h.subscriptions, conversationID)
-					}
-				}
+				h.setActiveConversation(client.userID, 0)
 			}
 		case msg := <-h.broadcast:
-			// Persisted message payloads are fanned out to every subscribed client.
+			// Persisted message payloads are fanned out to every subscribed client,
+			// after whatever was queued before them: select picks at random, and a
+			// new chat's first message must not overtake the "added" updates.
+			h.applyQueuedUpdates()
 			h.pushToConversation(msg.conversationID, msg.payload)
 		case update := <-h.membership:
 			// HTTP handlers report membership churn through this channel so the hub
 			// can update live sockets and emit `conversation:membership` events.
 			h.applyMembershipUpdate(update)
 		case p := <-h.presence:
-			if p.activeConversationID == 0 {
-				delete(h.activeConvos, p.userID)
-			} else {
-				h.activeConvos[p.userID] = p.activeConversationID
+			h.setActiveConversation(p.userID, p.activeConversationID)
+		case reply := <-h.replies:
+			// Sent from here because only this goroutine knows whether the send
+			// channel is still open. A full buffer skips the reply.
+			if h.isAttached(reply.client) {
+				select {
+				case reply.client.send <- reply.payload:
+				default:
+				}
 			}
 		case m := <-h.direct:
 			// Per-user frames (e.g. `notification:new`) are delivered to every
@@ -214,7 +228,35 @@ func (h *ChatHub) Run() {
 	}
 }
 
+// applyQueuedUpdates handles the membership updates and per-user frames already
+// waiting, without blocking. Must run on the hub goroutine.
+func (h *ChatHub) applyQueuedUpdates() {
+	for {
+		select {
+		case update := <-h.membership:
+			h.applyMembershipUpdate(update)
+		case m := <-h.direct:
+			h.pushToUser(m.userID, m.payload)
+		default:
+			return
+		}
+	}
+}
+
+// setActiveConversation records the chat a user is viewing; 0 clears it.
+func (h *ChatHub) setActiveConversation(userID, conversationID int64) {
+	h.presenceMu.Lock()
+	defer h.presenceMu.Unlock()
+	if conversationID == 0 {
+		delete(h.activeConvos, userID)
+	} else {
+		h.activeConvos[userID] = conversationID
+	}
+}
+
 func (h *ChatHub) attachClient(client *ChatClient) {
+	h.presenceMu.Lock()
+	defer h.presenceMu.Unlock()
 	if _, ok := h.clientsByUser[client.userID]; !ok {
 		h.clientsByUser[client.userID] = make(map[*ChatClient]struct{})
 	}
@@ -222,12 +264,40 @@ func (h *ChatHub) attachClient(client *ChatClient) {
 }
 
 func (h *ChatHub) detachClient(client *ChatClient) {
+	h.presenceMu.Lock()
+	defer h.presenceMu.Unlock()
 	if peers, ok := h.clientsByUser[client.userID]; ok {
 		delete(peers, client)
 		if len(peers) == 0 {
 			delete(h.clientsByUser, client.userID)
 		}
 	}
+}
+
+// isAttached reports whether the hub still sends to this socket. Must run on the
+// hub goroutine.
+func (h *ChatHub) isAttached(client *ChatClient) bool {
+	_, ok := h.clientsByUser[client.userID][client]
+	return ok
+}
+
+// dropClient takes a socket out of every conversation and closes its send
+// channel. It does nothing the second time, so the channel closes once however
+// the socket is lost. Must run on the hub goroutine.
+func (h *ChatHub) dropClient(client *ChatClient) {
+	if !h.isAttached(client) {
+		return
+	}
+	h.detachClient(client)
+	for conversationID := range client.subscriptions {
+		if subs, ok := h.subscriptions[conversationID]; ok {
+			delete(subs, client)
+			if len(subs) == 0 {
+				delete(h.subscriptions, conversationID)
+			}
+		}
+	}
+	close(client.send)
 }
 
 func (h *ChatHub) pushToConversation(conversationID int64, payload []byte) {
@@ -239,9 +309,7 @@ func (h *ChatHub) pushToConversation(conversationID int64, payload []byte) {
 		select {
 		case client.send <- payload:
 		default:
-			close(client.send)
-			delete(subs, client)
-			h.detachClient(client)
+			h.dropClient(client)
 		}
 	}
 	if len(subs) == 0 {
@@ -261,16 +329,7 @@ func (h *ChatHub) pushToUser(userID int64, payload []byte) {
 		select {
 		case client.send <- payload:
 		default:
-			close(client.send)
-			for conversationID := range client.subscriptions {
-				if subs, ok := h.subscriptions[conversationID]; ok {
-					delete(subs, client)
-					if len(subs) == 0 {
-						delete(h.subscriptions, conversationID)
-					}
-				}
-			}
-			h.detachClient(client)
+			h.dropClient(client)
 		}
 	}
 }
@@ -350,8 +409,11 @@ func (h *ChatHub) applyMembershipUpdate(update membershipUpdate) {
 }
 
 // shouldSuppressPush returns true if the user has a live socket currently viewing
-// the given conversation, meaning a push notification would be redundant.
+// the given conversation, meaning a push notification would be redundant. Safe to
+// call from any goroutine.
 func (h *ChatHub) shouldSuppressPush(userID, conversationID int64) bool {
+	h.presenceMu.RLock()
+	defer h.presenceMu.RUnlock()
 	// Check if user has a live socket
 	if _, hasSocket := h.clientsByUser[userID]; !hasSocket {
 		return false
@@ -478,7 +540,7 @@ func (c *ChatClient) readPump() {
 		case "message:send":
 			c.handleSend(inbound)
 		case "ping":
-			c.send <- []byte(`{"type":"pong"}`)
+			c.reply(`{"type":"pong"}`)
 		case "presence:active_conversation":
 			c.hub.presence <- presenceUpdate{
 				userID:               c.userID,
@@ -523,6 +585,11 @@ func (c *ChatClient) writePump() {
 	}
 }
 
+// reply answers this socket through the hub, which alone sends on c.send.
+func (c *ChatClient) reply(payload string) {
+	c.hub.replies <- clientReply{client: c, payload: []byte(payload)}
+}
+
 // handleSend validates membership, stores, and broadcasts a message.
 func (c *ChatClient) handleSend(inbound inboundEnvelope) {
 	if inbound.ConversationID == 0 || strings.TrimSpace(inbound.Body) == "" {
@@ -531,7 +598,7 @@ func (c *ChatClient) handleSend(inbound inboundEnvelope) {
 	now := time.Now()
 	if !c.allowMessage(now) {
 		log.Printf("user %d exceeded message rate limit", c.userID)
-		c.send <- []byte(`{"type":"system:error","code":"rate_limited"}`)
+		c.reply(`{"type":"system:error","code":"rate_limited"}`)
 		return
 	}
 
@@ -867,7 +934,7 @@ func (h *ChatHTTPHandler) requestJoin(c *gin.Context) {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "chat conversation missing for event"})
 			return
 		}
-		h.hub.emitJoinRequestEvent(convo.ID, "created", view)
+		h.hub.emitJoinRequestEvent(event.UserID, convo.ID, "created", view)
 
 		// Push: notify host about new join request (includes conversation context).
 		data := map[string]string{
@@ -989,7 +1056,7 @@ func (h *ChatHTTPHandler) listUserJoinRequests(c *gin.Context) {
 //   - 200 with the approved request and `conversationId`
 //   - 401 if the caller has no session
 //   - 400 for invalid path params
-//   - 403 if the caller is not the event host
+//   - 403 if the caller is not the event host, or either person blocked the other
 //   - 404 if the event or pending request is not found
 //   - 409 if the user is already a member
 //   - 500 for repository/database failures
@@ -1024,6 +1091,8 @@ func (h *ChatHTTPHandler) approveJoin(c *gin.Context) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "event not found"})
 		case errors.Is(err, ErrNotEventHost):
 			c.JSON(http.StatusForbidden, gin.H{"error": "only the event host can approve requests"})
+		case errors.Is(err, ErrUsersBlocked):
+			c.JSON(http.StatusForbidden, gin.H{"error": "interaction blocked between users"})
 		case errors.Is(err, ErrJoinRequestNotFound):
 			c.JSON(http.StatusNotFound, gin.H{"error": "pending request not found"})
 		case errors.Is(err, ErrAlreadyConversationMember):
@@ -1177,57 +1246,22 @@ func (h *ChatHTTPHandler) removeMember(c *gin.Context) {
 	ctx, cancel := context.WithTimeout(c.Request.Context(), requestTimeout)
 	defer cancel()
 
-	event, err := h.repo.GetEventByID(ctx, eventID)
-	if err != nil {
-		if errors.Is(err, ErrEventNotFound) {
-			c.JSON(http.StatusNotFound, gin.H{"error": "event not found"})
-			return
-		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load event"})
-		return
-	}
-
-	if claims.UserID != event.UserID && claims.UserID != userID {
-		c.JSON(http.StatusForbidden, gin.H{"error": "not authorized to update membership"})
-		return
-	}
-
-	// Find the user's conversation BEFORE removal so we have the ID for WebSocket notification.
-	// This is important for 1:1 events where multiple private conversations can exist.
-	convo, _ := h.repo.findUserConversationForEventPublic(ctx, eventID, userID)
-
-	invalidationReason := NotificationReasonAccessRemoved
-	if claims.UserID == userID {
-		invalidationReason = NotificationReasonMemberLeft
-	}
-	if err := h.repo.RemoveEventMemberWithReason(ctx, eventID, userID, invalidationReason); err != nil {
+	if err := h.services().RemoveMember(ctx, claims.UserID, eventID, userID); err != nil {
 		switch {
+		case errors.Is(err, ErrNotEventHost):
+			c.JSON(http.StatusForbidden, gin.H{"error": "not authorized to update membership"})
 		case errors.Is(err, ErrCannotRemoveHost):
 			c.JSON(http.StatusBadRequest, gin.H{"error": "event host cannot leave the event chat"})
 		case errors.Is(err, ErrNotConversationMember):
 			c.JSON(http.StatusNotFound, gin.H{"error": "user is not part of this chat"})
 		case errors.Is(err, ErrEventNotFound):
 			c.JSON(http.StatusNotFound, gin.H{"error": "event not found"})
+		case errors.Is(err, errLoadEvent):
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load event"})
 		default:
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update membership"})
 		}
 		return
-	}
-
-	if convo != nil {
-		h.hub.NotifyMembership(convo.ID, userID, "removed")
-	}
-	if h.hub != nil && claims.UserID == event.UserID && userID != claims.UserID {
-		removedData := map[string]string{
-			"type":            NotificationTypeMemberRemoved,
-			"eventId":         strconv.FormatInt(eventID, 10),
-			"title":           event.Title,
-			"body":            notificationPushBody(NotificationTypeMemberRemoved, event.Title, ""),
-			"removedUserId":   strconv.FormatInt(userID, 10),
-			"removedByUserId": strconv.FormatInt(claims.UserID, 10),
-		}
-		setPayloadIfPresent(removedData, "coverKey", event.CoverKey)
-		h.hub.recordAndSendPushToUser(userID, removedData)
 	}
 
 	c.Status(http.StatusNoContent)
@@ -1265,7 +1299,9 @@ func (h *ChatHub) emitChatMessage(msg *Message, tempID string) {
 	h.broadcast <- chatBroadcast{conversationID: msg.ConversationID, payload: payload}
 }
 
-func (h *ChatHub) emitJoinRequestEvent(conversationID int64, action string, view JoinRequestView) {
+// emitJoinRequestEvent tells the plan's host about a join request. Only the host
+// may see it: the frame carries the requester's name, photo and intro.
+func (h *ChatHub) emitJoinRequestEvent(hostID, conversationID int64, action string, view JoinRequestView) {
 	envelope := joinRequestEvent{
 		Type:           "conversation:join_request",
 		ConversationID: conversationID,
@@ -1277,7 +1313,7 @@ func (h *ChatHub) emitJoinRequestEvent(conversationID int64, action string, view
 		log.Printf("marshal join request event failed: %v", err)
 		return
 	}
-	h.broadcast <- chatBroadcast{conversationID: conversationID, payload: payload}
+	h.direct <- userDirectMessage{userID: hostID, payload: payload}
 }
 
 // sendPushForChatMessage sends push notifications to all conversation members
@@ -1604,89 +1640,27 @@ func (h *ChatHTTPHandler) reportMember(c *gin.Context) {
 		return
 	}
 
-	// Accepted-members only: pending/non-members cannot be report-blocked.
-	_, convoErr := h.repo.findUserConversationForEventPublic(ctx, eventID, reportedUserID)
-	if convoErr != nil {
-		if errors.Is(convoErr, ErrConversationNotFound) {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "member is not in accepted state"})
-			return
-		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to verify member state"})
-		return
-	}
-
-	if err := h.repo.CreateMutualBlock(ctx, claims.UserID, reportedUserID); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to block member"})
-		return
-	}
-
-	// Create the member report (idempotent with block semantics).
-	report, err := h.repo.CreateMemberReport(ctx, eventID, claims.UserID, reportedUserID, reason)
-	alreadyReported := false
+	report, alreadyReported, err := h.services().ReportAndBlock(ctx, claims.UserID, eventID, reportedUserID, reason, false)
 	if err != nil {
-		if errors.Is(err, ErrReportAlreadyExists) {
-			alreadyReported = true
-			report = nil
-		} else {
+		// The step markers come first: their cause may be "not found" too.
+		switch {
+		case errors.Is(err, errLoadEvent):
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load event"})
+		case errors.Is(err, errVerifyMember):
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to verify member state"})
+		case errors.Is(err, errBlockMember):
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to block member"})
+		case errors.Is(err, errSubmitReport):
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to submit report"})
-			return
+		case errors.Is(err, ErrNotReportable):
+			c.JSON(http.StatusBadRequest, gin.H{"error": "member is not in accepted state"})
+		case errors.Is(err, ErrEventNotFound):
+			c.JSON(http.StatusNotFound, gin.H{"error": "event not found"})
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to submit report"})
 		}
+		return
 	}
-
-	// Remove memberships in both directions:
-	// 1) reported user from all reporter-hosted events
-	// 2) reporter from all reported-user-hosted events
-	removeMembershipAcrossHostEvents := func(hostUserID, memberUserID, mustIncludeEventID int64) {
-		hostEventIDs, hostEventErr := h.repo.ListHostEventIDsForMember(ctx, hostUserID, memberUserID)
-		if hostEventErr != nil {
-			log.Printf(
-				"failed to list host events for host %d member %d: %v",
-				hostUserID,
-				memberUserID,
-				hostEventErr,
-			)
-		}
-		eventIDSet := make(map[int64]struct{}, len(hostEventIDs)+1)
-		for _, memberEventID := range hostEventIDs {
-			if memberEventID > 0 {
-				eventIDSet[memberEventID] = struct{}{}
-			}
-		}
-		if mustIncludeEventID > 0 {
-			eventIDSet[mustIncludeEventID] = struct{}{}
-		}
-
-		for memberEventID := range eventIDSet {
-			memberConvo, err := h.repo.findUserConversationForEventPublic(ctx, memberEventID, memberUserID)
-			if err != nil && !errors.Is(err, ErrConversationNotFound) {
-				log.Printf(
-					"failed to find member conversation for event %d user %d: %v",
-					memberEventID,
-					memberUserID,
-					err,
-				)
-			}
-
-			removeErr := h.repo.RemoveEventMember(ctx, memberEventID, memberUserID)
-			if removeErr != nil &&
-				!errors.Is(removeErr, ErrNotConversationMember) &&
-				!errors.Is(removeErr, ErrCannotRemoveHost) {
-				log.Printf(
-					"failed to remove member %d from event %d after report: %v",
-					memberUserID,
-					memberEventID,
-					removeErr,
-				)
-			}
-
-			if memberConvo != nil {
-				h.hub.NotifyMembership(memberConvo.ID, memberUserID, "removed")
-			}
-		}
-	}
-
-	removeMembershipAcrossHostEvents(claims.UserID, reportedUserID, eventID)
-	removeMembershipAcrossHostEvents(reportedUserID, claims.UserID, 0)
 
 	status := http.StatusCreated
 	if alreadyReported {

@@ -32,6 +32,9 @@ const (
 	auditApproveRequest = "approve_request" // target: the requester
 	auditDenyRequest    = "deny_request"    // target: the requester
 	auditSendMessage    = "send_message"    // target: the conversation
+	auditRemoveMember   = "remove_member"   // target: the person removed
+	auditReportBlock    = "report_block"    // target: the person reported
+	auditDeletePlan     = "delete_plan"     // target: the plan
 )
 
 // persona_user_id deliberately has no foreign key, like
@@ -349,6 +352,15 @@ func (r *EventRepository) ManagedPersona(ctx context.Context, managerID, persona
 		return nil, fmt.Errorf("load managed persona: %w", err)
 	}
 	return &persona, nil
+}
+
+// IsManagedPersona reports whether any operator actively manages the account.
+func (r *EventRepository) IsManagedPersona(ctx context.Context, userID int64) (bool, error) {
+	var managed bool
+	if err := r.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM managed_personas WHERE persona_user_id = ? AND retired_at IS NULL);`, userID).Scan(&managed); err != nil {
+		return false, fmt.Errorf("check managed persona: %w", err)
+	}
+	return managed, nil
 }
 
 // ListPersonas returns the operator's active personas in account order.

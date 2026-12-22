@@ -46,6 +46,9 @@ func (h *AdminPersonasHandler) RegisterRoutes(group *gin.RouterGroup) {
 	group.GET("/events/:id/workspace", h.workspace)
 	group.POST("/events/:id/requests/:userId/approve", h.approve)
 	group.POST("/events/:id/requests/:userId/deny", h.deny)
+	group.POST("/events/:id/users/:userId/remove", h.removeMember)
+	group.POST("/events/:id/users/:userId/report-block", h.reportBlock)
+	group.DELETE("/events/:id", h.deletePlan)
 	group.POST("/conversations/:id/messages", h.send)
 	group.POST("/conversations/:id/read", h.markRead)
 }
@@ -183,11 +186,15 @@ func (h *AdminPersonasHandler) fail(c *gin.Context, err error) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "This plan isn't available."})
 		return
 	}
-	if c.Request.Context().Err() != nil { // the client went away
+	gone := c.Request.Context().Err() != nil // the client went away
+	// What was saved can't be undone, so its failure is logged either way.
+	if !gone || errors.Is(err, errDecisionSaved) {
+		log.Printf("admin personas: %s %s: %v", c.Request.Method, c.Request.URL.Path, err)
+	}
+	if gone {
 		c.AbortWithStatus(statusClientClosedRequest)
 		return
 	}
-	log.Printf("admin personas: %v", err)
 	c.JSON(http.StatusInternalServerError, gin.H{"error": "Something went wrong. Please try again."})
 }
 

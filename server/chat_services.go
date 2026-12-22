@@ -72,7 +72,7 @@ func (s *ChatServices) ApproveJoin(ctx context.Context, actorID, eventID, userID
 		}
 	}
 	if event.GroupType == "Group" {
-		s.hub.emitJoinRequestEvent(convo.ID, "approved", view)
+		s.hub.emitJoinRequestEvent(event.UserID, convo.ID, "approved", view)
 	}
 	if err := s.postJoinAnnouncement(ctx, convo.ID, view); err != nil {
 		log.Printf("post join announcement failed: %v", err)
@@ -131,7 +131,7 @@ func (s *ChatServices) DenyJoin(ctx context.Context, actorID, eventID, userID in
 
 	convo, err := s.repo.GetConversationByEventID(ctx, eventID)
 	if err == nil {
-		s.hub.emitJoinRequestEvent(convo.ID, "denied", view)
+		s.hub.emitJoinRequestEvent(actorID, convo.ID, "denied", view)
 	}
 
 	// Push: notify the requester they were denied
@@ -155,8 +155,9 @@ func (s *ChatServices) DenyJoin(ctx context.Context, actorID, eventID, userID in
 	return view, nil
 }
 
-// errDecisionSaved marks a failure that came after the decision was saved.
-var errDecisionSaved = errors.New("the join request was decided, but a later step failed")
+// errDecisionSaved marks a failure that came after the decision, or a report's
+// block, was saved.
+var errDecisionSaved = errors.New("the action was saved, but a later step failed")
 
 // afterDecision hides the cause's identity: "event not found" here must not
 // read as "nothing happened".

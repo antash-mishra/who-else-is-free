@@ -343,8 +343,8 @@ CREATE TABLE IF NOT EXISTS conversation_join_requests (
 // deleted account's id (users.id is AUTOINCREMENT, so it is never reused),
 // which keeps reports about one person grouped and keeps the plan-vs-member
 // partial unique indexes meaningful. subject_user_id is the reported member,
-// or the host for a plan report; event_title and subject_name are copies taken
-// when the report is filed.
+// or the host for a plan report; event_title, subject_name and subject_intro (a
+// reported member's request message) are copies taken when the report is filed.
 const createTableEventReports = `
 CREATE TABLE IF NOT EXISTS event_reports (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -359,6 +359,7 @@ CREATE TABLE IF NOT EXISTS event_reports (
     event_title TEXT,
     subject_user_id INTEGER,
     subject_name TEXT,
+    subject_intro TEXT,
     retention_hold INTEGER NOT NULL DEFAULT 0 CHECK(retention_hold IN (0, 1)),
     FOREIGN KEY (event_id) REFERENCES events(id) ON DELETE SET NULL,
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL,
@@ -634,6 +635,14 @@ SELECT 1
 FROM event_reports
 WHERE event_id = ? AND user_id = ? AND reported_user_id = ?
 LIMIT 1;
+`
+
+const selectHostPendingRequestEventIDs = `
+SELECT DISTINCT r.event_id
+FROM conversation_join_requests r
+JOIN events e ON e.id = r.event_id
+WHERE e.user_id = ? AND r.user_id = ? AND r.status = 'pending'
+ORDER BY r.event_id ASC;
 `
 
 const selectHostEventIDsForMember = `
@@ -971,6 +980,9 @@ func (r *EventRepository) Init(ctx context.Context) error {
 		return err
 	}
 	if err := r.ensureRetainedEventReportsSchema(ctx); err != nil {
+		return err
+	}
+	if err := r.ensureReportSubjectIntroColumn(ctx); err != nil {
 		return err
 	}
 	if _, err := r.db.ExecContext(ctx, createTableEventReportMessages); err != nil {
@@ -1683,6 +1695,17 @@ func (r *EventRepository) ensureRetainedEventReportsSchema(ctx context.Context) 
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit event_reports rebuild: %w", err)
+	}
+	return nil
+}
+
+func (r *EventRepository) ensureReportSubjectIntroColumn(ctx context.Context) error {
+	hasIntro, err := r.tableHasColumn(ctx, "event_reports", "subject_intro")
+	if err != nil || hasIntro {
+		return err
+	}
+	if _, err := r.db.ExecContext(ctx, `ALTER TABLE event_reports ADD COLUMN subject_intro TEXT;`); err != nil {
+		return fmt.Errorf("add subject_intro column to event_reports: %w", err)
 	}
 	return nil
 }

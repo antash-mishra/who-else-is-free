@@ -235,13 +235,16 @@ Who Else Is Free is an event discovery and social coordination app.
   persona data (`managed_personas`) out of every public response. Admin handlers never log emails, codes,
   message text or reasons, and never return a member's or requester's age or gender. An account the
   operator does not manage is a 404. `seed-personas` and `link-personas` are subcommands of the server
-  binary. Accept, decline and send live in `ChatServices` (`server/chat_services.go`), shared by the app's
-  handlers, the chat socket and the dashboard; change them there so both stay the same. Dashboard actions
-  act as the plan's host and write one `admin_persona_audit_logs` row.
+  binary. Accept, decline and send live in `ChatServices` (`server/chat_services.go`), and so do remove,
+  report and delete (`server/safety_services.go`), shared by the app's handlers, the chat socket and the
+  dashboard; change them there so both stay the same. Dashboard actions act as the plan's host and write
+  one `admin_persona_audit_logs` row. Only the dashboard can report someone still waiting to join
+  (`allowPending`). `DELETE /api/profile` refuses a managed persona with 409 `managed_persona`.
 - Safety reports outlive accounts and plans (#184): `event_reports.event_id`/`user_id`/`reviewed_by`
   are `ON DELETE SET NULL`; `reported_user_id` and `subject_user_id` have no FK and keep deleted ids.
   Create reports only through `insertReportWithSnapshot`, which copies the plan title, the subject
-  (reported member, or host for plan reports), the subject's last 50 messages the reporter could see
+  (reported member, or host for plan reports), a reported member's intro (`subject_intro`, from their
+  newest join request), the subject's last 50 messages the reporter could see
   (`event_report_messages`) and identity HMACs (`user_identity_hashes` → `event_report_identities`,
   keyed by `REPORT_IDENTITY_HMAC_KEY`). `PurgeExpiredEventReports` deletes reports after 12 months
   unless `retention_hold = 1`. Startup cleanups must never delete reports because a reference is

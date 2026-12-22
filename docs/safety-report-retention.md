@@ -18,11 +18,13 @@ plan report. `insertReportWithSnapshot` writes the report and its copies in one 
 report never exists without its snapshot:
 
 - `event_reports`: the reason, status, `created_at` and `reviewed_at`, a copy of the plan title
-  (`event_title`), the subject (`subject_user_id`, `subject_name`) and `retention_hold`. The links
-  to the plan (`event_id`), the reporter (`user_id`) and the reviewing admin (`reviewed_by`) become
-  NULL when that plan or account is deleted. A member report's `reported_user_id` holds the reported
-  member's id and, like `subject_user_id`, keeps it after that account is deleted, until the report
-  is purged.
+  (`event_title`), the subject (`subject_user_id`, `subject_name`), the intro they sent with their
+  newest request to join the plan (`subject_intro`) and `retention_hold`. `subject_intro` is kept
+  for the same 12 months; it is NULL for a plan report, whose subject is the host, and for reports
+  filed before the column was added. The links to the plan (`event_id`), the reporter (`user_id`)
+  and the reviewing admin (`reviewed_by`) become NULL when that plan or account is deleted. A member
+  report's `reported_user_id` holds the reported member's id and, like `subject_user_id`, keeps it
+  after that account is deleted, until the report is purged.
 - `event_report_messages`: up to 50 of the subject's most recent `user` messages in the plan
   (system messages are skipped), copied when the report is filed, with their timestamps, attachment
   URLs and original message and conversation ids. Only conversations the reporter belonged to are

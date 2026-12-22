@@ -20,6 +20,7 @@ const (
 	personaCreatedShape = `{"persona":` + personaShape + `}`
 	requestDecidedShape = `{"request":{"user_id":"number","status":"string"}}`
 	messageSentShape    = `{"message":` + messageShape + `}`
+	reportBlockShape    = `{"blocked":"bool","already_reported":"bool"}`
 	personaEventsShape  = `{"events":[{"id":"number","title":"string","starts_at":"string","group_type":"string","location_name":"string","cover_url":"string","host":` + hostShape + `,"pending_requests":"number","unread_messages":"number"}]}`
 
 	workspaceShapeStart = `{"event":{"id":"number","title":"string","starts_at":"string","group_type":"string","location_name":"string","description":"string","audience_line":"string","cover_url":"string","share_url":"string"},"host":` + hostShape +
