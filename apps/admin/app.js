@@ -172,7 +172,12 @@ async function loadEvents() {
     state.lastSync = Date.now();
     state.openEvent = events.find(({ id }) => id === state.eventId) || state.openEvent;
     dropMissingFilters();
-    if (state.eventId === null) openFirst();
+    if (state.eventId === null) {
+      // After a reload, the plan that was open comes back.
+      const event = planInHistory();
+      if (event) showPlan(event);
+      else openFirst();
+    }
     return true;
   } catch {
     state.eventsFailed = true;
@@ -346,6 +351,24 @@ function openFirst() {
   selectEvent(shown.find(needsReply) || shown[0]);
 }
 
+// On a phone an open plan covers the list, so it gets its own history entry,
+// { plan: id }, and the browser's Back returns to the list.
+
+const planInHistory = () => state.events?.find(({ id }) => id === window.history.state?.plan);
+
+function showPlan(event) {
+  state.listOpen = false;
+  selectEvent(event);
+  state.opened = true;
+}
+
+function showList() {
+  state.listOpen = true;
+  state.opened = false;
+}
+
+const focusList = () => focusIfLost('.ad-plan-row[aria-current]', '.ad-select');
+
 /** Keeps the open plan unless the filters now hide it. */
 function applyFilters() {
   if (!visibleEvents(state).some(({ id }) => id === state.eventId)) openFirst();
@@ -415,17 +438,20 @@ const actions = {
 
   open: (el) => {
     const id = Number(el.dataset.id);
-    state.listOpen = false;
-    selectEvent(state.events.find((event) => event.id === id));
-    state.opened = true;
+    showPlan(state.events.find((event) => event.id === id));
     render();
+    if (window.history.state?.plan) window.history.replaceState({ plan: id }, '');
+    else if (!el.getClientRects().length) window.history.pushState({ plan: id }, '');
     focusIfLost('.ad-main h1');
   },
   showList: () => {
-    state.listOpen = true;
-    state.opened = false;
+    if (window.history.state?.plan) {
+      window.history.back(); // popstate shows the list
+      return;
+    }
+    showList();
     render();
-    focusIfLost('.ad-plan-row[aria-current]', '.ad-select');
+    focusList();
   },
   tab: (el) => {
     state.tab = el.dataset.v;
@@ -453,8 +479,7 @@ const actions = {
       return;
     }
     state.personFilter = String(persona.id);
-    state.listOpen = true;
-    state.opened = false;
+    showList();
     applyFilters();
     setView('plans');
     focusIfLost('.ad-plan-row', '.ad-select');
@@ -672,7 +697,12 @@ function startDashboard() {
   window.addEventListener('popstate', () => {
     // A dialog that is still sending stays open over the page Back leads to.
     if (!state.dialog?.busy) state.dialog = null;
-    setView(viewFor(window.location.pathname), { push: false });
+    const view = viewFor(window.location.pathname);
+    const event = planInHistory();
+    if (view === 'plans' && event) showPlan(event);
+    else if (view === 'plans' && state.view === 'plans') showList();
+    setView(view, { push: false });
+    if (view === 'plans' && !event) focusList();
   });
   document.addEventListener('visibilitychange', poll);
   // The Details tab exists only while the side panel is hidden.

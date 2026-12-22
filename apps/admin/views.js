@@ -236,7 +236,7 @@ function addDialog(state, dialog) {
   );
 }
 
-function setupDialog(state, { persona, fresh }) {
+function setupDialog(_state, { persona, fresh }) {
   return [
     dialogTitle(fresh ? 'Account created' : 'Finish setting up'),
     h('p', { class: 'desc' }, 'Finish their profile on your phone.'),
@@ -266,7 +266,7 @@ function setupDialog(state, { persona, fresh }) {
           ),
         ),
       ),
-      h('li', {}, h('div', {}, `Enter the 6-digit code sent to ${codeInbox(state, persona)}.`)),
+      h('li', {}, h('div', {}, `Enter the 6-digit code sent to ${codeInbox(persona)}.`)),
       h('li', {}, 'Add a photo, name, age and gender.'),
       h('li', {}, 'Create their plans. They show up here straight away.'),
       h(

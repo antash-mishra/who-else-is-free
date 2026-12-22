@@ -415,6 +415,8 @@ func (h *AdminSessionHandler) logout(c *gin.Context) {
 		}
 	}
 	http.SetCookie(c.Writer, adminSessionCookie("", -1))
+	// Plans and chats are cached so polls can answer 304; a shared computer must not keep them.
+	c.Header("Clear-Site-Data", `"cache"`)
 	c.Status(http.StatusNoContent)
 }
 

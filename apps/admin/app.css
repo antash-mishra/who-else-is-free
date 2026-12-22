@@ -1598,11 +1598,19 @@ h2:focus-visible,
     right: 20px;
   }
 }
-.ad-icon-btn.ad-back {
+.ad-icon-btn.ad-back,
+.ad-table .show-sm {
   display: none;
 }
 @container admin (max-width: 720px) {
   .ad-icon-btn.ad-back {
     display: inline-flex;
+  }
+  .ad-table .show-sm {
+    display: inline;
+  }
+  /* Safari zooms in on fields with smaller text */
+  .ad-select {
+    font-size: 16px;
   }
 }

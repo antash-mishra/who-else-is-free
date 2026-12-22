@@ -42,6 +42,10 @@ buttons; there is no city filter.
 | `ADMIN_BOOTSTRAP_EMAILS` | Existing: grants initial admins.                                                                                                                       |
 | `ADMIN_COOKIE_INSECURE`  | Local only: `1` allows http, and only when `ADMIN_HOST` is `localhost` or `*.localhost`.                                                               |
 
+Changing `PERSONA_BASE_EMAIL` affects new people only: existing accounts keep their address, and their
+sign-in codes keep going to the old inbox. A person belongs to the admin who added or linked them and
+can't be moved to another admin yet, so add and link people as the admin who will run them.
+
 Never set `DEV_LOGIN_ENABLED`, `EMAIL_LOGIN_DEV_LOG_CODES` or `ADMIN_COOKIE_INSECURE` in production.
 
 ## Commands

@@ -829,6 +829,9 @@ func TestSessionLogoutRevokes(t *testing.T) {
 	if cleared := onlyCookie(t, rec); cleared.Name != cookie.Name || cleared.MaxAge >= 0 || cleared.Value != "" || !cleared.Secure || cleared.Path != "/" {
 		t.Fatalf("cookie not cleared: %s", rec.Header().Get("Set-Cookie"))
 	}
+	if got := rec.Header().Get("Clear-Site-Data"); got != `"cache"` {
+		t.Fatalf("Clear-Site-Data = %q, want the browser cache cleared", got)
+	}
 	expectStatus(t, "revoked session", env.session(t, cookie), http.StatusUnauthorized)
 	expectStatus(t, "other session", env.session(t, other), http.StatusOK)
 	expectStatus(t, "logout without a session", env.post(t, "/api/session/logout", nil), http.StatusNoContent)
