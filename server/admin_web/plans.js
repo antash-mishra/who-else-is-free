@@ -7,18 +7,18 @@ import {
   cover,
   empty,
   firstName,
+  hasNews,
   joinParts,
   loadError,
   loading,
   messageTime,
+  needsReply,
+  newDot,
   planTime,
   planType,
   timeAgo,
-  waitingFlags,
 } from './parts.js';
 import { nameOf } from './people.js';
-
-export const needsReply = (event) => event.pending_requests > 0 || event.unread_messages > 0;
 
 export function visibleEvents(state) {
   return (state.events || []).filter(
@@ -51,7 +51,6 @@ export function hostOptions(state) {
 
 function planRow(state, event) {
   const { host } = event;
-  const flags = waitingFlags(event);
   return button(
     'ad-plan-row',
     'open',
@@ -64,7 +63,12 @@ function planRow(state, event) {
     h(
       'span',
       {},
-      h('span', { class: 't' }, event.title),
+      h(
+        'span',
+        { class: 'top' },
+        h('span', { class: 't' }, event.title),
+        hasNews(state, event) && newDot(),
+      ),
       h('span', { class: 'm' }, joinParts(planTime(event.starts_at), planType(event))),
       h(
         'span',
@@ -72,7 +76,6 @@ function planRow(state, event) {
         avatar(state, host, 16),
         h('span', {}, joinParts(nameOf(state, host), host.city)),
       ),
-      flags.length > 0 && h('span', { class: 'ad-plan-flags' }, flags),
     ),
   );
 }
@@ -83,7 +86,9 @@ function planList(state, all) {
     return state.eventsFailed ? loadError('Plans didn’t load') : loading('Loading plans…');
   }
   if (state.listFilter === 'attention') {
-    if (busy.length) return busy.map((event) => planRow(state, event));
+    // The plan being read stays in place until another one is opened.
+    const shown = all.filter((event) => needsReply(event) || event.id === state.readEventId);
+    if (shown.length) return shown.map((event) => planRow(state, event));
     if (state.events.length) {
       return empty(
         'You’re all caught up',
@@ -245,7 +250,7 @@ function chatBody(state, workspace) {
             { key: id, 'data-id': id, 'aria-pressed': id === thread.id },
             avatar(state, partner || PAST_MEMBER, 28),
             nameOf(state, partner || PAST_MEMBER),
-            unread > 0 && h('span', { class: 'dot', role: 'img', 'aria-label': 'unread' }),
+            unread > 0 && newDot('Unread messages'),
           ),
         ),
       ),

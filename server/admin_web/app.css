@@ -585,30 +585,12 @@ h2:focus-visible,
   flex: 1;
   min-width: 0;
 }
-.ad-plan-flags {
-  display: flex;
-  gap: 4px;
-  flex-wrap: wrap;
-  margin-top: 8px;
-}
-.ad-flag {
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0;
-  white-space: nowrap;
-  border-radius: 999px;
-  height: 20px;
-  padding: 0 8px;
-  display: inline-flex;
-  align-items: center;
-}
-.ad-flag.req {
-  background: var(--ad-text);
-  color: #ffffff;
-}
-.ad-flag.msg {
-  background: rgba(47, 129, 230, 0.12);
-  color: #1f6ccb;
+.ad-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ad-unread);
 }
 
 /* Centre column */
@@ -785,12 +767,6 @@ h2:focus-visible,
   background: var(--ad-text);
   border-color: var(--ad-text);
   color: #ffffff;
-}
-.ad-thread .dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--ad-unread);
 }
 .ad-messages {
   flex: 1;
@@ -1105,6 +1081,7 @@ h2:focus-visible,
 }
 .ad-waiting {
   display: flex;
+  align-items: center;
   gap: 8px;
   flex-wrap: wrap;
 }

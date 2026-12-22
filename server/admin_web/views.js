@@ -1,8 +1,8 @@
 // Turns the state in app.js into elements. Nothing here fetches or changes state.
 
 import { h, icon } from './dom.js';
-import { avatar, button, firstName, timeAgo } from './parts.js';
-import { needsReply, openEvent, plansView } from './plans.js';
+import { avatar, button, firstName, needsReply, timeAgo } from './parts.js';
+import { openEvent, plansView } from './plans.js';
 import { codeInbox, peopleView } from './people.js';
 
 /** Characters allowed in a persona's note; the server has the same limit. */
@@ -113,7 +113,13 @@ function signInView(state) {
         ]
       : [
           h('h1', {}, 'Check your email'),
-          h('p', {}, sent ? 'If this email has access, we’ve sent a 6-digit code. It works for 10 minutes.' : 'Enter the latest 6-digit code we sent you. Codes work for 10 minutes.'),
+          h(
+            'p',
+            {},
+            sent
+              ? 'If this email has access, we’ve sent a 6-digit code. It works for 10 minutes.'
+              : 'Enter the latest 6-digit code we sent you. Codes work for 10 minutes.',
+          ),
           h(
             'form',
             { 'data-form': 'signInCode', key: 'code' },

@@ -131,6 +131,7 @@ type PersonaEvent struct {
 	CoverURL        string      `json:"cover_url"`
 	Host            PersonaHost `json:"host"`
 	PendingRequests int         `json:"pending_requests"`
+	NewestRequestID int64       `json:"newest_request_id"` // 0 without pending requests
 	UnreadMessages  int         `json:"unread_messages"`
 }
 
@@ -170,6 +171,7 @@ type WorkspacePerson struct {
 }
 
 type WorkspaceRequest struct {
+	ID        int64           `json:"id"`
 	User      WorkspacePerson `json:"user"`
 	Message   string          `json:"message"`
 	FromShare bool            `json:"from_share"`
@@ -390,6 +392,7 @@ const selectPersonaEvents = `
 		SELECT e.id, e.title, e.event_date, e.scheduled_at, e.group_type, e.location, e.cover_key, e.cover_upload_id,
 		       u.id, u.name, COALESCE(u.avatar, ''), mp.city_tag,
 		       (SELECT COUNT(*) FROM conversation_join_requests jr WHERE jr.event_id = e.id AND jr.status = 'pending'),
+		       (SELECT COALESCE(MAX(jr.id), 0) FROM conversation_join_requests jr WHERE jr.event_id = e.id AND jr.status = 'pending'),
 		       (SELECT COUNT(*)
 		        FROM conversations c
 		        JOIN conversation_members cm ON cm.conversation_id = c.id AND cm.user_id = e.user_id
@@ -428,7 +431,7 @@ func (r *EventRepository) ListPersonaEvents(ctx context.Context, managerID int64
 		if err := rows.Scan(
 			&view.ID, &view.Title, &evt.EventDate, &scheduledAt, &view.GroupType, &evt.Location, &evt.CoverKey, &evt.CoverUploadID,
 			&view.Host.ID, &view.Host.Name, &view.Host.AvatarURL, &view.Host.City,
-			&view.PendingRequests, &view.UnreadMessages,
+			&view.PendingRequests, &view.NewestRequestID, &view.UnreadMessages,
 		); err != nil {
 			return nil, fmt.Errorf("scan persona event: %w", err)
 		}
@@ -555,7 +558,7 @@ func (r *EventRepository) PersonaWorkspace(ctx context.Context, managerID, event
 // workspaceRequests lists pending requests, oldest first, with their origin.
 func (r *EventRepository) workspaceRequests(ctx context.Context, eventID int64) ([]WorkspaceRequest, error) {
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT u.id, u.name, COALESCE(u.avatar, ''), COALESCE(jr.message, ''), COALESCE(jr.source, '') = ?, jr.created_at
+		SELECT jr.id, u.id, u.name, COALESCE(u.avatar, ''), COALESCE(jr.message, ''), COALESCE(jr.source, '') = ?, jr.created_at
 		FROM conversation_join_requests jr
 		JOIN users u ON u.id = jr.user_id
 		WHERE jr.event_id = ? AND jr.status = 'pending'
@@ -569,7 +572,7 @@ func (r *EventRepository) workspaceRequests(ctx context.Context, eventID int64) 
 	requests := []WorkspaceRequest{}
 	for rows.Next() {
 		var req WorkspaceRequest
-		if err := rows.Scan(&req.User.ID, &req.User.Name, &req.User.AvatarURL, &req.Message, &req.FromShare, &req.CreatedAt); err != nil {
+		if err := rows.Scan(&req.ID, &req.User.ID, &req.User.Name, &req.User.AvatarURL, &req.Message, &req.FromShare, &req.CreatedAt); err != nil {
 			return nil, fmt.Errorf("scan workspace request: %w", err)
 		}
 		requests = append(requests, req)
@@ -611,6 +614,36 @@ func (r *EventRepository) workspaceMessages(ctx context.Context, conversationID 
 		return nil, fmt.Errorf("iterate workspace messages: %w", err)
 	}
 	return messages, nil
+}
+
+// MarkPersonaConversationRead moves the hosting persona's read cursor up to a
+// message in that conversation, and never back. ErrNotManaged covers anything
+// that isn't a chat of a plan hosted by one of the operator's personas.
+func (r *EventRepository) MarkPersonaConversationRead(ctx context.Context, managerID, conversationID, messageID int64) error {
+	result, err := r.db.ExecContext(ctx, `
+		INSERT INTO conversation_read_state (conversation_id, user_id, last_read_message_id, updated_at)
+		SELECT c.id, e.user_id, m.id, CURRENT_TIMESTAMP
+		FROM conversations c
+		JOIN events e ON e.id = c.event_id
+		JOIN managed_personas mp ON mp.persona_user_id = e.user_id
+		JOIN conversation_members cm ON cm.conversation_id = c.id AND cm.user_id = e.user_id
+		JOIN messages m ON m.conversation_id = c.id
+		WHERE c.id = ? AND m.id = ? AND mp.manager_user_id = ? AND mp.retired_at IS NULL
+		ON CONFLICT(conversation_id, user_id) DO UPDATE SET
+			last_read_message_id = MAX(last_read_message_id, excluded.last_read_message_id),
+			updated_at = CURRENT_TIMESTAMP;
+	`, conversationID, messageID, managerID)
+	if err != nil {
+		return fmt.Errorf("mark persona conversation read: %w", err)
+	}
+	marked, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("mark persona conversation read: %w", err)
+	}
+	if marked == 0 {
+		return ErrNotManaged
+	}
+	return nil
 }
 
 // InsertAdminAudit records one operator action. Only ids are stored, never

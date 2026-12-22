@@ -2,7 +2,8 @@
 
 import { patch } from './dom.js';
 import { nameOf } from './people.js';
-import { hostOptions, needsReply, openEvent, visibleEvents } from './plans.js';
+import { needsReply } from './parts.js';
+import { hostOptions, openEvent, visibleEvents } from './plans.js';
 import { NOTE_MAX_LENGTH, page, SYNC_FAILED } from './views.js';
 
 const POLL_MS = 15000;
@@ -10,6 +11,16 @@ const REQUEST_TIMEOUT_MS = 20000;
 const TOAST_MS = 2600;
 
 const root = document.getElementById('app');
+
+const SEEN_REQUESTS_KEY = 'weif-admin-seen-requests';
+
+function loadSeenRequests() {
+  try {
+    return JSON.parse(localStorage.getItem(SEEN_REQUESTS_KEY)) || {};
+  } catch {
+    return {};
+  }
+}
 
 const state = {
   view: 'plans',
@@ -37,6 +48,9 @@ const state = {
   workspaceGone: false,
   tab: null,
   threadId: null,
+  seenRequests: loadSeenRequests(), // plan id to the newest join request looked at
+  opened: false, // whether the operator chose the open plan, not the page
+  readEventId: null, // the open plan, once its messages were marked read
 
   peopleFilter: 'all',
   signIn: { step: 'email', email: '', error: '', busy: false },
@@ -153,9 +167,13 @@ async function loadUser() {
   }
 }
 
+const PERSONAS_PATH = '/api/admin/personas';
+const EVENTS_PATH = `${PERSONAS_PATH}/events`;
+const workspacePath = (id) => `${EVENTS_PATH}/${id}/workspace`;
+
 async function loadEvents() {
   try {
-    const { events } = await getOnce('/api/admin/personas/events');
+    const { events } = await getOnce(EVENTS_PATH);
     state.events = events;
     state.eventsFailed = false;
     state.lastSync = Date.now();
@@ -169,7 +187,6 @@ async function loadEvents() {
   }
 }
 
-const PERSONAS_PATH = '/api/admin/personas';
 let personasVersion = 0;
 
 /** Discards answers to requests sent before now, which may miss a new person. */
@@ -200,7 +217,7 @@ async function loadWorkspace() {
   const id = state.eventId;
   if (id === null || state.workspaceGone) return true;
   try {
-    const workspace = await getOnce(`/api/admin/personas/events/${id}/workspace`);
+    const workspace = await getOnce(workspacePath(id));
     if (id !== state.eventId) return true;
     state.workspace = workspace;
     state.workspaceFailed = false;
@@ -211,6 +228,7 @@ async function loadWorkspace() {
       const first = conversations.find(({ unread }) => unread > 0) || conversations[0];
       state.threadId = first ? first.id : null;
     }
+    noteSeen();
     return true;
   } catch (error) {
     if (id !== state.eventId) return true;
@@ -223,6 +241,51 @@ async function loadWorkspace() {
     state.workspaceFailed = true;
     return false;
   }
+}
+
+/** What the operator has looked at stops counting as new. */
+function noteSeen() {
+  if (!state.opened || !state.workspace || state.view !== 'plans') return;
+  if (document.visibilityState !== 'visible') return;
+  if (state.tab === 'chat') markRead();
+  if (state.tab === 'requests') markRequestsSeen();
+}
+
+function markRequestsSeen() {
+  const newest = Math.max(0, ...state.workspace.requests.map(({ id }) => id));
+  if (newest <= (state.seenRequests[state.eventId] || 0)) return;
+  state.seenRequests[state.eventId] = newest;
+  try {
+    localStorage.setItem(SEEN_REQUESTS_KEY, JSON.stringify(state.seenRequests));
+  } catch {
+    // Without storage they count as new again after a reload.
+  }
+}
+
+/** The newest message sent as read, per chat, so none is sent twice. */
+const sentRead = new Map();
+
+async function markRead() {
+  const { workspace, eventId } = state;
+  const thread = workspace.conversations.find(({ id }) => id === state.threadId);
+  if (!thread?.unread || !thread.messages.length) return;
+  const newest = Math.max(...thread.messages.map(({ id }) => id));
+  if (sentRead.get(thread.id) >= newest) return;
+  sentRead.set(thread.id, newest);
+  try {
+    await api(`${PERSONAS_PATH}/conversations/${thread.id}/read`, {
+      body: { message_id: newest },
+    });
+  } catch {
+    sentRead.delete(thread.id); // the next refresh tries again
+    return;
+  }
+  if (state.eventId === eventId) state.readEventId = eventId;
+  // Answers to requests sent before now still count these messages as unread.
+  inFlight.delete(EVENTS_PATH);
+  inFlight.delete(workspacePath(eventId));
+  expirePersonas();
+  show(loadEvents(), loadWorkspace(), loadPersonas());
 }
 
 /** Loads and redraws; for anything outside the poll. */
@@ -295,7 +358,14 @@ function selectEvent(event) {
   state.workspaceGone = false;
   state.tab = null;
   state.threadId = null;
+  state.opened = false;
+  state.readEventId = null;
   if (event) show(loadWorkspace());
+}
+
+function openedByOperator() {
+  state.opened = true;
+  noteSeen();
 }
 
 function openFirst() {
@@ -378,20 +448,24 @@ const actions = {
     const id = Number(el.dataset.id);
     state.listOpen = false;
     selectEvent(state.events.find((event) => event.id === id));
+    openedByOperator();
     render();
     focusIfLost('.ad-main h1');
   },
   showList: () => {
     state.listOpen = true;
+    state.opened = false;
     render();
     focusIfLost('.ad-plan-row[aria-current]', '.ad-seg button');
   },
   tab: (el) => {
     state.tab = el.dataset.v;
+    openedByOperator();
     render();
   },
   thread: (el) => {
     state.threadId = Number(el.dataset.id);
+    openedByOperator();
     render();
   },
   planMenu: () => openDialog({ type: 'planMenu' }),
@@ -419,6 +493,7 @@ const actions = {
     state.personFilter = String(persona.id);
     state.listFilter = 'all';
     state.listOpen = true;
+    state.opened = false;
     applyFilters();
     setView('plans');
     focusIfLost('.ad-plan-row', '.ad-seg button');

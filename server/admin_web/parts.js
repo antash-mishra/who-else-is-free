@@ -99,12 +99,14 @@ export const loadError = (title) =>
     button('ad-btn secondary sm', 'retry', {}, 'Try again'),
   );
 
-/** What is waiting on a plan or person, in full words so the counts explain themselves. */
-export function waitingFlags({ pending_requests: requests, unread_messages: unread }) {
-  return [
-    requests > 0 &&
-      h('span', { class: 'ad-flag req' }, plural(requests, 'join request', 'join requests')),
-    unread > 0 &&
-      h('span', { class: 'ad-flag msg' }, plural(unread, 'unread message', 'unread messages')),
-  ].filter(Boolean);
-}
+/** A join request nobody has answered, or messages nobody has read. */
+export const needsReply = ({ pending_requests: requests, unread_messages: unread }) =>
+  requests > 0 || unread > 0;
+
+/** Whether something on a plan hasn't been looked at yet, on this browser for requests. */
+export const hasNews = (state, event) =>
+  event.unread_messages > 0 || event.newest_request_id > (state.seenRequests[event.id] || 0);
+
+/** The blue dot; its label is the tooltip and what screen readers say. */
+export const newDot = (label = 'New update') =>
+  h('span', { class: 'ad-dot', role: 'img', 'aria-label': label, title: label });

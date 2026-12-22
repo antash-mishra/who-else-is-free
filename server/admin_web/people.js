@@ -7,7 +7,10 @@ import {
   empty,
   loadError,
   loading,
-  waitingFlags,
+  hasNews,
+  needsReply,
+  newDot,
+  plural,
 } from './parts.js';
 
 const personaLabel = (persona) => {
@@ -30,8 +33,10 @@ export const codeInbox = (state, persona) =>
 
 function personRow(state, persona) {
   const label = personaLabel(persona);
+  const waiting = (state.events || []).filter(
+    (event) => event.host.id === persona.id && needsReply(event),
+  );
   const dash = () => h('span', { class: 'ad-dash' }, '–');
-  const waiting = waitingFlags(persona);
   // The whole row is a mouse target; the name is the keyboard one.
   return h(
     'tr',
@@ -74,7 +79,18 @@ function personRow(state, persona) {
       { class: 'hide-sm' },
       persona.plan_count ? h('span', { class: 'ad-num' }, persona.plan_count) : dash(),
     ),
-    h('td', {}, h('div', { class: 'ad-waiting' }, waiting.length ? waiting : dash())),
+    h(
+      'td',
+      {},
+      h(
+        'div',
+        { class: 'ad-waiting' },
+        waiting.length
+          ? h('span', { class: 'ad-num' }, plural(waiting.length, 'plan', 'plans'))
+          : dash(),
+        waiting.some((event) => hasNews(state, event)) && newDot(),
+      ),
+    ),
   );
 }
 
@@ -88,9 +104,7 @@ function peopleTable(state) {
       'Add a person to create their weif account, then set it up in the app.',
     );
   }
-  const rows = state.personas.filter(
-    (persona) => state.peopleFilter !== 'setup' || !persona.ready,
-  );
+  const rows = state.personas.filter((persona) => state.peopleFilter !== 'setup' || !persona.ready);
   if (!rows.length) return empty('No one here yet', 'People you add for this filter show up here.');
   return h(
     'table',

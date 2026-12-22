@@ -43,6 +43,7 @@ func (h *AdminPersonasHandler) RegisterRoutes(group *gin.RouterGroup) {
 	group.POST("", h.create)
 	group.GET("/events", h.events)
 	group.GET("/events/:id/workspace", h.workspace)
+	group.POST("/conversations/:id/read", h.markRead)
 }
 
 // usablePersonaBaseEmail is PERSONA_BASE_EMAIL, or "" when sign-in codes could
@@ -144,6 +145,31 @@ func (h *AdminPersonasHandler) workspace(c *gin.Context) {
 		return
 	}
 	h.respondRevalidated(c, workspace)
+}
+
+// markRead takes the newest message the operator was shown, so one that arrives
+// meanwhile stays unread. Every refusal looks the same, as in workspace.
+func (h *AdminPersonasHandler) markRead(c *gin.Context) {
+	var payload struct {
+		MessageID int64 `json:"message_id" binding:"required"`
+	}
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, personaMaxBodyBytes)
+	if err := c.ShouldBindJSON(&payload); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "The request couldn't be read. Reload the page and try again."})
+		return
+	}
+	conversationID, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil {
+		h.fail(c, ErrNotManaged)
+		return
+	}
+	ctx, cancel := context.WithTimeout(c.Request.Context(), requestTimeout)
+	defer cancel()
+	if err := h.repo.MarkPersonaConversationRead(ctx, c.GetInt64(adminUserIDKey), conversationID, payload.MessageID); err != nil {
+		h.fail(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
 }
 
 // fail logs only our own errors, which hold no message text, notes or emails.

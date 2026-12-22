@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"log"
@@ -341,6 +342,55 @@ func TestWorkspaceOfOtherOperatorsPlanIs404(t *testing.T) {
 		if body := env.get(t, path, cookie).Body.String(); strings.Contains(body, "Theirs") || strings.Contains(body, "weif4@") {
 			t.Errorf("%s shows another operator's data", path)
 		}
+	}
+}
+
+func TestMarkReadClearsUnread(t *testing.T) {
+	env, cookie := newPersonaAPIEnv(t)
+	event := env.firstEvent(t, cookie)
+	if event.UnreadMessages != 2 {
+		t.Fatalf("seeded unread = %d, want 2", event.UnreadMessages)
+	}
+	chat := decodeBody[Workspace](t, env.get(t, workspacePath(event.ID), cookie)).Conversations[0]
+	mark := func(messageID int64) *httptest.ResponseRecorder {
+		return env.do(t, adminRequest{
+			method: http.MethodPost, path: fmt.Sprintf("%s/conversations/%d/read", personasPath, chat.ID),
+			body: map[string]any{"message_id": messageID}, origin: adminTestOrigin, cookie: cookie,
+		})
+	}
+	newest := len(chat.Messages) - 1
+	// Up to the message before the newest: the newest stays unread. Going back changes nothing.
+	for _, step := range []struct{ message, unread int }{{newest - 1, 1}, {newest, 0}, {0, 0}} {
+		expectStatus(t, "read", mark(chat.Messages[step.message].ID), http.StatusNoContent)
+		if got := env.firstEvent(t, cookie).UnreadMessages; got != step.unread {
+			t.Errorf("after reading message %d: unread = %d, want %d", step.message, got, step.unread)
+		}
+	}
+	expectStatus(t, "no message id", mark(0), http.StatusBadRequest)
+	expectStatus(t, "message from elsewhere", mark(999999), http.StatusNotFound)
+}
+
+func TestMarkReadOnlyWorksForOwnPersonas(t *testing.T) {
+	env, cookie := newPersonaAPIEnv(t)
+	event := env.firstEvent(t, cookie)
+	chat := decodeBody[Workspace](t, env.get(t, workspacePath(event.ID), cookie)).Conversations[0]
+	other, err := env.repo.CreateUserWithPassword(context.Background(), "Other", "other@example.test", "x")
+	if err != nil {
+		t.Fatalf("other operator: %v", err)
+	}
+	newest := chat.Messages[len(chat.Messages)-1].ID
+	if err := env.repo.MarkPersonaConversationRead(context.Background(), other.ID, chat.ID, newest); !errors.Is(err, ErrNotManaged) {
+		t.Errorf("another operator: err = %v, want ErrNotManaged", err)
+	}
+	request := adminRequest{
+		method: http.MethodPost, path: fmt.Sprintf("%s/conversations/%d/read", personasPath, chat.ID),
+		body: map[string]any{"message_id": newest}, cookie: cookie,
+	}
+	expectStatus(t, "without the dashboard's origin", env.do(t, request), http.StatusForbidden)
+	request.origin, request.cookie = adminTestOrigin, nil
+	expectStatus(t, "signed out", env.do(t, request), http.StatusUnauthorized)
+	if got := env.firstEvent(t, cookie).UnreadMessages; got != event.UnreadMessages {
+		t.Errorf("refused reads changed unread from %d to %d", event.UnreadMessages, got)
 	}
 }
 

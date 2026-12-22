@@ -18,10 +18,10 @@ const (
 
 	personaListShape    = `{"personas":[` + personaShape + `],"next_alias_email":"string","base_email":"string","cities":["string"]}`
 	personaCreatedShape = `{"persona":` + personaShape + `}`
-	personaEventsShape  = `{"events":[{"id":"number","title":"string","starts_at":"string","group_type":"string","location_name":"string","cover_url":"string","host":` + hostShape + `,"pending_requests":"number","unread_messages":"number"}]}`
+	personaEventsShape  = `{"events":[{"id":"number","title":"string","starts_at":"string","group_type":"string","location_name":"string","cover_url":"string","host":` + hostShape + `,"pending_requests":"number","newest_request_id":"number","unread_messages":"number"}]}`
 
 	workspaceShapeStart = `{"event":{"id":"number","title":"string","starts_at":"string","group_type":"string","location_name":"string","description":"string","audience_line":"string","cover_url":"string","share_url":"string"},"host":` + hostShape +
-		`,"members":[` + peerShape + `],"requests":[{"user":` + peerShape + `,"message":"string","from_share":"bool","created_at":"string"}],"conversations":[{"id":"number","partner":`
+		`,"members":[` + peerShape + `],"requests":[{"id":"number","user":` + peerShape + `,"message":"string","from_share":"bool","created_at":"string"}],"conversations":[{"id":"number","partner":`
 	workspaceShapeEnd    = `,"unread":"number","messages":[` + messageShape + `]}]}`
 	groupWorkspaceShape  = workspaceShapeStart + `"null"` + workspaceShapeEnd
 	singleWorkspaceShape = workspaceShapeStart + peerShape + workspaceShapeEnd
