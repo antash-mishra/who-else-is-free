@@ -1,9 +1,10 @@
 // Turns the state in app.js into elements. Nothing here fetches or changes state.
 
 import { h, icon } from './dom.js';
-import { avatar, button, firstName, needsReply, timeAgo } from './parts.js';
+import { avatar, button, dialogTitle, firstName, needsReply, timeAgo } from './parts.js';
 import { plansView } from './plans.js';
 import { codeInbox, peopleView } from './people.js';
+import { SAFETY_DIALOGS } from './safety.js';
 
 /** Characters allowed in a persona's note; the server has the same limit. */
 export const NOTE_MAX_LENGTH = 120;
@@ -162,8 +163,6 @@ function signInView(state) {
 /** How the server compares cities: spacing and case don't matter. */
 const cityKey = (city) => city.trim().replace(/\s+/g, ' ').toLowerCase();
 
-const dialogTitle = (text) => h('h2', { id: 'dialog-title', tabindex: -1 }, text);
-
 function addDialog(state, dialog) {
   return h(
     'form',
@@ -279,7 +278,7 @@ function setupDialog(_state, { persona, fresh }) {
   ];
 }
 
-const DIALOGS = { add: addDialog, setup: setupDialog };
+const DIALOGS = { add: addDialog, setup: setupDialog, ...SAFETY_DIALOGS };
 
 function dialogView(state) {
   const { dialog } = state;

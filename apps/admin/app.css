@@ -576,6 +576,9 @@ h2:focus-visible,
   align-items: flex-start;
   gap: 12px;
 }
+.wa-main-title > div {
+  flex: 1;
+}
 .wa-main-title h1 {
   overflow-wrap: anywhere;
   margin: 0;
@@ -1309,6 +1312,38 @@ h2:focus-visible,
 .wa-dialog-acts .wa-btn {
   height: 48px;
 }
+.wa-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 16px;
+}
+.wa-menu-item {
+  appearance: none;
+  border: 0;
+  cursor: pointer;
+  min-height: 52px;
+  padding: 0 16px;
+  border-radius: 16px;
+  background: var(--wa-input);
+  color: var(--wa-text);
+  font-size: 15px;
+  font-weight: 500;
+  text-align: left;
+}
+.wa-menu-item:hover {
+  background: var(--wa-secondary);
+}
+.wa-menu-item.danger {
+  color: var(--wa-error);
+}
+.wa-field.wa-reason {
+  display: block;
+  height: 112px;
+  padding: 14px 16px;
+  line-height: 22px;
+  resize: none;
+}
 .wa-options {
   display: flex;
   flex-wrap: wrap;
@@ -1488,10 +1523,6 @@ h2:focus-visible,
   .wa-plans {
     grid-template-columns: 300px minmax(0, 1fr);
   }
-  .wa-main-title > div {
-    min-width: 0;
-    flex: 1;
-  }
 }
 @container admin (max-width: 720px) {
   .wa-plans {
@@ -1554,10 +1585,6 @@ h2:focus-visible,
   }
   .wa-main-title .m {
     font-size: 13px;
-  }
-  .wa-main-title > div {
-    min-width: 0;
-    flex: 1;
   }
   /* Three equal tabs across the screen, edge to edge */
   .wa-tabs {

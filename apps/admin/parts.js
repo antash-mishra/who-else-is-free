@@ -85,6 +85,9 @@ export function cover(state, url) {
   return url && !state.brokenImages.has(url) && h('img', { src: url, alt: '' });
 }
 
+/** openDialog moves focus here, so screen readers start with the title. */
+export const dialogTitle = (text) => h('h2', { id: 'dialog-title', tabindex: -1 }, text);
+
 export function empty(title, text, ...actions) {
   return h('div', { class: 'wa-empty' }, h('h2', {}, title), text && h('p', {}, text), ...actions);
 }

@@ -179,6 +179,7 @@ function requestsBody(state, { event, requests }) {
             { class: 'acts' },
             decisionButton(state, event, request.user, 'accept', 'primary', 'Accept'),
             decisionButton(state, event, request.user, 'decline', 'secondary', 'Decline'),
+            decisionButton(state, event, request.user, 'report', 'quiet', 'Report & block'),
           ),
         ),
       ),
@@ -311,6 +312,9 @@ function composer(state, workspace) {
 const infoRow = (name, text) =>
   text && h('div', { class: 'wa-info' }, icon(name, 20), h('span', {}, text));
 
+const moreButton = (act, label, attrs) =>
+  button('wa-icon-btn ghost', act, { 'aria-label': label, ...attrs }, icon('more', 18));
+
 function contextPanel(state, inline) {
   const { workspace } = state;
   const event = openEvent(state);
@@ -353,7 +357,11 @@ function contextPanel(state, inline) {
             { class: 'wa-person', key: person.id },
             avatar(state, person, 32),
             h('div', { class: 'grow' }, h('div', { class: 'n' }, nameOf(state, person))),
-            index === 0 && h('span', { class: 'wa-host-tag' }, 'Host'),
+            index === 0
+              ? h('span', { class: 'wa-host-tag' }, 'Host')
+              : moreButton('memberMenu', `Options for ${nameOf(state, person)}`, {
+                  'data-id': person.id,
+                }),
           ),
         ),
       ),
@@ -379,6 +387,7 @@ function planHeader(state, event, host) {
         h('h1', { tabindex: -1 }, event.title),
         h('div', { class: 'm' }, joinParts(planTime(event.starts_at), event.location_name)),
       ),
+      workspace && moreButton('planMenu', 'Plan options'),
     ),
     h(
       'div',

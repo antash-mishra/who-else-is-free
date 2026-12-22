@@ -155,10 +155,20 @@ func TestAdminPagesNoteLimitMatchesServer(t *testing.T) {
 	}
 }
 
+func TestAdminPagesReasonLimitMatchesServer(t *testing.T) {
+	env := setupAdminTestEnv(t)
+	if body := env.adminWebGet(t, "/safety.js", nil).Body.String(); !strings.Contains(body, fmt.Sprintf("REASON_MAX_LENGTH = %d;", personaTextMaxLength)) {
+		t.Errorf("safety.js doesn't use the server's limit of %d", personaTextMaxLength)
+	}
+	if body := env.adminWebGet(t, "/app.js", nil).Body.String(); !strings.Contains(body, "[...reason].length > REASON_MAX_LENGTH") {
+		t.Error("app.js doesn't check the reason by characters")
+	}
+}
+
 // The CSP blocks these, and user text must never be parsed as markup.
 func TestAdminPagesAvoidInlineAndHTMLSinks(t *testing.T) {
 	env := setupAdminTestEnv(t)
-	for _, path := range []string{"/", "/app.js", "/dom.js", "/parts.js", "/people.js", "/plans.js", "/views.js"} {
+	for _, path := range []string{"/", "/app.js", "/dom.js", "/parts.js", "/people.js", "/plans.js", "/safety.js", "/views.js"} {
 		body := env.adminWebGet(t, path, nil).Body.String()
 		for _, banned := range []string{"innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", " style=", "<style", "onclick=", "onerror="} {
 			if strings.Contains(body, banned) {
@@ -172,7 +182,7 @@ func TestAdminPagesAvoidInlineAndHTMLSinks(t *testing.T) {
 // the sign-in page without its form.
 func TestAdminPagesAvoidAdBlockerNames(t *testing.T) {
 	names := regexp.MustCompile(`\b(ad|ads|advert)[-_][a-z]+`)
-	for _, file := range []string{"index.html", "app.css", "app.js", "dom.js", "parts.js", "people.js", "plans.js", "views.js"} {
+	for _, file := range []string{"index.html", "app.css", "app.js", "dom.js", "parts.js", "people.js", "plans.js", "safety.js", "views.js"} {
 		content, err := admin.Files.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)
