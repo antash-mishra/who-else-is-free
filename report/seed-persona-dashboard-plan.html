@@ -1344,8 +1344,8 @@ CREATE TABLE IF NOT EXISTS admin_persona_audit_logs (
       <table class="doc-tbl">
         <thead><tr><th>Release</th><th>Screenshots</th><th>Status</th></tr></thead>
         <tbody>
-          <tr><td>Release 1</td><td class="why">Sign-in; People; Add person and setup steps; <code>+weifN</code> onboarding on the emulator; the new plan in the dashboard; requests and chat (read-only); phone width; production</td><td>Checked locally; production screenshot to come</td></tr>
-          <tr><td>Release 2</td><td class="why">Request from the app; in the dashboard; accepted; approval in the app; reply both ways; unread cleared</td><td>Not started</td></tr>
+          <tr><td>Release 1</td><td class="why">Sign-in; People; Add person and setup steps; <code>+weifN</code> onboarding on the emulator; the new plan in the dashboard; requests and chat (read-only); phone width; production</td><td>Live since 22 Dec 2026</td></tr>
+          <tr><td>Release 2</td><td class="why">Request from the app; in the dashboard; accepted; approval in the app; reply both ways; unread cleared; phone width</td><td>Checked locally; production check after merge</td></tr>
           <tr><td>Release 3</td><td class="why">Report dialog; toast; blocked user's Discover; other persona still visible; plan deleted and cancelled in the app; persona account deletion refused</td><td>Not started</td></tr>
           <tr><td>Release 4</td><td class="why">Metrics before/after; Cloudflare Access screen; tab title count</td><td>Not started</td></tr>
         </tbody>
@@ -1367,6 +1367,22 @@ CREATE TABLE IF NOT EXISTS admin_persona_audit_logs (
       <figure><a href="persona-dashboard-evidence/r1/10-phone-width.png"><img loading="lazy" src="persona-dashboard-evidence/r1/10-phone-width.png" alt="Plans on a phone"></a><figcaption>Plans on a phone</figcaption></figure>
       <figure><a href="persona-dashboard-evidence/r1/10b-phone-plan.png"><img loading="lazy" src="persona-dashboard-evidence/r1/10b-phone-plan.png" alt="An open plan on a phone"></a><figcaption>An open plan on a phone</figcaption></figure>
       <figure><a href="persona-dashboard-evidence/r1/10c-phone-requests.png"><img loading="lazy" src="persona-dashboard-evidence/r1/10c-phone-requests.png" alt="Several requests on a phone"></a><figcaption>Several requests on a phone</figcaption></figure>
+      <figure><a href="persona-dashboard-evidence/r1/11-production.png"><img loading="lazy" src="persona-dashboard-evidence/r1/11-production.png" alt="The production sign-in page. Signed-in pages show real people, so they are not published here"></a><figcaption>The production sign-in page. Signed-in pages show real people, so they are not published here</figcaption></figure>
+    </div>
+
+    <h3 class="proof-h">Release 2</h3>
+    <p class="intro">A local run of the real server and app with sample data. The emulator's older build lacks the clipboard module, so a stand-in replaced it; this release doesn't use it.</p>
+    <div class="proof-grid">
+      <figure><a href="persona-dashboard-evidence/r2/01-request-from-app.png"><img loading="lazy" src="persona-dashboard-evidence/r2/01-request-from-app.png" alt="A member asks to join from the app"></a><figcaption>A member asks to join from the app</figcaption></figure>
+      <figure><a href="persona-dashboard-evidence/r2/02-request-in-dashboard.png"><img loading="lazy" src="persona-dashboard-evidence/r2/02-request-in-dashboard.png" alt="The request in the dashboard, with Accept and Decline"></a><figcaption>The request in the dashboard, with Accept and Decline</figcaption></figure>
+      <figure><a href="persona-dashboard-evidence/r2/03-accepted.png"><img loading="lazy" src="persona-dashboard-evidence/r2/03-accepted.png" alt="Accepted; the person moves to Going"></a><figcaption>Accepted; the person moves to Going</figcaption></figure>
+      <figure><a href="persona-dashboard-evidence/r2/04-app-approved.png"><img loading="lazy" src="persona-dashboard-evidence/r2/04-app-approved.png" alt="The app shows the member is in, without a refresh"></a><figcaption>The app shows the member is in, without a refresh</figcaption></figure>
+      <figure><a href="persona-dashboard-evidence/r2/05-reply-dashboard.png"><img loading="lazy" src="persona-dashboard-evidence/r2/05-reply-dashboard.png" alt="A message sent as the persona"></a><figcaption>A message sent as the persona</figcaption></figure>
+      <figure><a href="persona-dashboard-evidence/r2/06-reply-in-app.png"><img loading="lazy" src="persona-dashboard-evidence/r2/06-reply-in-app.png" alt="The same message in the app, from the persona"></a><figcaption>The same message in the app, from the persona</figcaption></figure>
+      <figure><a href="persona-dashboard-evidence/r2/07-reply-from-app.png"><img loading="lazy" src="persona-dashboard-evidence/r2/07-reply-from-app.png" alt="The member’s answer marks the plan as waiting"></a><figcaption>The member’s answer marks the plan as waiting</figcaption></figure>
+      <figure><a href="persona-dashboard-evidence/r2/08-read-after-opening.png"><img loading="lazy" src="persona-dashboard-evidence/r2/08-read-after-opening.png" alt="Opening the chat clears the unread count"></a><figcaption>Opening the chat clears the unread count</figcaption></figure>
+      <figure><a href="persona-dashboard-evidence/r2/09-phone-reply.png"><img loading="lazy" src="persona-dashboard-evidence/r2/09-phone-reply.png" alt="Replying in a 1:1 chat on a phone"></a><figcaption>Replying in a 1:1 chat on a phone</figcaption></figure>
+      <figure><a href="persona-dashboard-evidence/r2/10-phone-requests.png"><img loading="lazy" src="persona-dashboard-evidence/r2/10-phone-requests.png" alt="Requests on a phone"></a><figcaption>Requests on a phone</figcaption></figure>
     </div>
   </div>
 </section>

@@ -38,6 +38,8 @@ const state = {
   tab: null,
   threadId: null,
   deciding: new Set(), // requests being answered, as requestKey()
+  drafts: new Map(), // unsent text per chat
+  sending: new Set(), // chats with a message on its way
   opened: false, // whether the operator chose the open plan, not the page
   readEventId: null, // the open plan, once its messages were marked read
 
@@ -464,6 +466,55 @@ async function decide(userId, decision) {
   if (state.eventId === eventId) focusIfLost('[role="tab"][aria-selected="true"]');
 }
 
+// ---------- Messages ----------
+
+const MESSAGE_MAX_LENGTH = 2000;
+
+const messageBox = (threadId) => root.querySelector(`textarea[data-thread="${threadId}"]`);
+
+const threadById = (id) => state.workspace?.conversations.find((thread) => thread.id === id);
+
+async function sendMessage(threadId) {
+  const body = (state.drafts.get(threadId) || '').trim();
+  if (!body || state.sending.has(threadId)) return;
+  if ([...body].length > MESSAGE_MAX_LENGTH) {
+    toast(`Keep the message to ${MESSAGE_MAX_LENGTH} characters or fewer`, false);
+    return;
+  }
+  const { eventId } = state;
+  const known = new Set(threadById(threadId)?.messages.map(({ id }) => id));
+  state.opened = true;
+  state.sending.add(threadId);
+  render();
+  let failure = null;
+  try {
+    await api(`${PERSONAS_PATH}/conversations/${threadId}/messages`, { body: { body } });
+  } catch (error) {
+    if (error.status === 401) return;
+    failure = error;
+  }
+  await reloadPlan(eventId);
+  // The answer may have been lost, not the message: sending again would repeat it.
+  const arrived =
+    failure?.status === 0 &&
+    threadById(threadId)?.messages.some(
+      (msg) => !known.has(msg.id) && msg.body === body && msg.sender_id === state.workspace.host.id,
+    );
+  state.sending.delete(threadId);
+  if (!failure || arrived) {
+    state.drafts.delete(threadId);
+    const box = messageBox(threadId);
+    if (box) box.value = '';
+    render();
+    const messages = root.querySelector('.wa-messages');
+    if (box && messages) messages.scrollTop = messages.scrollHeight;
+    return;
+  }
+  if (failure.status === 410) toast('This plan has ended', false);
+  else if (failure.status === 403 || failure.status === 404) toast('This chat is closed', false);
+  else toast(failure.status === 400 ? failure.message : 'Couldn’t send. Try again.', false);
+}
+
 // ---------- Clicks ----------
 
 const actions = {
@@ -596,6 +647,12 @@ root.addEventListener(
 
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') closeDialog();
+  // Enter also confirms a word in Japanese, Chinese and other input methods.
+  if (event.key === 'Enter' && event.target.dataset?.thread && !event.shiftKey) {
+    if (event.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    if (!event.repeat) event.target.form.requestSubmit();
+  }
   const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
   if (!step) return;
   if (event.target.matches('[role="tab"]')) {
@@ -611,6 +668,7 @@ document.addEventListener('keydown', (event) => {
 // ---------- Forms ----------
 
 const forms = {
+  send: (form) => sendMessage(Number(form.elements.message.dataset.thread)),
   signInEmail: async (form) => {
     const email = form.elements.email.value.trim();
     await submitSignIn({ email }, async () => {
@@ -709,6 +767,10 @@ root.addEventListener('input', (event) => {
   const input = event.target;
   if (input.name === 'city') {
     state.dialog.city = input.value;
+    render();
+  }
+  if (input.dataset.thread) {
+    state.drafts.set(Number(input.dataset.thread), input.value);
     render();
   }
   if (!input.dataset.digit) return;

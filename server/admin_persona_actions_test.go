@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -181,4 +182,107 @@ func TestAdminDecideRefusals(t *testing.T) {
 			t.Errorf("plan %d: request is %q", id, got)
 		}
 	}
+}
+
+func (env *personaActionsEnv) send(t *testing.T, conversationID int64, body any) *httptest.ResponseRecorder {
+	t.Helper()
+	return env.act(t, fmt.Sprintf("/conversations/%d/messages", conversationID), map[string]any{"body": body})
+}
+
+// joinedChat is a plan's chat with the member in it.
+func (env *personaActionsEnv) joinedChat(t *testing.T, groupType string, startsAt time.Time) (eventID, conversationID int64) {
+	t.Helper()
+	eventID = env.plan(t, groupType, startsAt)
+	mustRequestJoin(t, env.repo, eventID, env.memberID, "Hello", "")
+	mustApproveJoin(t, env.repo, eventID, env.memberID, env.hostID)
+	convo, err := env.repo.findUserConversationForEventPublic(t.Context(), eventID, env.memberID)
+	if err != nil {
+		t.Fatalf("chat: %v", err)
+	}
+	return eventID, convo.ID
+}
+
+func TestAdminSendAsPersonaReachesMembers(t *testing.T) {
+	for _, groupType := range []string{"Group", "Single"} {
+		t.Run(groupType, func(t *testing.T) {
+			env := newPersonaActionsEnv(t)
+			eventID, conversationID := env.joinedChat(t, groupType, futureStart())
+			server := httptest.NewServer(env.handler)
+			t.Cleanup(server.Close)
+			token, _, err := env.auth.signer.issue(env.memberID, memberTestEmail)
+			if err != nil {
+				t.Fatal(err)
+			}
+			member := dialWS(t, &apiTestEnv{server: server, wsScheme: "ws"}, token)
+			time.Sleep(100 * time.Millisecond) // let the hub register the socket
+			audits := env.auditRows(t)
+
+			rec := env.send(t, conversationID, "  See you there\nat 7  ")
+			expectStatus(t, "send", rec, http.StatusCreated)
+			assertContractShape(t, json.RawMessage(rec.Body.Bytes()), messageSentShape)
+			sent := decodeBody[MessageSentResponse](t, rec).Message
+			if sent.Body != "See you there\nat 7" || sent.SenderID != env.hostID || sent.Kind != MessageKindUser {
+				t.Errorf("sent = %+v", sent)
+			}
+			got := readFrame(t, member, "message:new")["message"].(map[string]any)
+			if int64(got["senderId"].(float64)) != env.hostID || got["body"] != sent.Body {
+				t.Errorf("member's frame = %v", got)
+			}
+			expectFields(t, "push", waitForPush(t, env.push, "member-phone", "chat.message"), map[string]string{
+				"senderId": fmt.Sprint(env.hostID), "conversationId": fmt.Sprint(conversationID), "eventId": fmt.Sprint(eventID),
+			})
+			for _, n := range env.push.getNotifications() {
+				if n.Token == "persona-phone" {
+					t.Errorf("the persona was pushed its own message: %v", n.Data)
+				}
+			}
+			if n := env.auditRows(t) - audits; n != 1 {
+				t.Errorf("%d audit rows", n)
+			}
+			if n := countRows(t, env.repo, `SELECT COUNT(*) FROM admin_persona_audit_logs WHERE admin_user_id = ? AND persona_user_id = ? AND action = 'send_message' AND target_id = ?`,
+				env.adminID, env.hostID, conversationID); n != 1 {
+				t.Error("no audit row for the message")
+			}
+		})
+	}
+}
+
+func TestAdminSendRefusals(t *testing.T) {
+	env := newPersonaActionsEnv(t)
+	_, open := env.joinedChat(t, "Group", futureStart())
+	_, ended := env.joinedChat(t, "Group", time.Now().Add(-time.Hour))
+	leftPlan, left := env.joinedChat(t, "Single", futureStart())
+	if err := env.repo.RemoveEventMember(t.Context(), leftPlan, env.memberID); err != nil {
+		t.Fatal(err)
+	}
+	_, removed := env.joinedChat(t, "Group", futureStart())
+	if _, err := env.repo.db.Exec(`DELETE FROM conversation_members WHERE conversation_id = ? AND user_id = ?`, removed, env.hostID); err != nil {
+		t.Fatal(err)
+	}
+	rival, err := env.repo.CreateUserWithPassword(t.Context(), "Rival", "rival@example.test", "x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	theirs := mustGroupConversation(t, env.repo, mustCreatePlan(t, env.repo, mustCreatePersona(t, env.repo, rival.ID, "").ID, "Group", "Theirs", futureStart()))
+	direct, err := env.repo.CreateConversation(t.Context(), nil, env.hostID, []int64{env.memberID}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	messages := countRows(t, env.repo, `SELECT COUNT(*) FROM messages`)
+	audits, pushes := env.auditRows(t), len(env.push.getNotifications())
+	expectCode(t, "ended plan", env.send(t, ended, "Hi"), http.StatusGone, "event_ended")
+	expectCode(t, "persona removed", env.send(t, removed, "Hi"), http.StatusForbidden, "not_member")
+	for label, id := range map[string]int64{"guest left": left, "another operator": theirs, "missing": 999999, "no plan": direct.ID} {
+		expectStatus(t, label, env.send(t, id, "Hi"), http.StatusNotFound)
+	}
+	expectStatus(t, "bad id", env.act(t, "/conversations/x/messages", map[string]string{"body": "Hi"}), http.StatusNotFound)
+	for label, body := range map[string]any{"blank": " \n ", "missing": nil, "number": 7, "too long": strings.Repeat("é", personaMessageMaxLength+1)} {
+		expectStatus(t, label, env.send(t, open, body), http.StatusBadRequest)
+	}
+	env.expectNothingHappened(t, "a refused message", audits, pushes)
+	if n := countRows(t, env.repo, `SELECT COUNT(*) FROM messages`); n != messages {
+		t.Errorf("%d messages were stored", n-messages)
+	}
+	expectStatus(t, "longest", env.send(t, open, strings.Repeat("😀", personaMessageMaxLength)), http.StatusCreated)
 }

@@ -1,7 +1,8 @@
 # Persona dashboard (`admin.weifapp.com`)
 
-One operator runs several seed accounts ("personas") from one web page. Release 1 shows
-plans, requests and chats, and adds accounts; answering still happens in the app. Plan and later releases:
+One operator runs several seed accounts ("personas") from one web page: adding accounts, answering
+join requests and chatting as each persona. Removing people, reports and deleting plans still happen
+in the app. Plan and later releases:
 `docs/superpowers/plans/2026-12-22-persona-dashboard.md`.
 
 ## What Waiting for you means
@@ -12,8 +13,20 @@ plans, requests and chats, and adds accounts; answering still happens in the app
 - Opening the chat marks it read for the persona, as in the app; in a 1:1 plan each chat counts
   separately. Messages below the part you scrolled to stay unread. A chat the page opened by itself
   counts as read only once you click the plan or one of its tabs.
-- A join request waits until it is accepted or declined in the app.
+- A join request waits until it is accepted or declined, here or in the app. Accepting someone here
+  leaves a group's unread messages unread; the app marks them read.
 - The page on screen refreshes every 15 seconds while the browser tab is visible, and at once on return.
+
+## Answering as a persona
+
+- Accept, Decline and messages act as the plan's host. The people involved get exactly what the app
+  sends them, because both use `server/chat_services.go`. There is no undo, as in the app.
+- If a request was already answered in the app, the dashboard says so and refreshes.
+- Enter sends, Shift+Enter starts a new line. A message can have 2,000 characters. Unsent text stays
+  with its chat until the page is reloaded.
+- A plan leaves the dashboard when it starts, and its chat closes with it.
+- Every answer and message writes a row to `admin_persona_audit_logs` (`approve_request`,
+  `deny_request`, `send_message`) with ids only, never the text.
 
 ## How it is served
 

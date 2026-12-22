@@ -114,13 +114,13 @@ cd server && ADMIN_HOST=admin.localhost ADMIN_COOKIE_INSECURE=1 \
 - `go run . link-personas -manager <email> [-city <city>] <userID>...`: calls `LinkLegacyPersona` for each id, prints one line per account, keeps the current city when `-city` is left out, exits non-zero if the manager is not an admin or an id doesn't exist. Works in production as `/app/server link-personas`.
 - `cover_url` is a same-origin path (`/api/event-covers/{id}` or `/assets/covers/{file}`).
 
-- [ ] **Step 1:** Write `TestCreatePersonaAllocatesSequentialAliases` (two calls → `+weif1`, `+weif2`; second user has `profile_complete=0`) and `TestCreatePersonaConcurrent` (20 goroutines → 20 distinct `alias_index`, no error).
-- [ ] **Step 2:** Write `TestDeleteProfileStillWorksForPersonaUser` (delete the user through `DeleteUserAccount` → succeeds; the `managed_personas` row remains).
-- [ ] **Step 3:** Write the golden contract tests: build each response from seeded data and compare key sets to the contract above.
-- [ ] **Step 4:** Run `cd server && go test ./... -run 'Persona|Contract'`. Expected: FAIL (undefined).
-- [ ] **Step 5:** Implement the schema and repository functions above; `share_url` comes from the existing share-code helper used by `POST /api/events/:id/share`.
-- [ ] **Step 6:** Run the tests again. Expected: PASS. Run `go run . seed-personas` against a scratch DB and check the row counts it prints.
-- [ ] **Step 7:** Commit: `feat(server): managed personas schema, queries and seed`.
+- [x] **Step 1:** Write `TestCreatePersonaAllocatesSequentialAliases` (two calls → `+weif1`, `+weif2`; second user has `profile_complete=0`) and `TestCreatePersonaConcurrent` (20 goroutines → 20 distinct `alias_index`, no error).
+- [x] **Step 2:** Write `TestDeleteProfileStillWorksForPersonaUser` (delete the user through `DeleteUserAccount` → succeeds; the `managed_personas` row remains).
+- [x] **Step 3:** Write the golden contract tests: build each response from seeded data and compare key sets to the contract above.
+- [x] **Step 4:** Run `cd server && go test ./... -run 'Persona|Contract'`. Expected: FAIL (undefined).
+- [x] **Step 5:** Implement the schema and repository functions above; `share_url` comes from the existing share-code helper used by `POST /api/events/:id/share`.
+- [x] **Step 6:** Run the tests again. Expected: PASS. Run `go run . seed-personas` against a scratch DB and check the row counts it prints.
+- [x] **Step 7:** Commit: `feat(server): managed personas schema, queries and seed`.
 
 ### Task R1.2: Admin host, sessions and routing
 
@@ -139,7 +139,7 @@ cd server && ADMIN_HOST=admin.localhost ADMIN_COOKIE_INSECURE=1 \
 - `func requireAdminOrigin() gin.HandlerFunc`: for POST/PUT/DELETE.
 - Table `admin_sessions(id, user_id, token_hash UNIQUE, created_at, expires_at, revoked_at)`.
 
-- [ ] **Step 1:** Write tests:
+- [x] **Step 1:** Write tests:
   - `TestAdminRoutesNotFoundOnPublicHost` (Host `api.example` → 404 for `/api/session` and `/api/admin/personas`).
   - `TestPublicRoutesNotFoundOnAdminHost` (`/api/events` → 404 on the admin host).
   - `TestAdminHostHasNoWildcardCORS` (no `Access-Control-Allow-Origin` header).
@@ -148,10 +148,10 @@ cd server && ADMIN_HOST=admin.localhost ADMIN_COOKIE_INSECURE=1 \
   - `TestSessionCookieAttributes` (name `__Host-weif_admin`, HttpOnly, Secure, SameSite=Strict, Path=/, Max-Age 43200).
   - `TestMutationRejectedWithoutAdminOrigin` (403).
   - `TestRemovedAdminLosesSession` (delete from `admin_users` → next request 401).
-- [ ] **Step 2:** Run `go test ./... -run 'Admin|Session'`. Expected: FAIL.
-- [ ] **Step 3:** Implement the separate admin engine and dispatcher. The admin engine uses the same request logger, recovery and Sentry middleware as the public one.
-- [ ] **Step 4:** Run the tests again. Expected: PASS. Run all of `go test ./...`. Expected: PASS (public routes unchanged).
-- [ ] **Step 5:** Commit: `feat(server): admin host routing and email-code admin sessions`.
+- [x] **Step 2:** Run `go test ./... -run 'Admin|Session'`. Expected: FAIL.
+- [x] **Step 3:** Implement the separate admin engine and dispatcher. The admin engine uses the same request logger, recovery and Sentry middleware as the public one.
+- [x] **Step 4:** Run the tests again. Expected: PASS. Run all of `go test ./...`. Expected: PASS (public routes unchanged).
+- [x] **Step 5:** Commit: `feat(server): admin host routing and email-code admin sessions`.
 
 ### Task R1.3: Persona read and create API
 
@@ -159,17 +159,17 @@ cd server && ADMIN_HOST=admin.localhost ADMIN_COOKIE_INSECURE=1 \
 
 **Interfaces:** Consumes R1.1 repository functions and R1.2 middleware. Produces the four R1 routes in the contract.
 
-- [ ] **Step 1:** Write tests:
+- [x] **Step 1:** Write tests:
   - `TestPersonaRoutesRequireSession` (401).
   - `TestPersonasListShape` (matches the contract; `next_alias_email` is `+weif{N+1}`).
   - `TestCreatePersonaWritesAudit` (one `create_persona` row).
   - `TestWorkspaceOfOtherOperatorsPlanIs404` (Review Focus 1).
   - `TestWorkspaceOmitsAgeAndGender` (no `age`/`gender` keys anywhere in the response).
   - `TestPublicEventsHideManagedPersonas` (`GET /api/events` and `/api/share/:code` responses contain no `managed`, `alias`, `persona` keys or `+weif` strings).
-- [ ] **Step 2:** Run them. Expected: FAIL.
-- [ ] **Step 3:** Implement the handlers. City is optional free text of at most 60 characters (see `docs/persona-dashboard.md`); longer or with control characters is 400.
-- [ ] **Step 4:** Run them. Expected: PASS.
-- [ ] **Step 5:** Commit: `feat(server): admin persona list, create and plan workspace API`.
+- [x] **Step 2:** Run them. Expected: FAIL.
+- [x] **Step 3:** Implement the handlers. City is optional free text of at most 60 characters (see `docs/persona-dashboard.md`); longer or with control characters is 400.
+- [x] **Step 4:** Run them. Expected: PASS.
+- [x] **Step 5:** Commit: `feat(server): admin persona list, create and plan workspace API`.
 
 ### Task R1.4: Dashboard web app (read-only + Add person)
 
@@ -181,10 +181,10 @@ cd server && ADMIN_HOST=admin.localhost ADMIN_COOKIE_INSECURE=1 \
 - In R1, Accept, Decline, Report & block and the composer are hidden. A thin note shows "Replying from the dashboard is coming soon. Use the app for now." Hidden, not disabled, so R2 doesn't need a layout change.
 - Poll `GET /api/admin/personas/events` every 15 s while the tab is visible (`document.visibilityState`), and the open workspace every 15 s. "Updated just now" shows the age of the last successful poll. After a failed poll it reads "Can't reach the server. Retrying…".
 - Build the page with a small DOM helper: user text goes in through `textContent`, never `innerHTML`, and there are no inline `style="…"` attributes (the CSP blocks them; set `element.style` properties from JS where a value is computed, such as avatar colours). The CSP is `default-src 'self'; img-src 'self' https: data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'`.
-- [ ] **Step 1:** Write `TestAdminPagesServeIndexWithCSP` (`/`, `/people` and `/sign-in` return 200 with the CSP and `X-Robots-Tag: noindex`; `/app.js` has the JS content type).
-- [ ] **Step 2:** Implement the pages, then run `go test ./... -run AdminPages`. Expected: PASS.
-- [ ] **Step 3:** Run the local stack with the seed. In Playwright at 1440 and 390 wide: sign in through `/api/session/dev`, open People, add a person, open a plan. Expected: no console errors; no element wider than the viewport (`document.documentElement.scrollWidth === innerWidth`).
-- [ ] **Step 4:** Commit: `feat(admin-web): dashboard read-only views and add person`.
+- [x] **Step 1:** Write `TestAdminPagesServeIndexWithCSP` (`/`, `/people` and `/sign-in` return 200 with the CSP and `X-Robots-Tag: noindex`; `/app.js` has the JS content type).
+- [x] **Step 2:** Implement the pages, then run `go test ./... -run AdminPages`. Expected: PASS.
+- [x] **Step 3:** Run the local stack with the seed. In Playwright at 1440 and 390 wide: sign in through `/api/session/dev`, open People, add a person, open a plan. Expected: no console errors; no element wider than the viewport (`document.documentElement.scrollWidth === innerWidth`).
+- [x] **Step 4:** Commit: `feat(admin-web): dashboard read-only views and add person`.
 
 ### Task R1.5: Go live and prove it
 
@@ -198,28 +198,38 @@ cd server && ADMIN_HOST=admin.localhost ADMIN_COOKIE_INSECURE=1 \
   - `08-requests-readonly.png` and `09-chat-readonly.png`: a seeded pending request and a chat (1440).
   - `10-phone-width.png`: the plan list at 390 wide.
 - [x] **Step 2:** Add the R1 screenshots to the HTML plan's Proof section.
-- [ ] **Step 3:** PR, review, merge. After the Fly deploy: set `ADMIN_HOST` and `PERSONA_BASE_EMAIL` with `fly secrets set`; run `fly certs add admin.weifapp.com`; add the DNS record in the `weifapp.com` Cloudflare zone; grant `admin_users` to the operator; link the 5 legacy accounts with `/app/server link-personas` through `fly ssh console` (the image has no Go toolchain).
-- [ ] **Step 4:** Production smoke test: sign in at `https://admin.weifapp.com` with a real code; `curl https://<app>.fly.dev/api/admin/personas` → 404; `curl -I https://admin.weifapp.com/api/events` → 404. Screenshot `11-production.png`.
+- [x] **Step 3:** PR, review, merge. After the Fly deploy: set `ADMIN_HOST` and `PERSONA_BASE_EMAIL` with `fly secrets set`; run `fly certs add admin.weifapp.com`; add the DNS record in the `weifapp.com` Cloudflare zone; grant `admin_users` to the operator; link the 5 legacy accounts with `/app/server link-personas` through `fly ssh console` (the image has no Go toolchain).
+- [x] **Step 4:** Production smoke test: sign in at `https://admin.weifapp.com` with a real code; `curl https://<app>.fly.dev/api/admin/personas` → 404; `curl -I https://admin.weifapp.com/api/events` → 404. Screenshot `11-production.png`: the production sign-in page only, because this repository is public and the signed-in pages show real people. Checked on 2026-12-22: `/api/admin/personas` is 404 on `who-else-is-free-server.fly.dev` and 401 signed out on the admin host; `/api/events` is 404 on the admin host.
 
 ---
 
 ## Release 2 · Reply and decide
+
+**Approved design (2026-12-22).** Accept and decline ship first, replies second, as two pull requests.
+
+- *Approach:* the app's accept, decline and send move into `ChatServices`, used by the app and the dashboard, with today's behaviour pinned by tests first. Rejected: copying the logic (the two would drift) and having the dashboard call the app's API (it would need a login per persona).
+- *Accepting from the dashboard leaves a group's unread messages unread.* The app marks the whole group chat read on accept; on the dashboard that would drop a plan from Waiting for you with messages nobody saw. The app is unchanged.
+- *No confirmation* on Accept or Decline, like the app. After an answer, focus moves to the tab and the second click of a double-click is ignored, so nobody is answered by accident.
+- *A closed 1:1 chat is a 404*, not a 403: the chat is deleted when its guest leaves. The dashboard shows "This chat is closed" for both.
+- *Messages* are trimmed and limited to 2,000 characters. Unsent text is kept per chat until the page is reloaded.
+- *Out of scope:* chatting once a plan has started. Plans leave the dashboard at their start time, as they leave Messages in the app.
+- *Not decided here:* who attends when a real person is accepted into a seeded plan. The owner will settle this separately.
 
 ### Task R2.1: Extract approve, deny and send into services (behaviour pinned)
 
 **Files:** Create `server/chat_services.go`, `server/chat_services_test.go`. Modify `server/chat_hub.go` (`approveJoin`, `denyJoin`, `(*ChatClient).handleSend`).
 
 **Interfaces (Produces):**
-- `func (s *ChatServices) ApproveJoin(ctx, actorID, eventID, userID int64) (*ConversationJoinRequest, error)`: everything `approveJoin` does after auth: `ApproveJoinRequest`, `ResolveJoinRequestNotifications`, `NotifyMembership` (requester, and the host for 1:1), `emitJoinRequestEvent`, the actor's read cursor, and the approval push.
-- `func (s *ChatServices) DenyJoin(ctx, actorID, eventID, userID int64) (*ConversationJoinRequest, error)`
+- `func (s *ChatServices) ApproveJoin(ctx, actorID, eventID, userID int64, markGroupRead bool) (JoinRequestView, int64, error)`: everything `approveJoin` does after auth: `ApproveJoinRequest`, `ResolveJoinRequestNotifications`, `NotifyMembership` (requester, and the host for 1:1), `emitJoinRequestEvent`, the actor's read cursor, and the approval push.
+- `func (s *ChatServices) DenyJoin(ctx, actorID, eventID, userID int64) (JoinRequestView, error)`
 - `func (s *ChatServices) SendChatMessage(ctx, actorID, conversationID int64, body, tempID string) (*Message, error)`: membership check → `CreateMessage` → `UpdateReadState` → `emitChatMessage` → `sendPushForChatMessage`, exactly as `handleSend`.
-- Errors: `ErrNotHost`, `ErrRequestNotPending`, `ErrEventEnded`, `ErrNotConversationMember`.
+- Errors: the repository's own (`ErrNotEventHost`, `ErrJoinRequestNotFound`, `ErrAlreadyConversationMember`, `ErrNotConversationMember`). The admin routes check for an ended plan themselves, because the app's routes don't.
 - `ChatServices` holds `repo *EventRepository` and `hub *ChatHub`. Handlers and `ChatClient` call it.
 
-- [ ] **Step 1 (before moving code):** Write pinning tests against the current handlers using the hub/HTTP integration setup in `server/notification_ws_integration_test.go` and `server/api_integration_test.go`: `TestApproveJoinSideEffects` (records the membership frames, join-request event, push payload, notification resolution and read cursor), `TestDenyJoinSideEffects`, `TestHandleSendSideEffects`. Run them. Expected: PASS on the current code.
-- [ ] **Step 2:** Move the logic into `ChatServices`; handlers keep auth and request parsing only.
-- [ ] **Step 3:** Run `go test ./...`. Expected: all pinning tests and existing tests PASS unchanged.
-- [ ] **Step 4:** Commit: `refactor(server): extract approve, deny and send into chat services`.
+- [x] **Step 1 (before moving code):** Write pinning tests against the current handlers using the hub/HTTP integration setup in `server/notification_ws_integration_test.go` and `server/api_integration_test.go`: `TestApproveJoinSideEffects` (records the membership frames, join-request event, push payload, notification resolution and read cursor), `TestDenyJoinSideEffects`, `TestHandleSendSideEffects`. Run them. Expected: PASS on the current code.
+- [x] **Step 2:** Move the logic into `ChatServices`; handlers keep auth and request parsing only.
+- [x] **Step 3:** Run `go test ./...`. Expected: all pinning tests and existing tests PASS unchanged.
+- [x] **Step 4:** Commit: `refactor(server): extract approve, deny and send into chat services`.
 
 ### Task R2.2: Admin approve and deny
 
@@ -227,31 +237,31 @@ cd server && ADMIN_HOST=admin.localhost ADMIN_COOKIE_INSECURE=1 \
 
 **Interfaces:** `POST /api/admin/personas/events/:id/requests/:userId/approve` and `/deny` → `200 {"request":{"user_id","status"}}`. Errors: 404 (not managed), `409 {"code":"request_not_pending"}`, `410 {"code":"event_ended"}`.
 
-- [ ] **Step 1:** Write tests:
+- [x] **Step 1:** Write tests:
   - `TestAdminApproveActsAsHost` (the service is called with `actorID == event.UserID`; push sender payload is from the host; audit `approve`).
   - `TestAdminApproveAlreadyDecided409` (Review Focus 2: no push, no audit).
   - `TestAdminApproveEndedPlan410` (Review Focus 4).
   - `TestAdminApproveOtherOperator404`.
-- [ ] **Step 2:** Implement; run the tests. Expected: PASS.
-- [ ] **Step 3:** Commit: `feat(server): admin approve and deny as persona`.
+- [x] **Step 2:** Implement; run the tests. Expected: PASS.
+- [x] **Step 3:** Commit: `feat(server): admin approve and deny as persona`.
 
 ### Task R2.3: Admin send and mark-read
 
-**Interfaces:** `POST /api/admin/personas/conversations/:id/messages {"body"}` → `201 {"message":{…contract message…}}`; `POST /api/admin/personas/conversations/:id/read {"message_id"}` → 204 (**shipped in R1**: advances the persona's read state to the newest message the operator was shown; like the app's own chat read, it leaves inbox notifications alone, and as a read it writes no audit row). Body must be non-empty after trimming, the same rule as the socket path (which has no maximum).
+**Interfaces:** `POST /api/admin/personas/conversations/:id/messages {"body"}` → `201 {"message":{…contract message…}}`; `POST /api/admin/personas/conversations/:id/read {"message_id"}` → 204 (**shipped in R1**: advances the persona's read state to the newest message the operator was shown; like the app's own chat read, it leaves inbox notifications alone, and as a read it writes no audit row). Body must be non-empty after trimming, the same rule as the socket path, and at most 2,000 characters.
 
-- [ ] **Step 1:** Write tests:
+- [x] **Step 1:** Write tests:
   - `TestAdminSendAsPersonaReachesMembers` (hub emits `message:new` from the persona; push goes to the other members, not the persona).
   - `TestAdminSendRemovedConversation403` (Review Focus 5).
   - `TestAdminSendEndedPlan410`.
-- [ ] **Step 2:** Implement; run the tests. Expected: PASS.
-- [ ] **Step 3:** Commit: `feat(server): admin chat send and read as persona`.
+- [x] **Step 2:** Implement; run the tests. Expected: PASS.
+- [x] **Step 3:** Commit: `feat(server): admin chat send and read as persona`.
 
 ### Task R2.4: Turn on actions in the dashboard
 
 - Show Accept, Decline and the composer. Optimistic toast ("Accepted Alex Murphy", "Declined …"), then refetch the workspace. On 409 or 410, show the server's state with the toast "Already handled in the app" or "This plan has ended".
 - Sending clears the input and keeps focus. Enter sends. A failed send keeps the text and shows "Couldn't send. Try again."
-- [ ] **Step 1:** Playwright at 1440 and 390: accept, decline and send against the local stack. Expected: toasts, lists update, no console errors.
-- [ ] **Step 2:** Commit: `feat(admin-web): accept, decline and reply as persona`.
+- [x] **Step 1:** Playwright at 1440 and 390: accept, decline and send against the local stack. Expected: toasts, lists update, no console errors.
+- [x] **Step 2:** Commit: `feat(admin-web): accept, decline and reply as persona`.
 
 ### Task R2.5: Proof and ship
 
@@ -261,7 +271,10 @@ Screenshots to `report/persona-dashboard-evidence/r2/`:
 - `03-accepted.png`: dashboard after Accept.
 - `04-app-approved.png`: emulator shows the approval (push or Event Details) from the persona.
 - `05-reply-dashboard.png` and `06-reply-in-app.png`: a message sent from the dashboard shows in the app's thread as the persona.
-- `07-reply-from-app.png`: the user's reply appears in the dashboard within 15 s, and opening it clears the unread badge.
+- `07-reply-from-app.png` and `08-read-after-opening.png`: the user's reply appears in the dashboard within 15 s, and opening it clears the unread badge.
+- `09-phone-reply.png` and `10-phone-requests.png`: a 1:1 reply and the requests at 390 wide.
+
+All ten were taken on 2026-12-22 against a local server.
 
 Then PR, merge and a production smoke test, with one real accept and reply on a test plan.
 
