@@ -15,9 +15,11 @@ export function nameOf(state, person) {
   return persona ? personaLabel(persona) : 'No name yet';
 }
 
-/** Sign-in codes for +weif aliases arrive in the shared inbox. */
-export const codeInbox = (state, persona) =>
-  persona.legacy || !state.baseEmail ? persona.email : state.baseEmail;
+/**
+ * Sign-in codes for a +weif alias arrive in the inbox it was made from, which
+ * may no longer be the one new people get.
+ */
+export const codeInbox = (persona) => persona.email.replace(/\+weif\d+@/, '@');
 
 // ---------- People ----------
 
@@ -76,7 +78,13 @@ function personRow(state, persona) {
         'div',
         { class: 'ad-waiting' },
         waiting.length
-          ? h('span', { class: 'ad-num' }, plural(waiting.length, 'plan', 'plans'))
+          ? h(
+              'span',
+              { class: 'ad-num' },
+              plural(waiting.length, 'plan', 'plans'),
+              // Phones hide the column heading that says so.
+              h('span', { class: 'show-sm' }, ' waiting for you'),
+            )
           : state.events && dash(),
       ),
     ),
