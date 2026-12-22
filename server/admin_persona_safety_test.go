@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"net/http/httptest"
@@ -166,8 +167,8 @@ func TestAdminReportReasonLimits(t *testing.T) {
 		"blank":      {map[string]string{"reason": "   "}, "Add a reason to send this report."},
 		"missing":    {map[string]string{}, "Add a reason to send this report."},
 		"too long":   {map[string]string{"reason": strings.Repeat("😀", 2001)}, "Keep the reason to 2000 characters or fewer."},
-		"wrong type": {map[string]int{"reason": 7}, "The reason couldn't be read. Shorten it and try again."},
-		"oversized":  {map[string]string{"reason": strings.Repeat("x", 1<<20)}, "The reason couldn't be read. Shorten it and try again."},
+		"wrong type": {map[string]int{"reason": 7}, "The reason couldn’t be read. Shorten it and try again."},
+		"oversized":  {map[string]string{"reason": strings.Repeat("x", 1<<20)}, "The reason couldn’t be read. Shorten it and try again."},
 	} {
 		rec := env.act(t, fmt.Sprintf("/events/%d/users/%d/report-block", eventID, env.memberID), tc.body)
 		expectError(t, label, rec, http.StatusBadRequest, tc.want)
@@ -327,6 +328,47 @@ func TestAdminSafetyLogsNoReason(t *testing.T) {
 				t.Error("no audit row for the saved block")
 			}
 		})
+	}
+}
+
+// closingTab is a request body whose sender leaves once it has been read.
+type closingTab struct {
+	io.Reader
+	leave context.CancelFunc
+}
+
+func (body closingTab) Read(p []byte) (int, error) {
+	defer body.leave()
+	return body.Reader.Read(p)
+}
+
+// The block is saved, so its failed report must be logged with nobody left to tell.
+func TestAdminLogsFailedReportAfterTabCloses(t *testing.T) {
+	env := newPersonaActionsEnv(t)
+	eventID, _ := env.joinedChat(t, "Group", futureStart())
+	if _, err := env.repo.db.Exec(`DROP TABLE event_report_messages`); err != nil {
+		t.Fatal(err)
+	}
+	var logs bytes.Buffer
+	log.SetOutput(&logs)
+	defer log.SetOutput(os.Stderr)
+
+	path := fmt.Sprintf("%s/events/%d/users/%d/report-block", personasPath, eventID, env.memberID)
+	ctx, leave := context.WithCancel(t.Context())
+	defer leave()
+	req := httptest.NewRequest(http.MethodPost, path, closingTab{strings.NewReader(`{"reason":"` + reportReason + `"}`), leave}).WithContext(ctx)
+	req.Host = adminTestHost
+	req.Header.Set("Origin", adminTestOrigin)
+	req.AddCookie(env.cookie)
+	rec := httptest.NewRecorder()
+	env.handler.ServeHTTP(rec, req)
+
+	expectStatus(t, "report", rec, statusClientClosedRequest)
+	if env.blocksOf(t, env.memberID) != 2 { // one row each way
+		t.Error("the block wasn't saved")
+	}
+	if got := logs.String(); !strings.Contains(got, "admin personas: POST "+path+": ") || strings.Contains(got, reportReason) || strings.Contains(got, "@") {
+		t.Errorf("log = %q", got)
 	}
 }
 

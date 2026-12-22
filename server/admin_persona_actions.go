@@ -165,7 +165,7 @@ type textWording struct {
 func readPersonaText(c *gin.Context, payload any, text *string, wording textWording) (string, bool) {
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, personaTextMaxBodyBytes)
 	if err := c.ShouldBindJSON(payload); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("The %s couldn't be read. Shorten it and try again.", wording.noun)})
+		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("The %s couldn’t be read. Shorten it and try again.", wording.noun)})
 		return "", false
 	}
 	trimmed := strings.TrimSpace(*text)

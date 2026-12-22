@@ -576,6 +576,10 @@ h2:focus-visible,
   align-items: flex-start;
   gap: 12px;
 }
+.wa-main-title > div {
+  flex: 1;
+  min-width: 0;
+}
 .wa-main-title h1 {
   overflow-wrap: anywhere;
   margin: 0;
@@ -663,8 +667,7 @@ h2:focus-visible,
   grid-template-columns: 40px minmax(0, 1fr);
   gap: 12px;
 }
-.wa-request > div,
-.wa-main-title > div {
+.wa-request > div {
   min-width: 0;
 }
 .wa-request:last-child {
@@ -1273,6 +1276,13 @@ h2:focus-visible,
   max-width: 340px;
   text-wrap: balance;
 }
+/* A double-click on the button that opened the dialog would select a word here. */
+.wa-dialog h2,
+.wa-dialog .desc,
+.wa-dialog .lbl {
+  -webkit-user-select: none;
+  user-select: none;
+}
 .wa-dialog .lbl {
   display: block;
   text-align: left;
@@ -1308,6 +1318,38 @@ h2:focus-visible,
 }
 .wa-dialog-acts .wa-btn {
   height: 48px;
+}
+.wa-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 16px;
+}
+.wa-menu-item {
+  appearance: none;
+  border: 0;
+  cursor: pointer;
+  min-height: 52px;
+  padding: 0 16px;
+  border-radius: 16px;
+  background: var(--wa-input);
+  color: var(--wa-text);
+  font-size: 15px;
+  font-weight: 500;
+  text-align: left;
+}
+.wa-menu-item:hover {
+  background: var(--wa-secondary);
+}
+.wa-menu-item.danger {
+  color: var(--wa-error);
+}
+.wa-field.wa-reason {
+  display: block;
+  height: 112px;
+  padding: 14px 16px;
+  line-height: 22px;
+  resize: none;
 }
 .wa-options {
   display: flex;
@@ -1488,10 +1530,6 @@ h2:focus-visible,
   .wa-plans {
     grid-template-columns: 300px minmax(0, 1fr);
   }
-  .wa-main-title > div {
-    min-width: 0;
-    flex: 1;
-  }
 }
 @container admin (max-width: 720px) {
   .wa-plans {
@@ -1554,10 +1592,6 @@ h2:focus-visible,
   }
   .wa-main-title .m {
     font-size: 13px;
-  }
-  .wa-main-title > div {
-    min-width: 0;
-    flex: 1;
   }
   /* Three equal tabs across the screen, edge to edge */
   .wa-tabs {

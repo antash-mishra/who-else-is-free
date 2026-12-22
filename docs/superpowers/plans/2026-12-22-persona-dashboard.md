@@ -283,6 +283,9 @@ Then PR, merge and a production smoke test, with one real accept and reply on a 
 ## Release 3 · Safety
 
 > Replaced on 2026-12-23 by the detailed plan in `2026-12-23-persona-dashboard-r3-safety.md`. The outline below is kept for history.
+>
+> Built on 2026-12-23. The screenshots are in `report/persona-dashboard-evidence/r3/`, named as in the
+> detailed plan. Still to do: merge, then the owner's check in production.
 
 ### Task R3.1: Extract remove, report-block and delete (behaviour pinned)
 
@@ -291,10 +294,10 @@ Then PR, merge and a production smoke test, with one real accept and reply on a 
 - `func (s *ChatServices) ReportAndBlock(ctx, actorID, eventID, userID int64, reason string) (*EventReport, error)`: accepted members follow today's `reportMember` path. **New:** a pending requester gets `DenyJoin`, then `insertReportWithSnapshot`, then `CreateMutualBlock(actor, user)`. The mobile `reportMember` handler keeps returning 400 for pending users (it passes `allowPending=false`).
 - `func (s *EventServices) DeletePlan(ctx, actorID, eventID int64) error`: everything `deleteEvent` does after auth.
 
-- [ ] **Step 1:** Pinning tests on the current handlers: `TestReportMemberSideEffects` (block, report snapshot, membership removed across the host's plans, `removed` frames), `TestRemoveMemberSideEffects`, `TestDeleteEventSideEffects`. Expected: PASS before the move.
-- [ ] **Step 2:** Move the logic; add `TestReportAndBlockPendingRequester` (request denied, report row with snapshot, block between actor and user only; the user can still request plans from a *different* persona).
-- [ ] **Step 3:** Run `go test ./...`. Expected: PASS.
-- [ ] **Step 4:** Commit: `refactor(server): extract remove, report-block and delete services`.
+- [x] **Step 1:** Pinning tests on the current handlers: `TestReportMemberSideEffects` (block, report snapshot, membership removed across the host's plans, `removed` frames), `TestRemoveMemberSideEffects`, `TestDeleteEventSideEffects`. Expected: PASS before the move.
+- [x] **Step 2:** Move the logic; add `TestReportAndBlockPendingRequester` (request denied, report row with snapshot, block between actor and user only; the user can still request plans from a *different* persona).
+- [x] **Step 3:** Run `go test ./...`. Expected: PASS.
+- [x] **Step 4:** Commit: `refactor(server): extract remove, report-block and delete services`.
 
 ### Task R3.2: Admin safety routes and persona deletion guard
 
@@ -304,14 +307,14 @@ Then PR, merge and a production smoke test, with one real accept and reply on a 
 - `DELETE /api/admin/personas/events/:id` → 204.
 - `DELETE /api/profile` for a managed persona → `409 {"code":"managed_persona","error":"This account is managed by the weif team and can't be deleted here."}`.
 
-- [ ] **Step 1:** Write tests:
+- [x] **Step 1:** Write tests:
   - `TestAdminReportBlockAuditAndScope` (audit `report_block`; no block rows for the operator's other personas).
   - `TestAdminDeletePlanNotifiesMembers`.
   - `TestAdminSafetyOtherOperator404`.
   - `TestDeleteProfileRejectedForPersona`.
   - `TestDeleteProfileUnchangedForRegularUser`.
-- [ ] **Step 2:** Implement; run the tests. Expected: PASS.
-- [ ] **Step 3:** Commit: `feat(server): admin remove, report-block, delete plan; guard persona deletion`.
+- [x] **Step 2:** Implement; run the tests. Expected: PASS.
+- [x] **Step 3:** Commit: `feat(server): admin remove, report-block, delete plan; guard persona deletion`.
 
 ### Task R3.3: Safety in the dashboard, proof, ship
 

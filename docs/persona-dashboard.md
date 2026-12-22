@@ -1,8 +1,8 @@
 # Persona dashboard (`admin.weifapp.com`)
 
 One operator runs several seed accounts ("personas") from one web page: adding accounts, answering
-join requests and chatting as each persona. Removing people, reports and deleting plans still happen
-in the app. Plan and later releases:
+join requests, chatting as each persona, removing or reporting people and deleting plans. Plan and
+later releases:
 `docs/superpowers/plans/2026-12-22-persona-dashboard.md`.
 
 ## What Waiting for you means
@@ -28,6 +28,26 @@ in the app. Plan and later releases:
 - A plan leaves the dashboard when it starts, and its chat closes with it.
 - Every answer and message writes a row to `admin_persona_audit_logs` (`approve_request`,
   `deny_request`, `send_message`) with ids only, never the text.
+
+## Keeping plans safe
+
+- **Remove from plan**, in the menu next to a member: they leave the plan and its chat and get the app's
+  usual notification. They can ask to join again.
+- **Report & block**, in the same menu and on a waiting request: needs a reason of up to 2,000
+  characters, which is saved with the report. Their waiting requests to that persona's upcoming plans
+  are declined, and they are taken out of all its plans. A declined request sends the usual
+  "no longer available to you" notification; a member who is taken out gets none. Nothing they receive
+  mentions the report.
+- **Delete plan**, in the plan's own menu: members get the app's usual notification and the chat closes.
+- A block is between that persona and that person only: neither sees the other's plans, and neither can
+  join them. The operator's other personas are unaffected.
+- All three ask first and have no undo. There is no unblock button, here or in the app, so a mistaken
+  block needs a manual fix.
+- They act as the plan's host through `server/safety_services.go`, which the app uses too, and stop
+  working once the plan starts. Each writes an audit row (`remove_member`, `report_block`,
+  `delete_plan`) with ids only, never the reason.
+- A persona's account can't be deleted from the app: the server answers 409 `managed_persona`. Until the
+  next app release the app shows its generic "Couldn't delete account. Please try again."
 
 ## How it is served
 
