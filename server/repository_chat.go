@@ -532,6 +532,13 @@ func (r *EventRepository) ApproveJoinRequest(ctx context.Context, eventID, userI
 	if event.UserID != approverID {
 		return nil, ErrNotEventHost
 	}
+	blocked, err := r.AreUsersBlocked(ctx, event.UserID, userID)
+	if err != nil {
+		return nil, err
+	}
+	if blocked {
+		return nil, ErrUsersBlocked
+	}
 
 	if event.GroupType == "Single" {
 		return r.approveSingleJoinRequest(ctx, event, userID, approverID)
@@ -613,6 +620,29 @@ func (r *EventRepository) DenyJoinRequest(ctx context.Context, eventID, userID, 
 	}
 
 	return fetchJoinRequestByID(ctx, r.db, req.ID)
+}
+
+// ListHostPendingRequestEventIDs returns hostID's plans, past ones included,
+// that requesterID is waiting to join.
+func (r *EventRepository) ListHostPendingRequestEventIDs(ctx context.Context, hostID, requesterID int64) ([]int64, error) {
+	rows, err := r.db.QueryContext(ctx, selectHostPendingRequestEventIDs, hostID, requesterID)
+	if err != nil {
+		return nil, fmt.Errorf("list host pending request event ids: %w", err)
+	}
+	defer rows.Close()
+
+	var eventIDs []int64
+	for rows.Next() {
+		var eventID int64
+		if err := rows.Scan(&eventID); err != nil {
+			return nil, fmt.Errorf("scan host pending request event id: %w", err)
+		}
+		eventIDs = append(eventIDs, eventID)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate host pending request event ids: %w", err)
+	}
+	return eventIDs, nil
 }
 
 // findUserConversationForEvent finds a conversation linked to an event where

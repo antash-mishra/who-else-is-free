@@ -155,8 +155,9 @@ func (s *ChatServices) DenyJoin(ctx context.Context, actorID, eventID, userID in
 	return view, nil
 }
 
-// errDecisionSaved marks a failure that came after the decision was saved.
-var errDecisionSaved = errors.New("the join request was decided, but a later step failed")
+// errDecisionSaved marks a failure that came after the decision, or a report's
+// block, was saved.
+var errDecisionSaved = errors.New("the action was saved, but a later step failed")
 
 // afterDecision hides the cause's identity: "event not found" here must not
 // read as "nothing happened".

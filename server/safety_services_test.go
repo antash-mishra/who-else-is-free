@@ -1,6 +1,7 @@
 package main
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"net/http"
@@ -220,10 +221,10 @@ func TestSafetyServicesRefuseTheWrongActor(t *testing.T) {
 	if err := services.RemoveMember(t.Context(), env.guestID, eventID, env.hostID); !errors.Is(err, ErrNotEventHost) {
 		t.Errorf("guest removing the host: %v", err)
 	}
-	if _, _, err := services.ReportAndBlock(t.Context(), env.guestID, eventID, env.hostID, "Rude"); !errors.Is(err, ErrNotEventHost) {
+	if _, _, err := services.ReportAndBlock(t.Context(), env.guestID, eventID, env.hostID, "Rude", true); !errors.Is(err, ErrNotEventHost) {
 		t.Errorf("guest reporting the host: %v", err)
 	}
-	if _, _, err := services.ReportAndBlock(t.Context(), env.hostID, eventID, env.hostID, "Rude"); !errors.Is(err, ErrNotReportable) {
+	if _, _, err := services.ReportAndBlock(t.Context(), env.hostID, eventID, env.hostID, "Rude", true); !errors.Is(err, ErrNotReportable) {
 		t.Errorf("host reporting themselves: %v", err)
 	}
 	if err := services.DeletePlan(t.Context(), env.guestID, eventID); !errors.Is(err, ErrEventNotFound) {
@@ -234,5 +235,247 @@ func TestSafetyServicesRefuseTheWrongActor(t *testing.T) {
 	}
 	if n := memberRows(t, env.repo, eventID, env.hostID) + memberRows(t, env.repo, eventID, env.guestID); n != 2 {
 		t.Errorf("%d members left", n)
+	}
+}
+
+func (env *chatActionsEnv) services() *ChatServices {
+	return &ChatServices{repo: env.repo, hub: env.hub}
+}
+
+func (env *chatActionsEnv) requestStatus(t *testing.T, eventID int64) string {
+	t.Helper()
+	var status string
+	if err := env.db.QueryRow(`SELECT status FROM conversation_join_requests WHERE event_id = ? AND user_id = ?`, eventID, env.guestID).Scan(&status); err != nil {
+		t.Fatalf("request for plan %d: %v", eventID, err)
+	}
+	return status
+}
+
+func (env *chatActionsEnv) expectBlocked(t *testing.T) {
+	t.Helper()
+	if n := countRows(t, env.repo, `SELECT COUNT(*) FROM user_blocks WHERE (blocker_user_id = ? AND blocked_user_id = ?) OR (blocker_user_id = ? AND blocked_user_id = ?)`, env.hostID, env.guestID, env.guestID, env.hostID); n != 2 {
+		t.Errorf("%d block rows, want 2", n)
+	}
+}
+
+func TestReportSavesIntro(t *testing.T) {
+	for name, accepted := range map[string]bool{"member": true, "pending requester": false} {
+		t.Run(name, func(t *testing.T) {
+			env := newChatActionsEnv(t)
+			eventID := env.requestedPlan(t, "Group")
+			if accepted {
+				env.decide(t, eventID, "approve", http.StatusOK)
+			}
+			report, _, err := env.services().ReportAndBlock(t.Context(), env.hostID, eventID, env.guestID, "Rude", !accepted)
+			if err != nil {
+				t.Fatalf("report: %v", err)
+			}
+			expectIntro := func(when string) {
+				t.Helper()
+				var intro sql.NullString
+				if err := env.db.QueryRow(`SELECT subject_intro FROM event_reports WHERE id = ?`, report.ID).Scan(&intro); err != nil {
+					t.Fatalf("%s: %v", when, err)
+				}
+				if intro.String != "Hi, can I come?" {
+					t.Errorf("%s: intro = %v", when, intro)
+				}
+			}
+			expectIntro("after the report")
+			if err := env.services().DeletePlan(t.Context(), env.hostID, eventID); err != nil {
+				t.Fatalf("delete plan: %v", err)
+			}
+			expectIntro("after the plan is deleted")
+			if _, err := env.repo.DeleteUserAccount(t.Context(), env.guestID); err != nil {
+				t.Fatalf("delete account: %v", err)
+			}
+			expectIntro("after the account is deleted")
+		})
+	}
+}
+
+func TestReportAndBlockPendingRequester(t *testing.T) {
+	env := newChatActionsEnv(t)
+	eventID := env.requestedPlan(t, "Group")
+	otherHost := seedNotificationActionUser(t, env.repo, "otherhost")
+	otherPlan := mustCreatePlan(t, env.repo, otherHost, "Group", "Other", time.Now().Add(48*time.Hour))
+
+	report, already, err := env.services().ReportAndBlock(t.Context(), env.hostID, eventID, env.guestID, "Rude", true)
+	if err != nil || already || report == nil {
+		t.Fatalf("report = %v, already = %v, err = %v", report, already, err)
+	}
+
+	if status := env.requestStatus(t, eventID); status != "denied" {
+		t.Errorf("request is %s", status)
+	}
+	if n := countRows(t, env.repo, `SELECT COUNT(*) FROM event_reports WHERE reported_user_id = ?`, env.guestID); n != 1 {
+		t.Errorf("%d reports", n)
+	}
+	env.expectBlocked(t)
+	expectFields(t, "push", waitForPush(t, env.push, "token-noah@example.com", NotificationTypeJoinRequestDenied), map[string]string{"eventId": fmt.Sprint(eventID)})
+	if _, err := env.repo.CreateJoinRequest(t.Context(), eventID, env.guestID, "Again"); !errors.Is(err, ErrUsersBlocked) {
+		t.Errorf("asking again: %v", err)
+	}
+	if _, err := env.repo.CreateJoinRequest(t.Context(), otherPlan, env.guestID, "Hi"); err != nil {
+		t.Errorf("asking another host: %v", err)
+	}
+}
+
+func TestReportDeclinesOtherRequests(t *testing.T) {
+	for name, member := range map[string]bool{"member": true, "pending requester": false} {
+		t.Run(name, func(t *testing.T) {
+			env := newChatActionsEnv(t)
+			soon := time.Now().Add(48 * time.Hour)
+			ask := func(hostID int64, title string, startsAt time.Time) int64 {
+				eventID := mustCreatePlan(t, env.repo, hostID, "Group", title, startsAt)
+				mustRequestJoin(t, env.repo, eventID, env.guestID, "Hi", "")
+				return eventID
+			}
+			first := ask(env.hostID, "First", soon)
+			second := ask(env.hostID, "Second", soon)
+			ended := ask(env.hostID, "Ended", time.Now().Add(-48*time.Hour))
+			elsewhere := ask(seedNotificationActionUser(t, env.repo, "otherhost"), "Elsewhere", soon)
+			reported := first
+			if member {
+				reported = ask(env.hostID, "Joined", soon)
+				mustApproveJoin(t, env.repo, reported, env.guestID, env.hostID)
+			}
+
+			if _, _, err := env.services().ReportAndBlock(t.Context(), env.hostID, reported, env.guestID, "Rude", !member); err != nil {
+				t.Fatalf("report: %v", err)
+			}
+
+			for eventID, want := range map[int64]string{first: "denied", second: "denied", ended: "pending", elsewhere: "pending"} {
+				if status := env.requestStatus(t, eventID); status != want {
+					t.Errorf("request for plan %d is %s, want %s", eventID, status, want)
+				}
+			}
+			waitForPush(t, env.push, "token-noah@example.com", NotificationTypeJoinRequestDenied)
+			time.Sleep(300 * time.Millisecond)
+			pushes := map[string]int{}
+			for _, sent := range env.push.getNotifications() {
+				if sent.Token == "token-noah@example.com" && sent.Data["type"] == NotificationTypeJoinRequestDenied {
+					pushes[sent.Data["eventId"]]++
+				}
+			}
+			if len(pushes) != 2 || pushes[fmt.Sprint(first)] != 1 || pushes[fmt.Sprint(second)] != 1 {
+				t.Errorf("declined pushes by plan = %v, want one each for %d and %d", pushes, first, second)
+			}
+			if n := memberRows(t, env.repo, reported, env.guestID); n != 0 {
+				t.Errorf("still a member")
+			}
+		})
+	}
+}
+
+// The host accepted on a phone while the dashboard's report dialog was open.
+func TestReportAfterAcceptedElsewhere(t *testing.T) {
+	env := newChatActionsEnv(t)
+	eventID := env.joinedPlan(t, "Group")
+
+	if _, _, err := env.services().ReportAndBlock(t.Context(), env.hostID, eventID, env.guestID, "Rude", true); err != nil {
+		t.Fatalf("report: %v", err)
+	}
+
+	env.expectBlocked(t)
+	if n := memberRows(t, env.repo, eventID, env.guestID); n != 0 {
+		t.Errorf("still a member")
+	}
+}
+
+func TestApproveRefusedWhenBlocked(t *testing.T) {
+	// One direction each: either person's block is enough.
+	for _, tc := range []struct {
+		groupType   string
+		hostBlocked bool
+	}{{"Group", true}, {"Single", false}} {
+		t.Run(tc.groupType, func(t *testing.T) {
+			env := newChatActionsEnv(t)
+			eventID := env.requestedPlan(t, tc.groupType)
+			blocker, blocked := env.guestID, env.hostID
+			if tc.hostBlocked {
+				blocker, blocked = env.hostID, env.guestID
+			}
+			if _, err := env.db.Exec(insertUserBlock, blocker, blocked); err != nil {
+				t.Fatalf("block: %v", err)
+			}
+
+			body := env.decide(t, eventID, "approve", http.StatusForbidden)
+
+			if body["error"] != "interaction blocked between users" {
+				t.Errorf("body = %v", body)
+			}
+			if status := env.requestStatus(t, eventID); status != "pending" {
+				t.Errorf("request is %s", status)
+			}
+			if n := memberRows(t, env.repo, eventID, env.guestID); n != 0 {
+				t.Errorf("requester was added")
+			}
+			time.Sleep(300 * time.Millisecond)
+			if n := env.pushCount("token-noah@example.com", NotificationTypeJoinRequestApproved); n != 0 {
+				t.Errorf("%d approved pushes", n)
+			}
+		})
+	}
+}
+
+// Removing a Single plan's guest deletes the chat, so the report must copy the
+// messages first.
+func TestReportKeepsMessagesOfDeletedSingleChat(t *testing.T) {
+	env := newChatActionsEnv(t)
+	eventID := env.joinedPlan(t, "Single")
+	conversationID := conversationOf(t, env.repo, eventID, env.guestID)
+	mustSendMessage(t, env.repo, conversationID, env.guestID, "Something rude", MessageKindUser)
+
+	env.call(t, http.MethodPost, fmt.Sprintf("/api/events/%d/members/%d/report", eventID, env.guestID), env.hostToken, map[string]string{"reason": "Rude"}, http.StatusCreated)
+
+	if n := countRows(t, env.repo, `SELECT COUNT(*) FROM conversations WHERE id = ?`, conversationID); n != 0 {
+		t.Errorf("the chat is still there")
+	}
+	for _, body := range []string{"Hi, can I come?", "Something rude"} {
+		if n := countRows(t, env.repo, `SELECT COUNT(*) FROM event_report_messages WHERE conversation_id = ? AND body = ?`, conversationID, body); n != 1 {
+			t.Errorf("%d copies of %q", n, body)
+		}
+	}
+}
+
+func TestReportAlreadyFiledStillRemoves(t *testing.T) {
+	env := newChatActionsEnv(t)
+	eventID := env.joinedPlan(t, "Group")
+	second := mustCreatePlan(t, env.repo, env.hostID, "Group", "Second", time.Now().Add(48*time.Hour))
+	mustRequestJoin(t, env.repo, second, env.guestID, "Hi", "")
+	mustApproveJoin(t, env.repo, second, env.guestID, env.hostID)
+	if _, err := env.repo.CreateMemberReport(t.Context(), eventID, env.hostID, env.guestID, "Rude"); err != nil {
+		t.Fatalf("first report: %v", err)
+	}
+
+	body := env.call(t, http.MethodPost, fmt.Sprintf("/api/events/%d/members/%d/report", eventID, env.guestID), env.hostToken, map[string]string{"reason": "Rude"}, http.StatusOK)
+
+	if report, present := body["report"]; !present || report != nil || body["already_reported"] != true || body["blocked"] != true {
+		t.Errorf("body = %v", body)
+	}
+	if n := memberRows(t, env.repo, eventID, env.guestID) + memberRows(t, env.repo, second, env.guestID); n != 0 {
+		t.Errorf("still in %d plans", n)
+	}
+	if n := countRows(t, env.repo, `SELECT COUNT(*) FROM event_reports`); n != 1 {
+		t.Errorf("%d reports", n)
+	}
+}
+
+func TestReportAndBlockFailureAfterBlockIsMarked(t *testing.T) {
+	env := newChatActionsEnv(t)
+	eventID := env.joinedPlan(t, "Group")
+	if _, err := env.db.Exec(`CREATE TRIGGER fail_report BEFORE INSERT ON event_reports BEGIN SELECT RAISE(ABORT, 'no'); END;`); err != nil {
+		t.Fatalf("trigger: %v", err)
+	}
+
+	_, _, err := env.services().ReportAndBlock(t.Context(), env.hostID, eventID, env.guestID, "Rude", false)
+	if !errors.Is(err, errDecisionSaved) {
+		t.Errorf("err = %v", err)
+	}
+	env.expectBlocked(t)
+
+	body := env.call(t, http.MethodPost, fmt.Sprintf("/api/events/%d/members/%d/report", eventID, env.guestID), env.hostToken, map[string]string{"reason": "Rude"}, http.StatusInternalServerError)
+	if body["error"] != "failed to submit report" {
+		t.Errorf("body = %v", body)
 	}
 }

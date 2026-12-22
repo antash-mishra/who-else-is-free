@@ -5,13 +5,16 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"strconv"
+	"time"
 )
 
 // Removing, reporting and deleting are shared by the app and the admin
 // dashboard, like the rest of ChatServices.
 
-// ErrNotReportable: only people already in the plan can be report-blocked.
+// ErrNotReportable: only people in the plan, or waiting to join it when the
+// caller allows that, can be report-blocked.
 var ErrNotReportable = errors.New("person is not in the plan")
 
 // These mark which step failed, so the caller can say so.
@@ -75,11 +78,12 @@ func (s *ChatServices) RemoveMember(ctx context.Context, actorID, eventID, userI
 	return nil
 }
 
-// ReportAndBlock reports an accepted member as the plan's host, blocks the two
-// from each other and takes each out of the other's plans. When the report
-// already exists it returns a nil report and true; the block and the removals
-// still happen.
-func (s *ChatServices) ReportAndBlock(ctx context.Context, actorID, eventID, userID int64, reason string) (*EventReport, bool, error) {
+// ReportAndBlock reports a member as the plan's host, blocks the two from each
+// other, declines the person's waiting requests to the host's upcoming plans and
+// takes each out of the other's plans. allowPending also accepts someone still
+// waiting to join; the dashboard passes true, the app false. When the report
+// already exists it returns a nil report and true; everything else still happens.
+func (s *ChatServices) ReportAndBlock(ctx context.Context, actorID, eventID, userID int64, reason string, allowPending bool) (*EventReport, bool, error) {
 	event, err := s.loadEvent(ctx, eventID)
 	if err != nil {
 		return nil, false, err
@@ -92,12 +96,23 @@ func (s *ChatServices) ReportAndBlock(ctx context.Context, actorID, eventID, use
 		return nil, false, ErrNotReportable
 	}
 
-	// Accepted-members only: pending/non-members cannot be report-blocked.
+	// The request is checked before the membership, so someone accepted between
+	// the two checks still counts.
+	pending := false
+	if allowPending {
+		waiting, err := s.repo.ListHostPendingRequestEventIDs(ctx, actorID, userID)
+		if err != nil {
+			return nil, false, stepFailed(errVerifyMember, err)
+		}
+		pending = slices.Contains(waiting, eventID)
+	}
 	if _, err := s.repo.findUserConversationForEventPublic(ctx, eventID, userID); err != nil {
-		if errors.Is(err, ErrConversationNotFound) {
+		if !errors.Is(err, ErrConversationNotFound) {
+			return nil, false, stepFailed(errVerifyMember, err)
+		}
+		if !pending {
 			return nil, false, ErrNotReportable
 		}
-		return nil, false, stepFailed(errVerifyMember, err)
 	}
 
 	if err := s.repo.CreateMutualBlock(ctx, actorID, userID); err != nil {
@@ -105,19 +120,46 @@ func (s *ChatServices) ReportAndBlock(ctx context.Context, actorID, eventID, use
 	}
 
 	// Create the member report (idempotent with block semantics). It comes
-	// before the removals because its snapshot reads the live rows.
+	// before the declines and removals because its snapshot reads the live rows.
 	report, err := s.repo.CreateMemberReport(ctx, eventID, actorID, userID, reason)
 	alreadyReported := errors.Is(err, ErrReportAlreadyExists)
 	if alreadyReported {
 		report = nil
 	} else if err != nil {
-		return nil, false, stepFailed(errSubmitReport, err)
+		// The cause's identity is hidden, as in afterDecision.
+		return nil, false, fmt.Errorf("%w: %w: %v", errDecisionSaved, errSubmitReport, err)
 	}
 
+	// Memberships are listed last, so an acceptance that slipped in before its
+	// request could be declined is removed too.
+	s.declineRequestsToHost(ctx, actorID, userID)
 	s.removeFromHostPlans(ctx, actorID, userID, eventID)
 	s.removeFromHostPlans(ctx, userID, actorID, 0)
 
 	return report, alreadyReported, nil
+}
+
+// declineRequestsToHost declines requesterID's waiting requests to hostID's
+// plans. An ended plan's request is left alone: declining it would send a stale
+// push. Failures are logged and skipped: the block is already saved.
+func (s *ChatServices) declineRequestsToHost(ctx context.Context, hostID, requesterID int64) {
+	eventIDs, err := s.repo.ListHostPendingRequestEventIDs(ctx, hostID, requesterID)
+	if err != nil {
+		log.Printf("failed to list pending requests to host %d from user %d: %v", hostID, requesterID, err)
+	}
+	for _, eventID := range eventIDs {
+		event, err := s.repo.GetEventByID(ctx, eventID)
+		if err != nil {
+			log.Printf("failed to load event %d to decline user %d after report: %v", eventID, requesterID, err)
+			continue
+		}
+		if isEventPast(event, time.Now()) {
+			continue
+		}
+		if _, err := s.DenyJoin(ctx, hostID, eventID, requesterID); err != nil && !errors.Is(err, ErrJoinRequestNotFound) {
+			log.Printf("failed to decline user %d for event %d after report: %v", requesterID, eventID, err)
+		}
+	}
 }
 
 // removeFromHostPlans takes memberID out of every plan hostID hosts, plus

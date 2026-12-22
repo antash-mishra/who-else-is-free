@@ -989,7 +989,7 @@ func (h *ChatHTTPHandler) listUserJoinRequests(c *gin.Context) {
 //   - 200 with the approved request and `conversationId`
 //   - 401 if the caller has no session
 //   - 400 for invalid path params
-//   - 403 if the caller is not the event host
+//   - 403 if the caller is not the event host, or either person blocked the other
 //   - 404 if the event or pending request is not found
 //   - 409 if the user is already a member
 //   - 500 for repository/database failures
@@ -1024,6 +1024,8 @@ func (h *ChatHTTPHandler) approveJoin(c *gin.Context) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "event not found"})
 		case errors.Is(err, ErrNotEventHost):
 			c.JSON(http.StatusForbidden, gin.H{"error": "only the event host can approve requests"})
+		case errors.Is(err, ErrUsersBlocked):
+			c.JSON(http.StatusForbidden, gin.H{"error": "interaction blocked between users"})
 		case errors.Is(err, ErrJoinRequestNotFound):
 			c.JSON(http.StatusNotFound, gin.H{"error": "pending request not found"})
 		case errors.Is(err, ErrAlreadyConversationMember):
@@ -1569,7 +1571,7 @@ func (h *ChatHTTPHandler) reportMember(c *gin.Context) {
 		return
 	}
 
-	report, alreadyReported, err := h.services().ReportAndBlock(ctx, claims.UserID, eventID, reportedUserID, reason)
+	report, alreadyReported, err := h.services().ReportAndBlock(ctx, claims.UserID, eventID, reportedUserID, reason, false)
 	if err != nil {
 		// The step markers come first: their cause may be "not found" too.
 		switch {

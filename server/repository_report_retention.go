@@ -88,14 +88,15 @@ func snapshotReportMessages(ctx context.Context, tx *sql.Tx, reportID *int64) er
 
 // insertReportWithSnapshot files a report and, in the same transaction, keeps
 // what must outlive the plan and the accounts (#184): the plan title, the
-// subject (the reported member, or the host for a plan report), the subject's
-// recent messages in the plan and the subject's identity hashes.
+// subject (the reported member, or the host for a plan report), the intro the
+// subject sent with their newest request to join (a host has none), the
+// subject's recent messages in the plan and the subject's identity hashes.
 //
-// The message snapshot reads live conversation memberships and messages, so
+// The snapshot reads live requests, conversation memberships and messages, so
 // callers must file the report before removing the reporter or the subject
-// from the plan: removing the reporter drops the memberships it reads, and
-// removing a Single plan's guest deletes that private chat. Both report
-// handlers file first.
+// from the plan: removing the reporter drops the memberships it reads, removing
+// the subject deletes their request, and removing a Single plan's guest deletes
+// that private chat. Both report handlers file first.
 func (r *EventRepository) insertReportWithSnapshot(
 	ctx context.Context,
 	eventID, reporterID int64,
@@ -126,10 +127,15 @@ func (r *EventRepository) insertReportWithSnapshot(
 	res, err := tx.ExecContext(ctx, `
 		INSERT INTO event_reports (
 			event_id, user_id, reported_user_id, reason, status,
-			event_title, subject_user_id, subject_name
+			event_title, subject_user_id, subject_name, subject_intro
 		)
-		VALUES (?, ?, ?, ?, 'pending', ?, ?, (SELECT name FROM users WHERE id = ?));
-	`, eventID, reporterID, reportedValue, reason, title, subjectID, subjectID)
+		VALUES (?, ?, ?, ?, 'pending', ?, ?, (SELECT name FROM users WHERE id = ?), (
+			SELECT message FROM conversation_join_requests
+			WHERE event_id = ? AND user_id = ?
+			ORDER BY id DESC
+			LIMIT 1
+		));
+	`, eventID, reporterID, reportedValue, reason, title, subjectID, subjectID, eventID, subjectID)
 	if err != nil {
 		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
 			return 0, ErrReportAlreadyExists
