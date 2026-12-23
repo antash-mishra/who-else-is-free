@@ -151,6 +151,10 @@ Who Else Is Free is an event discovery and social coordination app.
   Messages) and `threadError` (socket, refresh, or send failures for the active thread, cleared when
   the active conversation changes). `ChatThreadScreen` renders `threadError`, never `error`, so a send
   failure cannot sit on top of the Messages list.
+- The chat thread's `FlatList` in `ChatThreadScreen` is `inverted` with newest-first data, so a chat
+  opens on its latest message without scrolling; the newest message is offset 0 and content padding is
+  flipped. Do not go back to `scrollToEnd`: Android reports a content-size change before the native list
+  has grown, so it stops one render batch short (seen when a push opens a long chat).
 - When `ChatThreadScreen`'s active conversation is cleared underneath it (for example the conversations
   refresh no longer lists it), it leaves through `StackActions.pop(n)` sized to remove itself and every
   sheet stacked above it; a plain `goBack` would only dismiss the top sheet and strand the thread on its

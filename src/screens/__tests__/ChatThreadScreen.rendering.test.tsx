@@ -5,7 +5,7 @@
 
 import React from 'react';
 import { act, fireEvent, waitFor } from '@testing-library/react-native';
-import { Platform, StyleSheet } from 'react-native';
+import { FlatList, Platform, StyleSheet } from 'react-native';
 import { StackActions } from '@react-navigation/native';
 import {
   AndroidSoftInputModes,
@@ -205,6 +205,32 @@ describe('ChatThreadScreen Rendering', () => {
       expect(getByText(/Hello everyone!/)).toBeTruthy();
       expect(getByText(/Hi there! Looking forward to the meetup/)).toBeTruthy();
       expect(getByText(/See you soon!/)).toBeTruthy();
+    });
+
+    it('anchors the list at the newest message instead of scrolling to it', () => {
+      setupMocks();
+      const list = render(<ChatThreadScreen />).UNSAFE_getByType(FlatList);
+      expect(list.props.inverted).toBe(true);
+      expect(list.props.data.map((message: { id: string }) => message.id)).toEqual(
+        mockMessages.map((message) => message.id).reverse(),
+      );
+      // iOS would otherwise jump to the newest message on a status bar tap.
+      expect(list.props.scrollsToTop).toBe(false);
+    });
+
+    it('returns to the newest message when one arrives, not when the chat opens or refreshes', () => {
+      const scrollToOffset = jest.spyOn(FlatList.prototype, 'scrollToOffset').mockImplementation();
+      setupMocks();
+      const view = render(<ChatThreadScreen />);
+      setupMocks({ chatOverrides: { messages: [...mockMessages] } });
+      view.rerender(<ChatThreadScreen />);
+      expect(scrollToOffset).not.toHaveBeenCalled();
+
+      const newest = { ...mockMessages[mockMessages.length - 1], id: 'new', body: 'Just now' };
+      setupMocks({ chatOverrides: { messages: [...mockMessages, newest] } });
+      view.rerender(<ChatThreadScreen />);
+      expect(scrollToOffset).toHaveBeenCalledWith({ offset: 0, animated: true });
+      scrollToOffset.mockRestore();
     });
 
     it('opens normal plan details without a bottom CTA from the group header', () => {

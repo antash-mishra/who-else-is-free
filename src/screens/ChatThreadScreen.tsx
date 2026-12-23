@@ -192,10 +192,14 @@ const ChatThreadScreen = () => {
 
   const [draft, setDraft] = useState('');
   const messagesListRef = useRef<FlatList<ChatMessage>>(null);
-  const scrollMessagesToEnd = useCallback(() => {
-    messagesListRef.current?.scrollToEnd({ animated: true });
+  // The list is inverted, so the newest message sits at offset 0 and is on screen
+  // from the first frame. Scrolling to the end instead loses a race on Android:
+  // the size change is reported before the native list has actually grown.
+  const newestFirst = useMemo(() => messages.slice().reverse(), [messages]);
+  const scrollToNewest = useCallback(() => {
+    messagesListRef.current?.scrollToOffset({ offset: 0, animated: true });
   }, []);
-  const androidKeyboardLift = useAndroidKeyboardLift(insets.bottom, scrollMessagesToEnd);
+  const androidKeyboardLift = useAndroidKeyboardLift(insets.bottom, scrollToNewest);
 
   const activeConversation = useMemo(
     () => conversations.find((conversation) => conversation.id === activeConversationId) ?? null,
@@ -401,24 +405,21 @@ const ChatThreadScreen = () => {
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const showSub = Keyboard.addListener(showEvent, () => {
       setTimeout(() => {
-        messagesListRef.current?.scrollToEnd({ animated: true });
+        scrollToNewest();
       }, 50);
     });
 
     return () => showSub.remove();
-  }, []);
+  }, [scrollToNewest]);
 
-  // Scroll to bottom when new messages arrive (non-inverted list)
-  const prevMessageCount = useRef(messages.length);
+  // Come back to the newest message when one arrives while reading older ones.
+  const newestMessageId = newestFirst[0]?.id;
+  const previousNewestId = useRef(newestMessageId);
   useEffect(() => {
-    if (messages.length === 0) return;
-    const animated = prevMessageCount.current > 0 && messages.length > prevMessageCount.current;
-    prevMessageCount.current = messages.length;
-    const timer = setTimeout(() => {
-      messagesListRef.current?.scrollToEnd({ animated });
-    }, 50);
-    return () => clearTimeout(timer);
-  }, [messages.length]);
+    const previousId = previousNewestId.current;
+    previousNewestId.current = newestMessageId;
+    if (previousId != null && previousId !== newestMessageId) scrollToNewest();
+  }, [newestMessageId, scrollToNewest]);
 
   const handleBack = () => {
     triggerHaptic('light');
@@ -514,7 +515,14 @@ const ChatThreadScreen = () => {
     });
   };
 
-  const renderMessage = ({ item, index }: { item: (typeof messages)[number]; index: number }) => {
+  const renderMessage = ({
+    item,
+    index: listIndex,
+  }: {
+    item: (typeof messages)[number];
+    index: number;
+  }) => {
+    const index = messages.length - 1 - listIndex;
     const lowerBody = item.body.toLowerCase();
     const isJoinSystemMessage = lowerBody.endsWith('joined the chat');
     const isEventUpdateSystemMessage =
@@ -728,7 +736,9 @@ const ChatThreadScreen = () => {
           <View style={styles.threadBody}>
             {threadError ? <Text style={styles.errorText}>{threadError}</Text> : null}
             <FlatList
-              data={messages}
+              inverted
+              scrollsToTop={false}
+              data={newestFirst}
               keyExtractor={(message) => message.id}
               renderItem={renderMessage}
               ref={messagesListRef}
@@ -746,7 +756,9 @@ const ChatThreadScreen = () => {
           <Animated.View style={[styles.threadBody, { paddingBottom: androidKeyboardLift }]}>
             {threadError ? <Text style={styles.errorText}>{threadError}</Text> : null}
             <FlatList
-              data={messages}
+              inverted
+              scrollsToTop={false}
+              data={newestFirst}
               keyExtractor={(message) => message.id}
               renderItem={renderMessage}
               ref={messagesListRef}
@@ -817,9 +829,9 @@ const styles = StyleSheet.create({
   },
   messagesList: {
     flexGrow: 1,
-    justifyContent: 'flex-end',
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.xs,
+    // Flipped with the inverted list: this is the space below the newest message.
+    paddingTop: spacing.xs,
+    paddingBottom: spacing.sm,
   },
   messageRow: {
     marginBottom: spacing.sm,
