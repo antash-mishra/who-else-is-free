@@ -5,7 +5,7 @@
 
 import React from 'react';
 import { act, fireEvent, waitFor } from '@testing-library/react-native';
-import { Platform, StyleSheet } from 'react-native';
+import { FlatList, Platform, StyleSheet } from 'react-native';
 import { StackActions } from '@react-navigation/native';
 import {
   AndroidSoftInputModes,
@@ -205,6 +205,21 @@ describe('ChatThreadScreen Rendering', () => {
       expect(getByText(/Hello everyone!/)).toBeTruthy();
       expect(getByText(/Hi there! Looking forward to the meetup/)).toBeTruthy();
       expect(getByText(/See you soon!/)).toBeTruthy();
+    });
+
+    it('goes to the latest message when the chat appears after its messages', () => {
+      const scrollToEnd = jest.spyOn(FlatList.prototype, 'scrollToEnd').mockImplementation();
+      // Opened from a notification: messages can load before the conversation does.
+      setupMocks({ chatOverrides: { conversations: [] } });
+      const view = render(<ChatThreadScreen />);
+      expect(view.UNSAFE_queryByType(FlatList)).toBeNull();
+
+      setupMocks();
+      view.rerender(<ChatThreadScreen />);
+      scrollToEnd.mockClear();
+      fireEvent(view.UNSAFE_getByType(FlatList), 'contentSizeChange', 400, 2000);
+      expect(scrollToEnd).toHaveBeenCalledWith({ animated: false });
+      scrollToEnd.mockRestore();
     });
 
     it('opens normal plan details without a bottom CTA from the group header', () => {

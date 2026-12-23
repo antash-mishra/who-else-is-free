@@ -151,6 +151,10 @@ Who Else Is Free is an event discovery and social coordination app.
   Messages) and `threadError` (socket, refresh, or send failures for the active thread, cleared when
   the active conversation changes). `ChatThreadScreen` renders `threadError`, never `error`, so a send
   failure cannot sit on top of the Messages list.
+- ChatThreadScreen follows the latest message through `useFollowLatestMessage`
+  (`src/hooks/useFollowLatestMessage.ts`): it scrolls on content-size changes, because the list can
+  mount after its messages load (push launch) and draws long chats in batches; dragging up stops it
+  until the person is back near the end.
 - When `ChatThreadScreen`'s active conversation is cleared underneath it (for example the conversations
   refresh no longer lists it), it leaves through `StackActions.pop(n)` sized to remove itself and every
   sheet stacked above it; a plain `goBack` would only dismiss the top sheet and strand the thread on its

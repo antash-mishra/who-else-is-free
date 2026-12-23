@@ -29,6 +29,7 @@ import ChatEventHeader from '@components/ChatEventHeader';
 import ConnectionStatusIndicator from '@components/ConnectionStatusIndicator';
 import { CountBadge, IconButton } from '@components/ui';
 import EventActionOverlay from '@components/EventActionOverlay';
+import { useFollowLatestMessage } from '@hooks/useFollowLatestMessage';
 import useSingleEventMemberActions from '@hooks/useSingleEventMemberActions';
 import UserAvatar from '@components/UserAvatar';
 import { colors, componentTokens, radii, spacing, typography } from '@theme/index';
@@ -191,10 +192,13 @@ const ChatThreadScreen = () => {
   } = useChat();
 
   const [draft, setDraft] = useState('');
-  const messagesListRef = useRef<FlatList<ChatMessage>>(null);
+  const { listRef: messagesListRef, listProps: followLatestProps } = useFollowLatestMessage({
+    conversationId: activeConversationId,
+    messageCount: messages.length,
+  });
   const scrollMessagesToEnd = useCallback(() => {
     messagesListRef.current?.scrollToEnd({ animated: true });
-  }, []);
+  }, [messagesListRef]);
   const androidKeyboardLift = useAndroidKeyboardLift(insets.bottom, scrollMessagesToEnd);
 
   const activeConversation = useMemo(
@@ -406,19 +410,7 @@ const ChatThreadScreen = () => {
     });
 
     return () => showSub.remove();
-  }, []);
-
-  // Scroll to bottom when new messages arrive (non-inverted list)
-  const prevMessageCount = useRef(messages.length);
-  useEffect(() => {
-    if (messages.length === 0) return;
-    const animated = prevMessageCount.current > 0 && messages.length > prevMessageCount.current;
-    prevMessageCount.current = messages.length;
-    const timer = setTimeout(() => {
-      messagesListRef.current?.scrollToEnd({ animated });
-    }, 50);
-    return () => clearTimeout(timer);
-  }, [messages.length]);
+  }, [messagesListRef]);
 
   const handleBack = () => {
     triggerHaptic('light');
@@ -732,6 +724,7 @@ const ChatThreadScreen = () => {
               keyExtractor={(message) => message.id}
               renderItem={renderMessage}
               ref={messagesListRef}
+              {...followLatestProps}
               style={{ flex: 1 }}
               contentContainerStyle={styles.messagesList}
               showsVerticalScrollIndicator={false}
@@ -750,6 +743,7 @@ const ChatThreadScreen = () => {
               keyExtractor={(message) => message.id}
               renderItem={renderMessage}
               ref={messagesListRef}
+              {...followLatestProps}
               style={{ flex: 1 }}
               contentContainerStyle={styles.messagesList}
               showsVerticalScrollIndicator={false}
