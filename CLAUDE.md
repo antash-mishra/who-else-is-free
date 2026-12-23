@@ -268,7 +268,8 @@ Who Else Is Free is an event discovery and social coordination app.
   `profileComplete`: creating a plan while signed out can reach Main without one. Never navigate from the tap itself:
   the splash ends by resetting the stack to Main and discards whatever was opened during it. Both
   openers pass `authFetch`, so an expired access token is refreshed instead of losing the tap.
-  A repeated Firebase `messageId` is ignored, only the newest tap may navigate, a failed open shows an
+  A repeated Firebase `messageId` is ignored (and `PushContext` then asks for the launch notification
+  once more: when Android closes the screen but keeps the process, Firebase returns the previous tap first), only the newest tap may navigate, a failed open shows an
   alert with Try again (none for 400/404; a sign-in prompt when `hasSession()` is false), and Discover's startup prompts wait for its next focus while `isPushTapUnsettled()`.
   Active request tasks land on the chat screen the request
   belongs to (the group `ChatThread`, or `OneToOneHub` for a 1:1 plan, keyed by the negative event id

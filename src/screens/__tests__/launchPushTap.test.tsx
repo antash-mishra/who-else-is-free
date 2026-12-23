@@ -151,4 +151,21 @@ describe('push tapped while the app was closed', () => {
     expect(routeNames()).toEqual(['Main', 'ChatThread']);
     view.unmount();
   });
+
+  it('opens a second tap after the screen was closed but the app kept running', async () => {
+    const first = await launch();
+    await advance(5000);
+    await act(async () => queuePush({ type: 'chat.message', notificationId: '5' }, 'a'));
+    await advance(1000);
+    expect(routeNames()).toEqual(['Main', 'ChatThread']);
+    first.unmount();
+
+    const second = await launch();
+    await act(async () => {
+      queuePush({ type: 'chat.message', notificationId: '6' }, 'b');
+    });
+    await advance(6000);
+    expect(routeNames()).toEqual(['Main', 'ChatThread']);
+    second.unmount();
+  });
 });

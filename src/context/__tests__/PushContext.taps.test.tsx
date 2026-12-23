@@ -19,8 +19,7 @@ jest.mock('@context/NotificationsContext', () => ({
 
 const flush = () =>
   act(async () => {
-    await Promise.resolve();
-    await Promise.resolve();
+    for (let i = 0; i < 6; i += 1) await Promise.resolve();
   });
 
 describe('PushContext notification taps', () => {
@@ -70,5 +69,47 @@ describe('PushContext notification taps', () => {
 
     onOpened({ messageId: 'b', data: { type: 'chat.message', notificationId: '7' } });
     expect(takePendingPush()).toEqual({ type: 'chat.message', notificationId: '7' });
+  });
+
+  describe('when Android rebuilds the screen in the same process', () => {
+    // As in React Native Firebase: a tap on a running app is also kept as the
+    // launch notification, and hides the tap that started the rebuilt screen.
+    const older = { messageId: 'a', data: { type: 'chat.message', notificationId: '6' } };
+    const newer = { messageId: 'b', data: { type: 'chat.message', notificationId: '7' } };
+
+    const tapThenClose = async () => {
+      const first = render(<PushProvider>{null}</PushProvider>);
+      await flush();
+      act(() => (onNotificationOpenedApp as jest.Mock).mock.calls[0][1](older));
+      expect(takePendingPush()).toEqual(older.data);
+      first.unmount();
+    };
+
+    it('opens the tap that started it, not the leftover one', async () => {
+      await tapThenClose();
+      (getInitialNotification as jest.Mock)
+        .mockResolvedValueOnce(older)
+        .mockResolvedValueOnce(newer);
+      render(<PushProvider>{null}</PushProvider>);
+      await flush();
+      expect(takePendingPush()).toEqual(newer.data);
+    });
+
+    it('opens nothing when started from the app icon', async () => {
+      await tapThenClose();
+      (getInitialNotification as jest.Mock).mockResolvedValueOnce(older);
+      render(<PushProvider>{null}</PushProvider>);
+      await flush();
+      expect(takePendingPush()).toBeNull();
+    });
+
+    it('stops asking when the same notification keeps coming back', async () => {
+      await tapThenClose();
+      (getInitialNotification as jest.Mock).mockClear().mockResolvedValue(older);
+      render(<PushProvider>{null}</PushProvider>);
+      await flush();
+      expect(takePendingPush()).toBeNull();
+      expect(getInitialNotification).toHaveBeenCalledTimes(2);
+    });
   });
 });

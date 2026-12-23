@@ -18,14 +18,16 @@ const listeners = new Set<Listener>();
  * Queues a tapped push; the latest tap wins. Firebase can deliver one tap
  * twice (as the opened event and as the launch notification, which Android
  * also repeats to a rebuilt activity), so a repeated `messageId` is ignored.
+ * Returns false for a repeat.
  */
-export const queuePush = (data: PushData, messageId?: string) => {
+export const queuePush = (data: PushData, messageId?: string): boolean => {
   if (messageId) {
-    if (messageId === lastMessageId) return;
+    if (messageId === lastMessageId) return false;
     lastMessageId = messageId;
   }
   pendingPush = data;
   listeners.forEach((listener) => listener());
+  return true;
 };
 
 export const takePendingPush = (): PushData | null => {

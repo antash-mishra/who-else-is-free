@@ -260,12 +260,16 @@ export const PushProvider = ({ children }: { children: ReactNode }) => {
     if (!msg) return;
 
     // App opened from quit state via notification
-    getInitialNotification(msg)
-      .then((remoteMessage) => {
-        if (remoteMessage?.data) {
-          queuePush(remoteMessage.data as PushData, remoteMessage.messageId);
-        }
-      })
+    const captureLaunchTap = async () => {
+      const remoteMessage = await getInitialNotification(msg);
+      if (!remoteMessage?.data) return true;
+      return queuePush(remoteMessage.data as PushData, remoteMessage.messageId);
+    };
+    // Android can close the screen but keep the app running. Firebase then first
+    // returns a leftover copy of the last tap it already delivered, which hides
+    // the tap that started this screen; asking again returns that one.
+    captureLaunchTap()
+      .then((isSettled) => isSettled || captureLaunchTap())
       .catch((err) => {
         logger.warn('push: launch notification unavailable', err);
       });
