@@ -17,7 +17,13 @@ const at = (offset: number, contentHeight = 2000) =>
 const setup = (props: Props, isListMounted = true) => {
   const view = renderHook((next: Props) => useFollowLatestMessage(next), { initialProps: props });
   const mountList = () => {
-    view.result.current.listRef.current = { scrollToEnd } as never;
+    view.result.current.listRef.current = {
+      // The list's own version estimates unmeasured rows and skips the bottom padding.
+      scrollToEnd: () => {
+        throw new Error('stops short of the end');
+      },
+      getScrollResponder: () => ({ scrollToEnd }),
+    } as never;
   };
   if (isListMounted) mountList();
   const grow = () => act(() => view.result.current.listProps.onContentSizeChange());
@@ -48,6 +54,18 @@ describe('useFollowLatestMessage', () => {
     act(() => jest.advanceTimersByTime(300));
     grow();
     expect(scrollToEnd.mock.calls).toEqual([[{ animated: false }], [{ animated: false }]]);
+  });
+
+  it('stays at the end when the list is resized while opening, not afterwards', () => {
+    const { grow, list } = setup({ conversationId: 9, messageCount: 5 });
+    grow();
+    act(() => jest.advanceTimersByTime(100));
+    scrollToEnd.mockClear();
+    act(() => list().onLayout());
+    expect(scrollToEnd.mock.calls).toEqual([[{ animated: false }]]);
+    act(() => jest.advanceTimersByTime(1000));
+    act(() => list().onLayout());
+    expect(scrollToEnd).toHaveBeenCalledTimes(1);
   });
 
   it('leaves someone reading older messages where they are', () => {

@@ -208,7 +208,10 @@ describe('ChatThreadScreen Rendering', () => {
     });
 
     it('goes to the latest message when the chat appears after its messages', () => {
-      const scrollToEnd = jest.spyOn(FlatList.prototype, 'scrollToEnd').mockImplementation();
+      const scrollToEnd = jest.fn();
+      const responder = jest
+        .spyOn(FlatList.prototype, 'getScrollResponder')
+        .mockReturnValue({ scrollToEnd } as never);
       // Opened from a notification: messages can load before the conversation does.
       setupMocks({ chatOverrides: { conversations: [] } });
       const view = render(<ChatThreadScreen />);
@@ -219,7 +222,7 @@ describe('ChatThreadScreen Rendering', () => {
       scrollToEnd.mockClear();
       fireEvent(view.UNSAFE_getByType(FlatList), 'contentSizeChange', 400, 2000);
       expect(scrollToEnd).toHaveBeenCalledWith({ animated: false });
-      scrollToEnd.mockRestore();
+      responder.mockRestore();
     });
 
     it('opens normal plan details without a bottom CTA from the group header', () => {

@@ -192,13 +192,17 @@ const ChatThreadScreen = () => {
   } = useChat();
 
   const [draft, setDraft] = useState('');
-  const { listRef: messagesListRef, listProps: followLatestProps } = useFollowLatestMessage({
+  const {
+    listRef: messagesListRef,
+    listProps: followLatestProps,
+    scrollToLatest,
+  } = useFollowLatestMessage({
     conversationId: activeConversationId,
     messageCount: messages.length,
   });
   const scrollMessagesToEnd = useCallback(() => {
-    messagesListRef.current?.scrollToEnd({ animated: true });
-  }, [messagesListRef]);
+    scrollToLatest(true);
+  }, [scrollToLatest]);
   const androidKeyboardLift = useAndroidKeyboardLift(insets.bottom, scrollMessagesToEnd);
 
   const activeConversation = useMemo(
@@ -405,12 +409,12 @@ const ChatThreadScreen = () => {
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const showSub = Keyboard.addListener(showEvent, () => {
       setTimeout(() => {
-        messagesListRef.current?.scrollToEnd({ animated: true });
+        scrollToLatest(true);
       }, 50);
     });
 
     return () => showSub.remove();
-  }, [messagesListRef]);
+  }, [scrollToLatest]);
 
   const handleBack = () => {
     triggerHaptic('light');

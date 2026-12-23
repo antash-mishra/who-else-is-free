@@ -154,7 +154,8 @@ Who Else Is Free is an event discovery and social coordination app.
 - ChatThreadScreen follows the latest message through `useFollowLatestMessage`
   (`src/hooks/useFollowLatestMessage.ts`): it scrolls on content-size changes, because the list can
   mount after its messages load (push launch) and draws long chats in batches; dragging up stops it
-  until the person is back near the end.
+  until the person is back near the end. Scroll with its `scrollToLatest`, never
+  `FlatList.scrollToEnd`, which estimates unmeasured rows, skips the bottom padding and stops short.
 - When `ChatThreadScreen`'s active conversation is cleared underneath it (for example the conversations
   refresh no longer lists it), it leaves through `StackActions.pop(n)` sized to remove itself and every
   sheet stacked above it; a plain `goBack` would only dismiss the top sheet and strand the thread on its
