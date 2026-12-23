@@ -145,6 +145,8 @@ export type OpenNotificationOptions = {
   navigator: PushNavigator;
   /** Pass `authFetch`, so an expired session refreshes instead of losing the tap. */
   fetchImpl?: FetchLike;
+  /** Checked once the answer is in; false leaves the person where they are. */
+  canRoute?: () => boolean;
 };
 
 // One server-authoritative opening path shared by inbox rows and OS push taps.
@@ -154,8 +156,11 @@ export const openNotification = async ({
   setActiveConversation,
   navigator,
   fetchImpl,
+  canRoute,
 }: OpenNotificationOptions): Promise<NotificationActionResolution> => {
   const resolution = await resolveNotificationAction(token, request, fetchImpl);
-  routeResolvedNotification(resolution, setActiveConversation, navigator);
+  if (canRoute?.() ?? true) {
+    routeResolvedNotification(resolution, setActiveConversation, navigator);
+  }
   return resolution;
 };

@@ -641,6 +641,35 @@ describe('AuthContext Rendering Tests', () => {
       expect(bearer).toEqual([`Bearer ${MOCK_TOKEN}`, 'Bearer access-2']);
     });
 
+    it.each([
+      ['is over', 'rejected', false],
+      ['survives', 'offline', true],
+    ])('reports at once that the session %s when refresh is %s', async (_n, outcome, expected) => {
+      storeSession('apple');
+      fetchMock.mockResponseOnce('', { status: 401 });
+      if (outcome === 'offline') fetchMock.mockRejectOnce(new TypeError('Network request failed'));
+      else fetchMock.mockResponse('', { status: 401 });
+      let auth: ReturnType<typeof useAuth> | undefined;
+      const Capture = () => {
+        auth = useAuth();
+        return <Text testID="captured">{auth.token}</Text>;
+      };
+      render(
+        <AuthProvider>
+          <Capture />
+        </AuthProvider>,
+      );
+      await waitFor(() => expect(screen.getByTestId('captured')).toHaveTextContent(MOCK_TOKEN));
+      const { authFetch, hasSession } = auth!;
+      expect(hasSession()).toBe(true);
+      let after: boolean | undefined;
+      await act(async () => {
+        await authFetch('https://api.test/x');
+        after = hasSession();
+      });
+      expect(after).toBe(expected);
+    });
+
     it('keeps the session when refresh fails with a network error', async () => {
       storeSession('apple');
       fetchMock

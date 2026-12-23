@@ -242,5 +242,16 @@ describe('pushRouting', () => {
     );
     expect(setActiveConversation).toHaveBeenCalledWith(9);
     expect(navigator.navigate).toHaveBeenCalledWith('ChatThread');
+
+    navigator.navigate.mockClear();
+    await openNotification({
+      request: { notification_ids: [5], mark_handled: true },
+      token: 'token',
+      setActiveConversation,
+      navigator,
+      fetchImpl,
+      canRoute: () => false,
+    });
+    expect(navigator.navigate).not.toHaveBeenCalled();
   });
 });

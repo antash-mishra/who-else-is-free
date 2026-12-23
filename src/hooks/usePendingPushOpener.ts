@@ -19,40 +19,69 @@ import { logger } from '@services/logger';
 
 const FAILED_TITLE = "Couldn't open this notification";
 
-// An alert rather than a notice on Discover: the tap may have come while the
+// The newest tap being opened; answers to older ones are ignored.
+let latestOpening = 0;
+
+const isOnboarding = () =>
+  navigationRef.getRootState()?.routes.some((route) => route.name === 'Onboarding') ?? false;
+
+// The tap stays queued, so it opens after signing in.
+const askToSignIn = (push: PushData) => {
+  queuePush(push);
+  Alert.alert("You've been signed out", 'Sign in to open this notification.');
+};
+
+// Alerts rather than a notice on Discover: the tap may have come while the
 // person was elsewhere in the app, and a failure must not move them.
-const showOpenFailure = (error: unknown, push: PushData) => {
-  if (error instanceof ApiError && (error.status === 400 || error.status === 404)) {
+const showOpenFailure = (error: unknown, push: PushData, hasSession: () => boolean) => {
+  if (!hasSession()) {
+    askToSignIn(push);
+    return;
+  }
+  const status = error instanceof ApiError ? error.status : null;
+  if (status === 400 || status === 404) {
     Alert.alert(FAILED_TITLE, 'It is no longer available.');
     return;
   }
-  Alert.alert(FAILED_TITLE, 'Check your connection and try again.', [
+  // A 401 with the session intact means the refresh could not reach the server.
+  const message =
+    status === null || status === 401
+      ? 'Check your connection and try again.'
+      : 'Something went wrong. Please try again.';
+  Alert.alert(FAILED_TITLE, message, [
     { text: 'Not now', style: 'cancel' },
-    { text: 'Try again', onPress: () => queuePush(push) },
+    {
+      text: 'Try again',
+      onPress: () => (hasSession() ? queuePush(push) : askToSignIn(push)),
+    },
   ]);
 };
 
 /**
  * Opens the tapped push once Main is mounted (so Splash and onboarding have
- * finished), the launch bloom has faded and someone is fully signed in. Signing
- * in resets the stack to Main or Onboarding, so it must be over first. Mount
- * inside the Main tabs, beside the plan link opener.
+ * finished), the launch bloom has faded and sign-in is over, because signing in
+ * resets the stack. A new member's reset goes to Onboarding: their tap is queued
+ * again until Main returns. Do not wait for a complete profile, because creating
+ * a plan while signed out can lead to Main without one. Mount inside the Main
+ * tabs, beside the plan link opener.
  */
 export const usePendingPushOpener = () => {
   const { transitionComplete } = useBloom();
-  const { token, user, isSigningIn, authFetch } = useAuth();
+  const { token, isSigningIn, hasSession, authFetch } = useAuth();
   const { setActiveConversation } = useChat();
   const { refreshUnreadCount } = useNotifications();
   const [pendingVersion, setPendingVersion] = useState(0);
-  const isSignedIn = Boolean(user?.profileComplete) && !isSigningIn;
 
   useEffect(() => subscribePendingPush(() => setPendingVersion((value) => value + 1)), []);
 
   useEffect(() => {
-    if (!transitionComplete || !token || !isSignedIn) return;
+    if (!transitionComplete || !token || isSigningIn) return;
     const push = takePendingPush();
     const request = push && resolutionRequestFromPushData(push);
     if (!request) return;
+    latestOpening += 1;
+    const opening = latestOpening;
+    const isLatest = () => opening === latestOpening;
 
     const open = async () => {
       try {
@@ -63,13 +92,15 @@ export const usePendingPushOpener = () => {
             setActiveConversation,
             navigator: navigationRef,
             fetchImpl: authFetch,
+            canRoute: () => isLatest() && !isOnboarding(),
           }),
         );
       } catch (error) {
         logger.warn('push: notification action resolution failed', error);
-        showOpenFailure(error, push);
+        if (isLatest()) showOpenFailure(error, push, hasSession);
         return;
       }
+      if (isLatest() && isOnboarding()) queuePush(push);
       refreshUnreadCount().catch((error: unknown) => {
         logger.warn('push: unread count refresh failed', error);
       });
@@ -77,7 +108,8 @@ export const usePendingPushOpener = () => {
     void open();
   }, [
     authFetch,
-    isSignedIn,
+    hasSession,
+    isSigningIn,
     pendingVersion,
     refreshUnreadCount,
     setActiveConversation,

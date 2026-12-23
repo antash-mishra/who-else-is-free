@@ -98,6 +98,8 @@ interface AuthContextValue {
   updateProfile: (data: ProfileUpdateData) => Promise<AuthUser>;
   deleteAccount: () => Promise<void>;
   handleSessionExpired: () => void;
+  /** Whether a session exists right now, ahead of the render that shows a sign-out. */
+  hasSession: () => boolean;
   authFetch: (
     input: RequestInfo | URL,
     init?: RequestInit,
@@ -485,6 +487,8 @@ export const AuthProvider = ({
     await clearPersistedSession();
   }, []);
 
+  const hasSession = useCallback(() => tokenRef.current != null, []);
+
   const signOut = useCallback(() => {
     const { refreshToken } = sessionMetaRef.current;
     if (refreshToken) {
@@ -648,6 +652,7 @@ export const AuthProvider = ({
       updateProfile,
       deleteAccount,
       handleSessionExpired,
+      hasSession,
       authFetch,
     }),
     [
@@ -664,6 +669,7 @@ export const AuthProvider = ({
       updateProfile,
       deleteAccount,
       handleSessionExpired,
+      hasSession,
       authFetch,
     ],
   );
