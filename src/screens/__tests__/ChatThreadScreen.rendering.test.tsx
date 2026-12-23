@@ -207,22 +207,30 @@ describe('ChatThreadScreen Rendering', () => {
       expect(getByText(/See you soon!/)).toBeTruthy();
     });
 
-    it('goes to the latest message when the chat appears after its messages', () => {
-      const scrollToEnd = jest.fn();
-      const responder = jest
-        .spyOn(FlatList.prototype, 'getScrollResponder')
-        .mockReturnValue({ scrollToEnd } as never);
-      // Opened from a notification: messages can load before the conversation does.
-      setupMocks({ chatOverrides: { conversations: [] } });
-      const view = render(<ChatThreadScreen />);
-      expect(view.UNSAFE_queryByType(FlatList)).toBeNull();
-
+    it('anchors the list at the newest message instead of scrolling to it', () => {
       setupMocks();
+      const list = render(<ChatThreadScreen />).UNSAFE_getByType(FlatList);
+      expect(list.props.inverted).toBe(true);
+      expect(list.props.data.map((message: { id: string }) => message.id)).toEqual(
+        mockMessages.map((message) => message.id).reverse(),
+      );
+      // iOS would otherwise jump to the newest message on a status bar tap.
+      expect(list.props.scrollsToTop).toBe(false);
+    });
+
+    it('returns to the newest message when one arrives, not when the chat opens or refreshes', () => {
+      const scrollToOffset = jest.spyOn(FlatList.prototype, 'scrollToOffset').mockImplementation();
+      setupMocks();
+      const view = render(<ChatThreadScreen />);
+      setupMocks({ chatOverrides: { messages: [...mockMessages] } });
       view.rerender(<ChatThreadScreen />);
-      scrollToEnd.mockClear();
-      fireEvent(view.UNSAFE_getByType(FlatList), 'contentSizeChange', 400, 2000);
-      expect(scrollToEnd).toHaveBeenCalledWith({ animated: false });
-      responder.mockRestore();
+      expect(scrollToOffset).not.toHaveBeenCalled();
+
+      const newest = { ...mockMessages[mockMessages.length - 1], id: 'new', body: 'Just now' };
+      setupMocks({ chatOverrides: { messages: [...mockMessages, newest] } });
+      view.rerender(<ChatThreadScreen />);
+      expect(scrollToOffset).toHaveBeenCalledWith({ offset: 0, animated: true });
+      scrollToOffset.mockRestore();
     });
 
     it('opens normal plan details without a bottom CTA from the group header', () => {

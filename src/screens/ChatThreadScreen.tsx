@@ -29,7 +29,6 @@ import ChatEventHeader from '@components/ChatEventHeader';
 import ConnectionStatusIndicator from '@components/ConnectionStatusIndicator';
 import { CountBadge, IconButton } from '@components/ui';
 import EventActionOverlay from '@components/EventActionOverlay';
-import { useFollowLatestMessage } from '@hooks/useFollowLatestMessage';
 import useSingleEventMemberActions from '@hooks/useSingleEventMemberActions';
 import UserAvatar from '@components/UserAvatar';
 import { colors, componentTokens, radii, spacing, typography } from '@theme/index';
@@ -192,18 +191,15 @@ const ChatThreadScreen = () => {
   } = useChat();
 
   const [draft, setDraft] = useState('');
-  const {
-    listRef: messagesListRef,
-    listProps: followLatestProps,
-    scrollToLatest,
-  } = useFollowLatestMessage({
-    conversationId: activeConversationId,
-    messageCount: messages.length,
-  });
-  const scrollMessagesToEnd = useCallback(() => {
-    scrollToLatest(true);
-  }, [scrollToLatest]);
-  const androidKeyboardLift = useAndroidKeyboardLift(insets.bottom, scrollMessagesToEnd);
+  const messagesListRef = useRef<FlatList<ChatMessage>>(null);
+  // The list is inverted, so the newest message sits at offset 0 and is on screen
+  // from the first frame. Scrolling to the end instead loses a race on Android:
+  // the size change is reported before the native list has actually grown.
+  const newestFirst = useMemo(() => messages.slice().reverse(), [messages]);
+  const scrollToNewest = useCallback(() => {
+    messagesListRef.current?.scrollToOffset({ offset: 0, animated: true });
+  }, []);
+  const androidKeyboardLift = useAndroidKeyboardLift(insets.bottom, scrollToNewest);
 
   const activeConversation = useMemo(
     () => conversations.find((conversation) => conversation.id === activeConversationId) ?? null,
@@ -409,12 +405,21 @@ const ChatThreadScreen = () => {
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const showSub = Keyboard.addListener(showEvent, () => {
       setTimeout(() => {
-        scrollToLatest(true);
+        scrollToNewest();
       }, 50);
     });
 
     return () => showSub.remove();
-  }, [scrollToLatest]);
+  }, [scrollToNewest]);
+
+  // Come back to the newest message when one arrives while reading older ones.
+  const newestMessageId = newestFirst[0]?.id;
+  const previousNewestId = useRef(newestMessageId);
+  useEffect(() => {
+    const previousId = previousNewestId.current;
+    previousNewestId.current = newestMessageId;
+    if (previousId != null && previousId !== newestMessageId) scrollToNewest();
+  }, [newestMessageId, scrollToNewest]);
 
   const handleBack = () => {
     triggerHaptic('light');
@@ -510,7 +515,14 @@ const ChatThreadScreen = () => {
     });
   };
 
-  const renderMessage = ({ item, index }: { item: (typeof messages)[number]; index: number }) => {
+  const renderMessage = ({
+    item,
+    index: listIndex,
+  }: {
+    item: (typeof messages)[number];
+    index: number;
+  }) => {
+    const index = messages.length - 1 - listIndex;
     const lowerBody = item.body.toLowerCase();
     const isJoinSystemMessage = lowerBody.endsWith('joined the chat');
     const isEventUpdateSystemMessage =
@@ -724,11 +736,12 @@ const ChatThreadScreen = () => {
           <View style={styles.threadBody}>
             {threadError ? <Text style={styles.errorText}>{threadError}</Text> : null}
             <FlatList
-              data={messages}
+              inverted
+              scrollsToTop={false}
+              data={newestFirst}
               keyExtractor={(message) => message.id}
               renderItem={renderMessage}
               ref={messagesListRef}
-              {...followLatestProps}
               style={{ flex: 1 }}
               contentContainerStyle={styles.messagesList}
               showsVerticalScrollIndicator={false}
@@ -743,11 +756,12 @@ const ChatThreadScreen = () => {
           <Animated.View style={[styles.threadBody, { paddingBottom: androidKeyboardLift }]}>
             {threadError ? <Text style={styles.errorText}>{threadError}</Text> : null}
             <FlatList
-              data={messages}
+              inverted
+              scrollsToTop={false}
+              data={newestFirst}
               keyExtractor={(message) => message.id}
               renderItem={renderMessage}
               ref={messagesListRef}
-              {...followLatestProps}
               style={{ flex: 1 }}
               contentContainerStyle={styles.messagesList}
               showsVerticalScrollIndicator={false}
@@ -815,9 +829,9 @@ const styles = StyleSheet.create({
   },
   messagesList: {
     flexGrow: 1,
-    justifyContent: 'flex-end',
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.xs,
+    // Flipped with the inverted list: this is the space below the newest message.
+    paddingTop: spacing.xs,
+    paddingBottom: spacing.sm,
   },
   messageRow: {
     marginBottom: spacing.sm,
