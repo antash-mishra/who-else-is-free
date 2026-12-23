@@ -234,7 +234,7 @@ const selectMessagesForConversation = `
 SELECT id, conversation_id, sender_id, body, attachment_url, delivery_status, kind, created_at
 FROM messages
 WHERE conversation_id = ?
-ORDER BY created_at DESC
+ORDER BY created_at DESC, id DESC
 LIMIT ? OFFSET ?;
 `
 
