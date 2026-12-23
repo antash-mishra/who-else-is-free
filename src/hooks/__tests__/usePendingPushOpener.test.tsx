@@ -31,7 +31,10 @@ jest.mock('@services/logger', () => ({ logger: { warn: jest.fn() } }));
 const mockOpen = openNotification as jest.Mock;
 const tap = (id: string) => ({ type: 'chat.message', notificationId: id });
 const requestFor = (id: number) =>
-  expect.objectContaining({ request: { notification_ids: [id], mark_handled: true } });
+  expect.objectContaining({
+    request: { notification_ids: [id], mark_handled: true },
+    fetchImpl: mockAuthFetch,
+  });
 
 const flush = () =>
   act(async () => {

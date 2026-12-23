@@ -6,7 +6,7 @@ import { createRequestTimeout } from './request';
 
 export const DEFAULT_TIMEOUT_MS = 10_000;
 
-type FetchLike = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+export type FetchLike = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
 export interface RequestJsonOptions extends Omit<RequestInit, 'headers' | 'signal'> {
   /** Caller cancellation combined with the request timeout. */

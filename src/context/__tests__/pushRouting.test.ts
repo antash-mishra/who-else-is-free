@@ -1,4 +1,8 @@
-import { resolutionRequestFromPushData, routeResolvedNotification } from '../pushRouting';
+import {
+  openNotification,
+  resolutionRequestFromPushData,
+  routeResolvedNotification,
+} from '../pushRouting';
 
 describe('pushRouting', () => {
   const createNavigator = (isReady = true) => ({
@@ -213,5 +217,30 @@ describe('pushRouting', () => {
     const navigator = createNavigator(false);
     routeResolvedNotification({ status: 'active', destination: 'events' }, jest.fn(), navigator);
     expect(navigator.navigate).not.toHaveBeenCalled();
+  });
+
+  it('opens through the given fetch, so an expired session can refresh and retry', async () => {
+    const navigator = createNavigator();
+    const setActiveConversation = jest.fn();
+    const fetchImpl = jest.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ status: 'active', destination: 'chat', conversation_id: 9 }),
+    });
+
+    await openNotification({
+      request: { notification_ids: [5], mark_handled: true },
+      token: 'expired',
+      setActiveConversation,
+      navigator,
+      fetchImpl,
+    });
+
+    expect(fetchImpl).toHaveBeenCalledWith(
+      expect.stringContaining('/api/notifications/actions/resolve'),
+      expect.objectContaining({ method: 'POST' }),
+    );
+    expect(setActiveConversation).toHaveBeenCalledWith(9);
+    expect(navigator.navigate).toHaveBeenCalledWith('ChatThread');
   });
 });

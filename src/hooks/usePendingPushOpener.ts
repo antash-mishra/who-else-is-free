@@ -16,7 +16,7 @@ import { logger } from '@services/logger';
  */
 export const usePendingPushOpener = () => {
   const { transitionComplete } = useBloom();
-  const { token } = useAuth();
+  const { token, authFetch } = useAuth();
   const { setActiveConversation } = useChat();
   const { refreshUnreadCount } = useNotifications();
   const [pendingVersion, setPendingVersion] = useState(0);
@@ -28,10 +28,23 @@ export const usePendingPushOpener = () => {
     const push = takePendingPush();
     const request = push && resolutionRequestFromPushData(push);
     if (!request) return;
-    openNotification({ request, token, setActiveConversation, navigator: navigationRef })
+    openNotification({
+      request,
+      token,
+      setActiveConversation,
+      navigator: navigationRef,
+      fetchImpl: authFetch,
+    })
       .then(() => refreshUnreadCount())
       .catch((error: unknown) => {
         logger.warn('push: notification action resolution failed', error);
       });
-  }, [pendingVersion, refreshUnreadCount, setActiveConversation, token, transitionComplete]);
+  }, [
+    authFetch,
+    pendingVersion,
+    refreshUnreadCount,
+    setActiveConversation,
+    token,
+    transitionComplete,
+  ]);
 };

@@ -1,5 +1,6 @@
 import { InteractionManager } from 'react-native';
 
+import type { FetchLike } from '@api/client';
 import {
   NotificationActionResolution,
   NotificationActionResolveRequest,
@@ -142,6 +143,8 @@ export type OpenNotificationOptions = {
   token: string;
   setActiveConversation: (id: number | null) => void;
   navigator: PushNavigator;
+  /** Pass `authFetch`, so an expired session refreshes instead of losing the tap. */
+  fetchImpl?: FetchLike;
 };
 
 // One server-authoritative opening path shared by inbox rows and OS push taps.
@@ -150,8 +153,9 @@ export const openNotification = async ({
   token,
   setActiveConversation,
   navigator,
+  fetchImpl,
 }: OpenNotificationOptions): Promise<NotificationActionResolution> => {
-  const resolution = await resolveNotificationAction(token, request);
+  const resolution = await resolveNotificationAction(token, request, fetchImpl);
   routeResolvedNotification(resolution, setActiveConversation, navigator);
   return resolution;
 };

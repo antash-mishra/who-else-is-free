@@ -260,7 +260,13 @@ Who Else Is Free is an event discovery and social coordination app.
   past-event conversations. Inbox and OS-push taps must both call
   the authenticated `POST /api/notifications/actions/resolve` boundary through
   `openNotification` in `src/context/pushRouting.ts`; never navigate from raw notification IDs or
-  restore client-side entity access checks. Active request tasks land on the chat screen the request
+  restore client-side entity access checks.
+  An OS push tap is only queued (`queuePush` in `src/navigation/pendingPush.ts`, captured by
+  `PushContext`); `usePendingPushOpener` in `MainTabs` opens it once Main is mounted,
+  `BloomContext.transitionComplete` is true and a session exists. Never navigate from the tap itself:
+  the splash ends by resetting the stack to Main and discards whatever was opened during it. Both
+  openers pass `authFetch`, so an expired access token is refreshed instead of losing the tap.
+  Active request tasks land on the chat screen the request
   belongs to (the group `ChatThread`, or `OneToOneHub` for a 1:1 plan, keyed by the negative event id
   when no conversation exists yet) and then raise the `JoinRequest` Requests sheet over it once the
   push transition settles (`runAfterTransition` in `pushRouting.ts`); the server resolution carries
