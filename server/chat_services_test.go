@@ -238,3 +238,59 @@ func TestHandleSendSideEffects(t *testing.T) {
 		}
 	}
 }
+
+// Message times are stored in whole seconds, so messages sent in quick
+// succession share one. They must still come back in the order they were sent,
+// and opening the chat must mark the last of them as read.
+func TestMessagesSentInTheSameSecondKeepTheirOrder(t *testing.T) {
+	env := newChatActionsEnv(t)
+	eventID := env.requestedPlan(t, "Group")
+	env.decide(t, eventID, "approve", http.StatusOK)
+	convos, err := env.repo.ListConversations(t.Context(), env.hostID)
+	if err != nil {
+		t.Fatalf("list conversations: %v", err)
+	}
+	var conversationID int64
+	for _, convo := range convos {
+		if convo.EventID != nil && *convo.EventID == eventID {
+			conversationID = convo.ID
+		}
+	}
+	for _, body := range []string{"one", "two", "three", "four"} {
+		if _, err := env.repo.CreateMessage(t.Context(), CreateMessageParams{
+			ConversationID: conversationID, SenderID: env.guestID, Body: body, DeliveryStatus: "sent", Kind: MessageKindUser,
+		}); err != nil {
+			t.Fatalf("create %s: %v", body, err)
+		}
+	}
+	if _, err := env.repo.db.ExecContext(t.Context(), `UPDATE messages SET created_at = '2026-12-24 02:00:00' WHERE conversation_id = ?`, conversationID); err != nil {
+		t.Fatalf("share one second: %v", err)
+	}
+
+	type page struct {
+		Messages []struct {
+			Body string `json:"body"`
+		} `json:"messages"`
+	}
+	var got []string
+	for _, query := range []string{"limit=2", "limit=2&offset=2"} {
+		resp := env.doRequest(t, http.MethodGet, fmt.Sprintf("/api/conversations/%d/messages?%s", conversationID, query), env.hostToken, nil)
+		for _, message := range decodeJSON[page](t, resp).Messages {
+			got = append(got, message.Body)
+		}
+		if query == "limit=2" {
+			unread, err := env.repo.ListConversations(t.Context(), env.hostID)
+			if err != nil {
+				t.Fatalf("list conversations: %v", err)
+			}
+			for _, convo := range unread {
+				if convo.ID == conversationID && convo.UnreadCount != 0 {
+					t.Errorf("unread after opening the chat = %d, want 0", convo.UnreadCount)
+				}
+			}
+		}
+	}
+	if want := "[four three two one]"; fmt.Sprint(got) != want {
+		t.Errorf("newest first = %v, want %s", got, want)
+	}
+}
