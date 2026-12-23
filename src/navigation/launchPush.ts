@@ -2,6 +2,7 @@ import type { NotificationActionResolution } from '@api/notifications';
 import { type PushData, type PushNavigator, routeResolvedNotification } from '@context/pushRouting';
 import { navigationRef } from '@navigation/navigationRef';
 import { peekPendingPush, takePendingPush } from '@navigation/pendingPush';
+import { hasPendingPlanLink } from '@navigation/planLinks';
 import type { RootStackParamList } from '@navigation/types';
 
 /**
@@ -19,6 +20,7 @@ type LaunchRoute = { name: keyof RootStackParamList; params?: object };
 
 type EarlyAnswer = {
   push: PushData;
+  userId: number;
   promise: Promise<NotificationActionResolution>;
   isSettled: boolean;
   resolution: NotificationActionResolution | null;
@@ -29,10 +31,17 @@ let followUp: (() => void) | null = null;
 
 export const resolveLaunchPush = (
   push: PushData,
+  userId: number,
   resolve: () => Promise<NotificationActionResolution>,
 ) => {
-  if (early?.push === push) return;
-  const answer: EarlyAnswer = { push, promise: resolve(), isSettled: false, resolution: null };
+  if (early?.push === push && early.userId === userId) return;
+  const answer: EarlyAnswer = {
+    push,
+    userId,
+    promise: resolve(),
+    isSettled: false,
+    resolution: null,
+  };
   early = answer;
   answer.promise.then(
     (resolution) => {
@@ -47,9 +56,9 @@ export const resolveLaunchPush = (
   );
 };
 
-/** The splash's request for this tap, if it made one that has not failed. */
-export const takeLaunchResolution = (push: PushData) => {
-  if (early?.push !== push) return undefined;
+/** The splash's request for this tap and person, if it made one that has not failed. */
+export const takeLaunchResolution = (push: PushData, userId?: number) => {
+  if (early?.push !== push || early.userId !== userId) return undefined;
   const { promise } = early;
   early = null;
   return promise;
@@ -78,13 +87,16 @@ export const whenLaunchPushSettled = (callback: () => void): (() => void) => {
 
 /**
  * The screens to replace the splash with, or null to open Main and leave the tap
- * to it: nothing tapped, no answer yet, or an answer that belongs on Main itself.
+ * to it: nothing tapped, no answer yet, an answer that belongs on Main itself, or
+ * a plan link that will open over Main as well.
  */
 export const takeLaunchRoutes = (
+  userId: number,
   setActiveConversation: (id: number | null) => void,
 ): LaunchRoute[] | null => {
   const push = peekPendingPush();
-  if (!push || early?.push !== push || !early.resolution) return null;
+  if (!push || early?.push !== push || early.userId !== userId || !early.resolution) return null;
+  if (hasPendingPlanLink()) return null;
 
   const routes: LaunchRoute[] = [];
   let showSheet: (() => void) | null = null;

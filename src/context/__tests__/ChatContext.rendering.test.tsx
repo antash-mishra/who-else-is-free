@@ -280,6 +280,32 @@ describe('ChatContext Rendering Tests', () => {
       });
     });
 
+    it('tells the server which chat is on screen when it opened before the socket', async () => {
+      fetchMock.mockResponse(JSON.stringify(mockApiResponses.conversations.success));
+      let chat: ReturnType<typeof useChat> | undefined;
+      const Capture = () => {
+        chat = useChat();
+        return null;
+      };
+      render(
+        <ChatProvider>
+          <Capture />
+        </ChatProvider>,
+      );
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 10));
+      });
+      const ws = MockWebSocket.getLatest();
+      act(() => chat?.setActiveConversation(9));
+      expect(ws.send).not.toHaveBeenCalled();
+
+      await act(async () => ws.simulateOpen());
+      expect(ws.send.mock.calls.map(([body]) => JSON.parse(body))).toContainEqual({
+        type: 'presence:active_conversation',
+        conversationId: 9,
+      });
+    });
+
     it('should attempt reconnect after WebSocket closes unexpectedly', async () => {
       fetchMock.mockResponse(JSON.stringify(mockApiResponses.conversations.success));
 

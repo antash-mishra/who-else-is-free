@@ -1,7 +1,7 @@
 /** Main must mount the openers: without them, tapped links and notifications do nothing. */
 import type { ComponentType, ReactNode } from 'react';
 
-import { render } from '@testing-library/react-native';
+import { act, render } from '@testing-library/react-native';
 
 import { usePendingPushOpener } from '@hooks/usePendingPushOpener';
 import { usePendingPlanLinkOpener } from '@hooks/usePlanLinks';
@@ -17,14 +17,35 @@ jest.mock('@components/sheets', () => ({
 }));
 jest.mock('@react-navigation/native', () => ({
   ...jest.requireActual('@react-navigation/native'),
-  NavigationContainer: ({ children }: { children: ReactNode }) => children,
+  NavigationContainer: ({
+    children,
+    onStateChange,
+  }: {
+    children: ReactNode;
+    onStateChange: (state: unknown) => void;
+  }) => {
+    mockOnStateChange = onStateChange;
+    return children;
+  },
 }));
 // Renders only the screen under test; native stacks and tabs do not run in Jest.
 let mockScreen = 'Main';
+let mockOnStateChange: (state: unknown) => void = () => undefined;
+type ScreenOptions = (props: { route: { name: string } }) => { animation?: string };
+let mockScreenOptions: ScreenOptions = () => ({});
 jest.mock('@react-navigation/stack', () => ({
   ...jest.requireActual('@react-navigation/stack'),
   createStackNavigator: () => ({
-    Navigator: ({ children }: { children: ReactNode }) => children,
+    Navigator: ({
+      children,
+      screenOptions,
+    }: {
+      children: ReactNode;
+      screenOptions: ScreenOptions;
+    }) => {
+      mockScreenOptions = screenOptions;
+      return children;
+    },
     Group: ({ children }: { children: ReactNode }) => children,
     Screen: ({ name, component: Component }: { name: string; component?: ComponentType }) =>
       name === mockScreen && Component ? <Component /> : null,
@@ -74,5 +95,19 @@ describe('pending openers', () => {
     mockScreen = 'Splash';
     render(<AppNavigator />);
     expect(usePendingPushOpener).not.toHaveBeenCalled();
+  });
+});
+
+describe('a screen opened straight from the splash', () => {
+  const animationOf = (name: string) => mockScreenOptions({ route: { name } }).animation;
+
+  it('has no opening slide, but slides normally as soon as the splash is gone', () => {
+    mockScreen = 'Splash';
+    render(<AppNavigator />);
+    expect(animationOf('ChatThread')).toBe('none');
+    expect(animationOf('Onboarding')).toBeUndefined();
+
+    act(() => mockOnStateChange({ routes: [{ name: 'Main' }, { name: 'ChatThread' }] }));
+    expect(animationOf('ChatThread')).toBeUndefined();
   });
 });

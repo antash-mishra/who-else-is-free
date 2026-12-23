@@ -271,7 +271,7 @@ Who Else Is Free is an event discovery and social coordination app.
   A tap that arrives during the splash opens straight from it: `useLaunchPush` asks the server while the
   splash shows, and if the answer is in when the white bloom covers the screen the splash resets to
   `[Main, <target>]` (`takeLaunchRoutes` in `src/navigation/launchPush.ts`). `AppNavigator` gives those
-  targets no opening animation until `transitionComplete`, or the slide would show Discover. The splash
+  targets no opening animation while the splash is being replaced, or the slide would show Discover. The splash
   waits at most `LAUNCH_PUSH_MAX_WAIT_MS` extra; after that, or on a failure or an answer that belongs
   on Main, `usePendingPushOpener` opens it from Main. The Requests sheet always waits for the bloom,
   because a native modal shows above it.

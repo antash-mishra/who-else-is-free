@@ -69,9 +69,10 @@ const showOpenFailure = (error: unknown, push: PushData, hasSession: () => boole
  */
 export const usePendingPushOpener = () => {
   const { transitionComplete } = useBloom();
-  const { token, isSigningIn, hasSession, authFetch } = useAuth();
+  const { token, user, isSigningIn, hasSession, authFetch } = useAuth();
   const { setActiveConversation } = useChat();
   const { refreshUnreadCount } = useNotifications();
+  const userId = user?.id;
   const [pendingVersion, setPendingVersion] = useState(0);
 
   useEffect(() => subscribePendingPush(() => setPendingVersion((value) => value + 1)), []);
@@ -105,7 +106,7 @@ export const usePendingPushOpener = () => {
             setActiveConversation,
             navigator: navigationRef,
             fetchImpl: authFetch,
-            resolution: takeLaunchResolution(push),
+            resolution: takeLaunchResolution(push, userId),
             canRoute: () => isLatest() && !isOnboarding(),
           }),
         );
@@ -129,5 +130,6 @@ export const usePendingPushOpener = () => {
     setActiveConversation,
     token,
     transitionComplete,
+    userId,
   ]);
 };

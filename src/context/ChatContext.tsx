@@ -164,19 +164,22 @@ export const ChatProvider = ({ children }: { children: ReactNode }) => {
   // approver, but they can arrive over the socket before the approve response.
   const recentlyApprovedConversationsRef = useRef<Map<number, number>>(new Map());
 
-  useEffect(() => {
-    activeConversationRef.current = activeConversationId;
-
-    // Send presence update over WebSocket so the server can suppress pushes
-    // for the conversation the user is currently viewing.
+  // Tells the server which conversation is on screen, so it can suppress pushes for it.
+  const sendPresence = useCallback((conversationId: number | null) => {
     if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {
       const presencePayload = {
         type: 'presence:active_conversation',
-        conversationId: activeConversationId ?? 0,
+        conversationId: conversationId ?? 0,
       };
       socketRef.current.send(JSON.stringify(presencePayload));
     }
-  }, [activeConversationId]);
+  }, []);
+
+  useEffect(() => {
+    activeConversationRef.current = activeConversationId;
+
+    sendPresence(activeConversationId);
+  }, [activeConversationId, sendPresence]);
 
   useEffect(() => {
     userIdRef.current = user?.id ?? null;
@@ -790,6 +793,8 @@ export const ChatProvider = ({ children }: { children: ReactNode }) => {
       refreshConversations().catch(() => undefined);
       const conversationId = activeConversationRef.current;
       if (conversationId != null) {
+        // The thread can be open before the socket: a tapped push, or a reconnect.
+        sendPresence(conversationId);
         refreshMessages(conversationId).catch(() => undefined);
       }
     };
@@ -834,6 +839,7 @@ export const ChatProvider = ({ children }: { children: ReactNode }) => {
     refreshMessages,
     token,
     user,
+    sendPresence,
   ]);
 
   useEffect(() => {

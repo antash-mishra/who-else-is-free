@@ -19,6 +19,7 @@ const BloomContext = createContext<BloomContextType>({
 export const BloomProvider = ({ children }: { children: ReactNode }) => {
   const [opacity] = useState(() => new Animated.Value(0));
   const isActive = useRef(false);
+  const hasBloomed = useRef(false);
   const isAtPeak = useRef(false);
   const pendingFade = useRef(false);
   const fallbackTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -47,6 +48,7 @@ export const BloomProvider = ({ children }: { children: ReactNode }) => {
     (onPeak: () => void) => {
       setTransitionComplete(false);
       isActive.current = true;
+      hasBloomed.current = true;
       isAtPeak.current = false;
       pendingFade.current = false;
 
@@ -69,7 +71,12 @@ export const BloomProvider = ({ children }: { children: ReactNode }) => {
   );
 
   const signalReady = useCallback(() => {
-    if (!isActive.current) return;
+    if (!isActive.current) {
+      // A session rejected during the splash resets to Main before any bloom: the
+      // launch is over, so what waits for it (prompts, links, taps) can go ahead.
+      if (!hasBloomed.current) setTransitionComplete(true);
+      return;
+    }
     const doFade = () => {
       if (fallbackTimer.current) {
         clearTimeout(fallbackTimer.current);

@@ -19,12 +19,14 @@ import { resolveNotificationAction } from '@api/notifications';
 import { BloomProvider, useBloom } from '@context/BloomContext';
 import { usePendingPushOpener } from '@hooks/usePendingPushOpener';
 import { resetLaunchPushForTests } from '@navigation/launchPush';
-import { navigationRef } from '@navigation/navigationRef';
+import { navigationRef, resetToLogin } from '@navigation/navigationRef';
 import { queuePush, resetPendingPushForTests } from '@navigation/pendingPush';
+import { queuePlanLink, resetPlanLinksForTests } from '@navigation/planLinks';
 import SplashScreen from '@screens/SplashScreen';
 
 jest.mock('@react-navigation/native', () => jest.requireActual('@react-navigation/native'));
 const mockUser = { id: 1, profileComplete: true };
+let mockHasSession = true;
 const mockResolve = resolveNotificationAction as jest.Mock;
 const tap = (id: string) => ({ type: 'chat.message', notificationId: id });
 const chatAnswer = { status: 'active', destination: 'chat', conversation_id: 9 };
@@ -34,7 +36,7 @@ jest.mock('@context/AuthContext', () => ({
     token: 'token',
     authFetch: jest.fn(),
     isSigningIn: false,
-    hasSession: () => true,
+    hasSession: () => mockHasSession,
   }),
 }));
 jest.mock('@context/ChatContext', () => {
@@ -51,6 +53,9 @@ jest.mock('@api/notifications', () => ({
 jest.mock('expo-secure-store', () => ({
   getItemAsync: jest.fn().mockResolvedValue(null),
   setItemAsync: jest.fn().mockResolvedValue(undefined),
+}));
+jest.mock('@api/sharedPlan', () => ({
+  fetchSharedPlan: jest.fn().mockResolvedValue({ state: 'unavailable' }),
 }));
 jest.mock('expo-splash-screen', () => ({ hideAsync: jest.fn().mockResolvedValue(undefined) }));
 
@@ -123,6 +128,7 @@ describe('push tapped while the app was closed', () => {
   beforeEach(() => {
     resetPendingPushForTests();
     resetLaunchPushForTests();
+    mockHasSession = true;
     mockResolve.mockReset().mockResolvedValue(chatAnswer);
     jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
     // Native-driver animations never finish in Jest; the splash waits for them to leave.
@@ -261,6 +267,39 @@ describe('push tapped while the app was closed', () => {
         'It is no longer available.',
       );
       view.unmount();
+    });
+
+    it('opens a waiting tap although a rejected session ended the splash early', async () => {
+      const view = await launch();
+      await advance(300);
+      await act(async () => {
+        resetToLogin();
+      });
+      await advance(1000);
+      await act(async () => {
+        queuePush(tap('5'));
+      });
+      await advance(1000);
+      expect(routeNames()).toEqual(['Main', 'ChatThread']);
+      view.unmount();
+    });
+
+    it('opens Main when the session ended after the answer came', async () => {
+      queuePush(tap('5'));
+      const view = await launch();
+      await advance(1000);
+      mockHasSession = false;
+      expect((await firstScreens()).names).toEqual(['Main']);
+      view.unmount();
+    });
+
+    it('leaves the first screen to a plan link opened along with it', async () => {
+      queuePush(tap('5'));
+      queuePlanLink({ code: 'abcd1234', via: 'link' });
+      const view = await launch();
+      expect((await firstScreens()).names).toEqual(['Main']);
+      view.unmount();
+      resetPlanLinksForTests();
     });
 
     it('follows the newest of two taps', async () => {

@@ -68,7 +68,7 @@ export const splashCaptionBottom = (bottomInset: number): number => bottomInset 
 
 const SplashScreen = () => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const { user } = useAuth();
+  const { user, hasSession } = useAuth();
   const { bloom, signalReady } = useBloom();
   const { setActiveConversation } = useChat();
   useLaunchPush();
@@ -117,9 +117,10 @@ const SplashScreen = () => {
     // Swap screens only after the white bloom fully covers the splash.
     const swap = () => {
       // A tapped notification opens here, over Main, so Discover never shows first.
-      const routes = (dest === 'Main' && takeLaunchRoutes(setActiveConversation)) || [
-        { name: dest },
-      ];
+      const routes = (dest === 'Main' &&
+        user &&
+        hasSession() &&
+        takeLaunchRoutes(user.id, setActiveConversation)) || [{ name: dest }];
       navigation.reset({ index: routes.length - 1, routes });
       if (dest !== 'Main') {
         signalReady();
@@ -153,6 +154,7 @@ const SplashScreen = () => {
   }, [
     bloom,
     chromeOpacity,
+    hasSession,
     logoScale,
     navigation,
     reducedMotion,

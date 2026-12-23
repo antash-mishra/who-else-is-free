@@ -11,14 +11,14 @@ export const useLaunchPush = () => {
   const { token, user, isSigningIn, authFetch } = useAuth();
   const [pendingVersion, setPendingVersion] = useState(0);
   // Without a complete profile the splash leads to Onboarding, not Main.
-  const canOpen = Boolean(user?.profileComplete) && !isSigningIn;
+  const userId = user?.profileComplete && !isSigningIn ? user.id : null;
 
   useEffect(() => subscribePendingPush(() => setPendingVersion((value) => value + 1)), []);
 
   useEffect(() => {
     const push = peekPendingPush();
     const request = push && resolutionRequestFromPushData(push);
-    if (!request || !token || !canOpen) return;
-    resolveLaunchPush(push, () => resolveNotificationAction(token, request, authFetch));
-  }, [authFetch, canOpen, pendingVersion, token]);
+    if (!request || !token || userId == null) return;
+    resolveLaunchPush(push, userId, () => resolveNotificationAction(token, request, authFetch));
+  }, [authFetch, pendingVersion, token, userId]);
 };

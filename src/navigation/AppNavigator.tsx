@@ -1,4 +1,4 @@
-import { type ReactNode, useMemo, useRef } from 'react';
+import { type ReactNode, useMemo, useRef, useState } from 'react';
 
 import { Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 
@@ -18,7 +18,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { enableScreens } from 'react-native-screens';
 
 import { BottomSheetHostProvider } from '@components/sheets';
-import { useBloom } from '@context/BloomContext';
 import { usePendingPushOpener } from '@hooks/usePendingPushOpener';
 import { usePendingPlanLinkOpener } from '@hooks/usePlanLinks';
 import { usePrepareCreateEvent } from '@hooks/usePrepareCreateEvent';
@@ -255,11 +254,13 @@ const navigationTheme = {
 
 // A tapped notification's screen is mounted with Main under the launch bloom; a
 // slide would still be running, with Discover behind it, when the bloom fades.
+// Only while the splash is being replaced: leaving these screens needs their
+// closing transition, which clears the active conversation.
 const LAUNCH_TARGETS = ['ChatThread', 'OneToOneHub', 'EventDetails'];
 
 const AppNavigator = () => {
   const { width: screenWidth } = useWindowDimensions();
-  const { transitionComplete } = useBloom();
+  const [isSplashShowing, setIsSplashShowing] = useState(true);
   const routeNameRef = useRef<string | undefined>(undefined);
 
   return (
@@ -272,7 +273,8 @@ const AppNavigator = () => {
           trackScreenView(routeNameRef.current).catch(() => undefined);
         }
       }}
-      onStateChange={() => {
+      onStateChange={(state) => {
+        if (state && state.routes[0].name !== 'Splash') setIsSplashShowing(false);
         const currentRouteName = navigationRef.getCurrentRoute()?.name;
         if (currentRouteName && routeNameRef.current !== currentRouteName) {
           routeNameRef.current = currentRouteName;
@@ -292,7 +294,7 @@ const AppNavigator = () => {
               open: { animation: 'spring' as const, config: Springs.snappy },
               close: { animation: 'spring' as const, config: Springs.snappy },
             },
-            ...(!transitionComplete &&
+            ...(isSplashShowing &&
               LAUNCH_TARGETS.includes(route.name) && { animation: 'none' as const }),
           })}
         >
