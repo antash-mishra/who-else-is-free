@@ -145,6 +145,8 @@ export type OpenNotificationOptions = {
   navigator: PushNavigator;
   /** Pass `authFetch`, so an expired session refreshes instead of losing the tap. */
   fetchImpl?: FetchLike;
+  /** An answer already requested during the splash, used instead of asking again. */
+  resolution?: Promise<NotificationActionResolution>;
   /** Checked once the answer is in; false leaves the person where they are. */
   canRoute?: () => boolean;
 };
@@ -156,9 +158,10 @@ export const openNotification = async ({
   setActiveConversation,
   navigator,
   fetchImpl,
+  resolution: requested,
   canRoute,
 }: OpenNotificationOptions): Promise<NotificationActionResolution> => {
-  const resolution = await resolveNotificationAction(token, request, fetchImpl);
+  const resolution = await (requested ?? resolveNotificationAction(token, request, fetchImpl));
   if (canRoute?.() ?? true) {
     routeResolvedNotification(resolution, setActiveConversation, navigator);
   }

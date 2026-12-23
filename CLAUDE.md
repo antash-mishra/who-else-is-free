@@ -268,6 +268,13 @@ Who Else Is Free is an event discovery and social coordination app.
   `profileComplete`: creating a plan while signed out can reach Main without one. Never navigate from the tap itself:
   the splash ends by resetting the stack to Main and discards whatever was opened during it. Both
   openers pass `authFetch`, so an expired access token is refreshed instead of losing the tap.
+  A tap that arrives during the splash opens straight from it: `useLaunchPush` asks the server while the
+  splash shows, and if the answer is in when the white bloom covers the screen the splash resets to
+  `[Main, <target>]` (`takeLaunchRoutes` in `src/navigation/launchPush.ts`). `AppNavigator` gives those
+  targets no opening animation until `transitionComplete`, or the slide would show Discover. The splash
+  waits at most `LAUNCH_PUSH_MAX_WAIT_MS` extra; after that, or on a failure or an answer that belongs
+  on Main, `usePendingPushOpener` opens it from Main. The Requests sheet always waits for the bloom,
+  because a native modal shows above it.
   A repeated Firebase `messageId` is ignored (and `PushContext` then asks for the launch notification
   once more: when Android closes the screen but keeps the process, Firebase returns the previous tap first), only the newest tap may navigate, a failed open shows an
   alert with Try again (none for 400/404; a sign-in prompt when `hasSession()` is false), and Discover's startup prompts wait for its next focus while `isPushTapUnsettled()`.

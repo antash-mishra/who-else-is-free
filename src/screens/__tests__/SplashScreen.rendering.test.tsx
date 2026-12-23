@@ -68,6 +68,10 @@ jest.mock('@context/BloomContext', () => ({
   }),
 }));
 
+jest.mock('@context/ChatContext', () => ({
+  useChat: () => ({ setActiveConversation: jest.fn() }),
+}));
+
 let mockUser: {
   id: number;
   name: string;

@@ -12,6 +12,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import SplashLogo from '@assets/weif/splash-logo.svg';
 import { useAuth } from '@context/AuthContext';
 import { useBloom } from '@context/BloomContext';
+import { useChat } from '@context/ChatContext';
+import { useLaunchPush } from '@hooks/useLaunchPush';
+import { takeLaunchRoutes, whenLaunchPushSettled } from '@navigation/launchPush';
 import { RootStackParamList } from '@navigation/types';
 import { colors, spacing, typography } from '@theme/index';
 
@@ -67,10 +70,13 @@ const SplashScreen = () => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { user } = useAuth();
   const { bloom, signalReady } = useBloom();
+  const { setActiveConversation } = useChat();
+  useLaunchPush();
   const insets = useSafeAreaInsets();
   const reducedMotion = useReducedMotion();
   const [isReady, setIsReady] = useState(false);
   const didNavigate = useRef(false);
+  const hasDisplayed = useRef(false);
   const bloomTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Seed with a random pick so there is always something to render; the final
@@ -110,7 +116,11 @@ const SplashScreen = () => {
 
     // Swap screens only after the white bloom fully covers the splash.
     const swap = () => {
-      navigation.reset({ index: 0, routes: [{ name: dest }] });
+      // A tapped notification opens here, over Main, so Discover never shows first.
+      const routes = (dest === 'Main' && takeLaunchRoutes(setActiveConversation)) || [
+        { name: dest },
+      ];
+      navigation.reset({ index: routes.length - 1, routes });
       if (dest !== 'Main') {
         signalReady();
       }
@@ -140,7 +150,16 @@ const SplashScreen = () => {
       bloomTimer.current = null;
       bloom(swap);
     }, SPLASH_BLOOM_DELAY_MS);
-  }, [bloom, chromeOpacity, logoScale, navigation, reducedMotion, signalReady, user]);
+  }, [
+    bloom,
+    chromeOpacity,
+    logoScale,
+    navigation,
+    reducedMotion,
+    setActiveConversation,
+    signalReady,
+    user,
+  ]);
 
   useEffect(
     () => () => {
@@ -151,8 +170,19 @@ const SplashScreen = () => {
 
   useEffect(() => {
     if (!isReady) return;
-    const timer = setTimeout(navigateAway, DISPLAY_DURATION_MS);
-    return () => clearTimeout(timer);
+    let cancelWait = () => {};
+    const timer = setTimeout(
+      () => {
+        hasDisplayed.current = true;
+        cancelWait = whenLaunchPushSettled(navigateAway);
+      },
+      // A session refresh during the wait must not start the splash over.
+      hasDisplayed.current ? 0 : DISPLAY_DURATION_MS,
+    );
+    return () => {
+      clearTimeout(timer);
+      cancelWait();
+    };
   }, [isReady, navigateAway]);
 
   return (

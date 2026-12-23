@@ -8,6 +8,7 @@ import { useBloom } from '@context/BloomContext';
 import { useChat } from '@context/ChatContext';
 import { useNotifications } from '@context/NotificationsContext';
 import { openNotification, PushData, resolutionRequestFromPushData } from '@context/pushRouting';
+import { takeLaunchFollowUp, takeLaunchResolution } from '@navigation/launchPush';
 import { navigationRef } from '@navigation/navigationRef';
 import {
   queuePush,
@@ -63,7 +64,8 @@ const showOpenFailure = (error: unknown, push: PushData, hasSession: () => boole
  * resets the stack. A new member's reset goes to Onboarding: their tap is queued
  * again until Main returns. Do not wait for a complete profile, because creating
  * a plan while signed out can lead to Main without one. Mount inside the Main
- * tabs, beside the plan link opener.
+ * tabs, beside the plan link opener. A tap answered during the splash opens
+ * there instead (`launchPush.ts`).
  */
 export const usePendingPushOpener = () => {
   const { transitionComplete } = useBloom();
@@ -73,6 +75,17 @@ export const usePendingPushOpener = () => {
   const [pendingVersion, setPendingVersion] = useState(0);
 
   useEffect(() => subscribePendingPush(() => setPendingVersion((value) => value + 1)), []);
+
+  // The splash already opened the tap: finish it now that the bloom has gone.
+  useEffect(() => {
+    if (!transitionComplete) return;
+    const followUp = takeLaunchFollowUp();
+    if (!followUp) return;
+    followUp();
+    refreshUnreadCount().catch((error: unknown) => {
+      logger.warn('push: unread count refresh failed', error);
+    });
+  }, [refreshUnreadCount, transitionComplete]);
 
   useEffect(() => {
     if (!transitionComplete || !token || isSigningIn) return;
@@ -92,6 +105,7 @@ export const usePendingPushOpener = () => {
             setActiveConversation,
             navigator: navigationRef,
             fetchImpl: authFetch,
+            resolution: takeLaunchResolution(push),
             canRoute: () => isLatest() && !isOnboarding(),
           }),
         );

@@ -18,6 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { enableScreens } from 'react-native-screens';
 
 import { BottomSheetHostProvider } from '@components/sheets';
+import { useBloom } from '@context/BloomContext';
 import { usePendingPushOpener } from '@hooks/usePendingPushOpener';
 import { usePendingPlanLinkOpener } from '@hooks/usePlanLinks';
 import { usePrepareCreateEvent } from '@hooks/usePrepareCreateEvent';
@@ -240,20 +241,26 @@ const MainTabs = () => {
 };
 
 // ─── Root navigator ──────────────────────────────────────────────────────────
+const navigationTheme = {
+  ...DefaultTheme,
+  colors: {
+    ...DefaultTheme.colors,
+    background: colors.background,
+    primary: colors.primary,
+    card: colors.background,
+    text: colors.text,
+    border: colors.border,
+  },
+};
+
+// A tapped notification's screen is mounted with Main under the launch bloom; a
+// slide would still be running, with Discover behind it, when the bloom fades.
+const LAUNCH_TARGETS = ['ChatThread', 'OneToOneHub', 'EventDetails'];
+
 const AppNavigator = () => {
   const { width: screenWidth } = useWindowDimensions();
+  const { transitionComplete } = useBloom();
   const routeNameRef = useRef<string | undefined>(undefined);
-  const navigationTheme = {
-    ...DefaultTheme,
-    colors: {
-      ...DefaultTheme.colors,
-      background: colors.background,
-      primary: colors.primary,
-      card: colors.background,
-      text: colors.text,
-      border: colors.border,
-    },
-  };
 
   return (
     <NavigationContainer
@@ -276,7 +283,7 @@ const AppNavigator = () => {
       <BottomSheetHostProvider>
         <Stack.Navigator
           initialRouteName="Splash"
-          screenOptions={{
+          screenOptions={({ route }) => ({
             headerShown: false,
             gestureEnabled: true,
             cardStyle: { backgroundColor: colors.background },
@@ -285,7 +292,9 @@ const AppNavigator = () => {
               open: { animation: 'spring' as const, config: Springs.snappy },
               close: { animation: 'spring' as const, config: Springs.snappy },
             },
-          }}
+            ...(!transitionComplete &&
+              LAUNCH_TARGETS.includes(route.name) && { animation: 'none' as const }),
+          })}
         >
           <Stack.Screen
             name="Splash"

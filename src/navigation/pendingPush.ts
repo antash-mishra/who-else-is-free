@@ -30,6 +30,8 @@ export const queuePush = (data: PushData, messageId?: string): boolean => {
   return true;
 };
 
+export const peekPendingPush = (): PushData | null => pendingPush;
+
 export const takePendingPush = (): PushData | null => {
   const push = pendingPush;
   pendingPush = null;
