@@ -8,7 +8,8 @@ export default {
     // 1.1.0 turns on R8 for release builds (a native change).
     // 1.2.0 adds plan links (scheme, associated domains, app-link intent
     // filter) and the install-referrer module.
-    version: '1.2.0',
+    // 1.2.1 has no native change; it releases the push-tap and text cursor fixes.
+    version: '1.2.1',
     orientation: 'portrait',
     // Custom scheme for plan links (weif://p/{code}). The https links on
     // weifapp.com/p/* are the shared form; see associatedDomains and the
