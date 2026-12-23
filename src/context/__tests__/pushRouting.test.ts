@@ -219,7 +219,7 @@ describe('pushRouting', () => {
     expect(navigator.navigate).not.toHaveBeenCalled();
   });
 
-  it('opens through the given fetch, so an expired session can refresh and retry', async () => {
+  it('opens through the given fetch', async () => {
     const navigator = createNavigator();
     const setActiveConversation = jest.fn();
     const fetchImpl = jest.fn().mockResolvedValue({

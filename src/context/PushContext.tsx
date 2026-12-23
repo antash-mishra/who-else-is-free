@@ -263,7 +263,7 @@ export const PushProvider = ({ children }: { children: ReactNode }) => {
     getInitialNotification(msg)
       .then((remoteMessage) => {
         if (remoteMessage?.data) {
-          queuePush(remoteMessage.data as PushData);
+          queuePush(remoteMessage.data as PushData, remoteMessage.messageId);
         }
       })
       .catch((err) => {
@@ -273,7 +273,7 @@ export const PushProvider = ({ children }: { children: ReactNode }) => {
     // App opened from background via notification tap
     return onNotificationOpenedApp(msg, (remoteMessage: FirebaseMessagingTypes.RemoteMessage) => {
       if (remoteMessage.data) {
-        queuePush(remoteMessage.data as PushData);
+        queuePush(remoteMessage.data as PushData, remoteMessage.messageId);
       }
     });
   }, []);

@@ -1,11 +1,21 @@
+import { Alert } from 'react-native';
+
 import { act, renderHook } from '@testing-library/react-native';
 
+import { ApiError } from '@api/errors';
 import { openNotification } from '@context/pushRouting';
 import { usePendingPushOpener } from '@hooks/usePendingPushOpener';
-import { queuePush, resetPendingPushForTests, takePendingPush } from '@navigation/pendingPush';
+import {
+  isPushTapUnsettled,
+  queuePush,
+  resetPendingPushForTests,
+  takePendingPush,
+} from '@navigation/pendingPush';
 
 let mockTransitionComplete = true;
 let mockToken: string | null = 'token';
+let mockIsSigningIn = false;
+let mockProfileComplete = true;
 const mockAuthFetch = jest.fn();
 const mockSetActiveConversation = jest.fn();
 const mockRefreshUnreadCount = jest.fn();
@@ -14,7 +24,12 @@ jest.mock('@context/BloomContext', () => ({
   useBloom: () => ({ transitionComplete: mockTransitionComplete }),
 }));
 jest.mock('@context/AuthContext', () => ({
-  useAuth: () => ({ token: mockToken, authFetch: mockAuthFetch }),
+  useAuth: () => ({
+    token: mockToken,
+    authFetch: mockAuthFetch,
+    isSigningIn: mockIsSigningIn,
+    user: mockToken ? { id: 1, profileComplete: mockProfileComplete } : null,
+  }),
 }));
 jest.mock('@context/ChatContext', () => ({
   useChat: () => ({ setActiveConversation: mockSetActiveConversation }),
@@ -47,6 +62,9 @@ beforeEach(() => {
   resetPendingPushForTests();
   mockTransitionComplete = true;
   mockToken = 'token';
+  mockIsSigningIn = false;
+  mockProfileComplete = true;
+  jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
   mockOpen.mockResolvedValue({ status: 'active', destination: 'chat' });
   mockRefreshUnreadCount.mockResolvedValue(undefined);
 });
@@ -100,15 +118,96 @@ describe('usePendingPushOpener', () => {
     await flush();
   });
 
-  it('drops a push it cannot open and survives a failed resolution', async () => {
-    renderHook(() => usePendingPushOpener());
-    act(() => queuePush({}));
+  it('waits until sign-in has finished, although the token is already set', async () => {
+    mockIsSigningIn = true;
+    queuePush(tap('5'));
+    const view = renderHook(() => usePendingPushOpener());
+    await flush();
     expect(mockOpen).not.toHaveBeenCalled();
 
-    mockOpen.mockRejectedValueOnce(new Error('offline'));
+    mockIsSigningIn = false;
+    view.rerender({});
+    await flush();
+    expect(mockOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits until a new member has set up their profile', async () => {
+    mockProfileComplete = false;
+    queuePush(tap('5'));
+    const view = renderHook(() => usePendingPushOpener());
+    await flush();
+    expect(mockOpen).not.toHaveBeenCalled();
+
+    mockProfileComplete = true;
+    view.rerender({});
+    await flush();
+    expect(mockOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts a tap as unsettled until it has opened', async () => {
+    let finish: (value: unknown) => void = () => undefined;
+    mockOpen.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    queuePush(tap('5'));
+    expect(isPushTapUnsettled()).toBe(true);
+    renderHook(() => usePendingPushOpener());
+    expect(takePendingPush()).toBeNull();
+    expect(isPushTapUnsettled()).toBe(true);
+
+    finish({ status: 'active', destination: 'chat' });
+    await flush();
+    expect(isPushTapUnsettled()).toBe(false);
+  });
+
+  it.each([
+    ['offline', new TypeError('Network request failed')],
+    ['a server error', new ApiError('x', 500)],
+    ['a session that could not be refreshed', new ApiError('x', 401)],
+  ])('offers to try again after %s', async (_name, error) => {
+    renderHook(() => usePendingPushOpener());
+    mockOpen.mockRejectedValueOnce(error);
     act(() => queuePush(tap('8')));
     await flush();
     expect(mockRefreshUnreadCount).not.toHaveBeenCalled();
-    expect(takePendingPush()).toBeNull();
+    expect(isPushTapUnsettled()).toBe(false);
+    expect(Alert.alert).toHaveBeenCalledWith(
+      "Couldn't open this notification",
+      'Check your connection and try again.',
+      [
+        { text: 'Not now', style: 'cancel' },
+        { text: 'Try again', onPress: expect.any(Function) },
+      ],
+    );
+
+    const buttons = (Alert.alert as jest.Mock).mock.calls[0][2];
+    act(() => buttons[1].onPress());
+    await flush();
+    expect(mockOpen).toHaveBeenCalledTimes(2);
+    expect(mockOpen).toHaveBeenLastCalledWith(requestFor(8));
+  });
+
+  it('does not offer a retry for a notification that is gone', async () => {
+    renderHook(() => usePendingPushOpener());
+    mockOpen.mockRejectedValueOnce(new ApiError('x', 404));
+    act(() => queuePush(tap('8')));
+    await flush();
+    expect(Alert.alert).toHaveBeenCalledWith(
+      "Couldn't open this notification",
+      'It is no longer available.',
+    );
+  });
+
+  it('stays quiet when only the unread count fails to refresh', async () => {
+    mockRefreshUnreadCount.mockRejectedValueOnce(new Error('offline'));
+    renderHook(() => usePendingPushOpener());
+    act(() => queuePush(tap('8')));
+    await flush();
+    expect(Alert.alert).not.toHaveBeenCalled();
+  });
+
+  it('drops a push that says nothing about where to go', () => {
+    renderHook(() => usePendingPushOpener());
+    act(() => queuePush({}));
+    expect(mockOpen).not.toHaveBeenCalled();
+    expect(isPushTapUnsettled()).toBe(false);
   });
 });

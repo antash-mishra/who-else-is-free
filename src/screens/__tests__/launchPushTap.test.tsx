@@ -23,7 +23,7 @@ import SplashScreen from '@screens/SplashScreen';
 jest.mock('@react-navigation/native', () => jest.requireActual('@react-navigation/native'));
 const mockUser = { id: 1, profileComplete: true };
 jest.mock('@context/AuthContext', () => ({
-  useAuth: () => ({ user: mockUser, token: 'token', authFetch: jest.fn() }),
+  useAuth: () => ({ user: mockUser, token: 'token', authFetch: jest.fn(), isSigningIn: false }),
 }));
 jest.mock('@context/ChatContext', () => {
   const setActiveConversation = jest.fn();

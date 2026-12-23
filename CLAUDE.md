@@ -263,9 +263,12 @@ Who Else Is Free is an event discovery and social coordination app.
   restore client-side entity access checks.
   An OS push tap is only queued (`queuePush` in `src/navigation/pendingPush.ts`, captured by
   `PushContext`); `usePendingPushOpener` in `MainTabs` opens it once Main is mounted,
-  `BloomContext.transitionComplete` is true and a session exists. Never navigate from the tap itself:
+  `BloomContext.transitionComplete` is true and a fully signed-in user exists (not mid sign-in or
+  onboarding, which also reset the stack). Never navigate from the tap itself:
   the splash ends by resetting the stack to Main and discards whatever was opened during it. Both
   openers pass `authFetch`, so an expired access token is refreshed instead of losing the tap.
+  A repeated Firebase `messageId` is ignored, a failed open shows an alert with Try again (none for
+  400/404), and Discover's startup prompts wait for its next focus while `isPushTapUnsettled()`.
   Active request tasks land on the chat screen the request
   belongs to (the group `ChatThread`, or `OneToOneHub` for a 1:1 plan, keyed by the negative event id
   when no conversation exists yet) and then raise the `JoinRequest` Requests sheet over it once the

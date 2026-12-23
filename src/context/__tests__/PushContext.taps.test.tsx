@@ -36,6 +36,7 @@ describe('PushContext notification taps', () => {
     (getInitialNotification as jest.Mock).mockResolvedValueOnce({ data });
     const view = render(<PushProvider>{null}</PushProvider>);
     await flush();
+    expect(getInitialNotification).toHaveBeenCalledTimes(1);
     mockToken = 'restored';
     view.rerender(<PushProvider>{null}</PushProvider>);
     await flush();
@@ -50,5 +51,24 @@ describe('PushContext notification taps', () => {
     const onOpened = (onNotificationOpenedApp as jest.Mock).mock.calls[0][1];
     onOpened({ data: { type: 'chat.message', notificationId: '6' } });
     expect(takePendingPush()).toEqual({ type: 'chat.message', notificationId: '6' });
+  });
+
+  it('ignores a tap Firebase delivers again, but not a new one', async () => {
+    const message = { messageId: 'a', data: { type: 'chat.message', notificationId: '6' } };
+    const first = render(<PushProvider>{null}</PushProvider>);
+    await flush();
+    const onOpened = (onNotificationOpenedApp as jest.Mock).mock.calls[0][1];
+    onOpened(message);
+    expect(takePendingPush()).toEqual(message.data);
+    first.unmount();
+
+    // Android keeps that tap as the launch notification for a rebuilt activity.
+    (getInitialNotification as jest.Mock).mockResolvedValueOnce(message);
+    render(<PushProvider>{null}</PushProvider>);
+    await flush();
+    expect(takePendingPush()).toBeNull();
+
+    onOpened({ messageId: 'b', data: { type: 'chat.message', notificationId: '7' } });
+    expect(takePendingPush()).toEqual({ type: 'chat.message', notificationId: '7' });
   });
 });

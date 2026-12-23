@@ -7,6 +7,8 @@ import React from 'react';
 
 import { render, fireEvent, act, waitFor } from '@testing-library/react-native';
 
+import { queuePush, resetPendingPushForTests, takePendingPush } from '@navigation/pendingPush';
+
 import {
   mockEvents,
   mockUsers,
@@ -216,6 +218,7 @@ jest.mock('@assets/empty-state/discover.png', () => 'mock-empty-state-image');
 describe('HomeScreen Rendering', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    resetPendingPushForTests();
     mockOfferClipboardPlan.mockResolvedValue(false);
     mockAuthValue = { user: mockUser, token: 'test-token' };
     mockEventsValue = {
@@ -264,6 +267,48 @@ describe('HomeScreen Rendering', () => {
     );
     // The system prompt is only reached through the sheet's Continue.
     expect(mockRequestLocationPermission).not.toHaveBeenCalled();
+  });
+
+  it('holds the permission sheets while a tapped notification is opening', async () => {
+    mockTransitionComplete = true;
+    queuePush({ type: 'chat.message', notificationId: '5' });
+    const nativeNavigation = jest.requireMock('@react-navigation/native');
+    const { rerender } = render(<HomeScreen />);
+    await act(async () => undefined);
+    expect(mockOfferLocationPermission).not.toHaveBeenCalled();
+    expect(mockRequestPushPermission).not.toHaveBeenCalled();
+
+    // The chat covers Discover, then the person comes back.
+    takePendingPush();
+    nativeNavigation.useIsFocused.mockReturnValue(false);
+    rerender(<HomeScreen />);
+    nativeNavigation.useIsFocused.mockReturnValue(true);
+    rerender(<HomeScreen />);
+    await waitFor(() => expect(mockRequestPushPermission).toHaveBeenCalledTimes(1));
+    expect(mockOfferLocationPermission).toHaveBeenCalledTimes(1);
+  });
+
+  it('finishes the startup prompts when the profile changes meanwhile', async () => {
+    mockTransitionComplete = true;
+    let closeLocationSheet: () => void = () => undefined;
+    mockOfferLocationPermission.mockReturnValueOnce(
+      new Promise<void>((resolve) => (closeLocationSheet = resolve)),
+    );
+    const { rerender } = render(<HomeScreen />);
+    await waitFor(() => expect(mockOfferLocationPermission).toHaveBeenCalledTimes(1));
+
+    mockAuthValue = { ...mockAuthValue, user: { ...mockUser } };
+    rerender(<HomeScreen />);
+    await act(async () => closeLocationSheet());
+    expect(mockRequestPushPermission).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not hold the prompts for a tap that waits for sign-in', async () => {
+    mockAuthValue = { user: null, token: null };
+    mockTransitionComplete = true;
+    queuePush({ type: 'chat.message', notificationId: '5' });
+    render(<HomeScreen />);
+    await waitFor(() => expect(mockRequestPushPermission).toHaveBeenCalledTimes(1));
   });
 
   it('offers the copied plan first and holds the permission sheets when it opens', async () => {

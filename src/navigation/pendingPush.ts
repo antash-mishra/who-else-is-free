@@ -10,10 +10,20 @@ import type { PushData } from '@context/pushRouting';
 type Listener = () => void;
 
 let pendingPush: PushData | null = null;
+let openingCount = 0;
+let lastMessageId: string | undefined;
 const listeners = new Set<Listener>();
 
-/** Queues a tapped push; the latest tap wins. */
-export const queuePush = (data: PushData) => {
+/**
+ * Queues a tapped push; the latest tap wins. Firebase can deliver one tap
+ * twice (as the opened event and as the launch notification, which Android
+ * also repeats to a rebuilt activity), so a repeated `messageId` is ignored.
+ */
+export const queuePush = (data: PushData, messageId?: string) => {
+  if (messageId) {
+    if (messageId === lastMessageId) return;
+    lastMessageId = messageId;
+  }
   pendingPush = data;
   listeners.forEach((listener) => listener());
 };
@@ -23,6 +33,19 @@ export const takePendingPush = (): PushData | null => {
   pendingPush = null;
   return push;
 };
+
+/** Counts the tap as unsettled until `opening` finishes. */
+export const trackPushOpening = async <T>(opening: Promise<T>): Promise<T> => {
+  openingCount += 1;
+  try {
+    return await opening;
+  } finally {
+    openingCount -= 1;
+  }
+};
+
+/** True while a tap is waiting or being resolved, so nothing else should cover the screen. */
+export const isPushTapUnsettled = () => pendingPush != null || openingCount > 0;
 
 export const subscribePendingPush = (listener: Listener) => {
   listeners.add(listener);
@@ -34,5 +57,7 @@ export const subscribePendingPush = (listener: Listener) => {
 /** Test-only reset of module state. */
 export const resetPendingPushForTests = () => {
   pendingPush = null;
+  openingCount = 0;
+  lastMessageId = undefined;
   listeners.clear();
 };
