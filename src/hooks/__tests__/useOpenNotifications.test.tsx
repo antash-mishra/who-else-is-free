@@ -10,9 +10,10 @@ const mockSetActiveConversation = jest.fn();
 const mockApplyActionResolution = jest.fn();
 const mockResolveNotificationAction = jest.fn();
 const mockNavigate = jest.fn();
+const mockAuthFetch = jest.fn();
 
 jest.mock('@context/AuthContext', () => ({
-  useAuth: () => ({ token: 'auth-token' }),
+  useAuth: () => ({ token: 'auth-token', authFetch: mockAuthFetch }),
 }));
 
 jest.mock('@context/ChatContext', () => ({
@@ -68,10 +69,11 @@ describe('useOpenNotifications', () => {
       fireEvent.press(getByTestId('open'));
     });
 
-    expect(mockResolveNotificationAction).toHaveBeenCalledWith('auth-token', {
-      notification_ids: [5],
-      mark_handled: true,
-    });
+    expect(mockResolveNotificationAction).toHaveBeenCalledWith(
+      'auth-token',
+      { notification_ids: [5], mark_handled: true },
+      mockAuthFetch,
+    );
     expect(mockSetActiveConversation).toHaveBeenCalledWith(10);
     expect(mockNavigate).toHaveBeenCalledWith('ChatThread');
     expect(mockApplyActionResolution).toHaveBeenCalledWith([5], {

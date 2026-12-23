@@ -9,6 +9,7 @@ import { render, screen, waitFor, act, fireEvent } from '@testing-library/react-
 import fetchMock from 'jest-fetch-mock';
 
 import { AuthProvider, useAuth } from '../AuthContext';
+import { openNotification } from '../pushRouting';
 import {
   mockAppleAuthentication,
   mockSecureStore,
@@ -598,6 +599,75 @@ describe('AuthContext Rendering Tests', () => {
       expect(mockSecureStore.storage.get(REFRESH_TOKEN_KEY)).toBe('refresh-2');
       expect(mockSecureStore.storage.get(TOKEN_KEY)).toBe('access-2');
       expect(mockGoogleSignIn.GoogleSignin.signInSilently).not.toHaveBeenCalled();
+    });
+
+    it('opens a notification whose tap finds the access token expired', async () => {
+      storeSession('apple');
+      fetchMock
+        .mockResponseOnce('', { status: 401 })
+        .mockResponseOnce(refreshedBody('access-2', 'refresh-2'))
+        .mockResponseOnce(
+          JSON.stringify({ status: 'active', destination: 'chat', conversation_id: 9 }),
+        );
+      const navigator = { isReady: () => true, navigate: jest.fn() };
+      const setActiveConversation = jest.fn();
+      const Opener = () => {
+        const { token, authFetch } = useAuth();
+        const open = () =>
+          openNotification({
+            request: { notification_ids: [5], mark_handled: true },
+            token: token ?? '',
+            setActiveConversation,
+            navigator,
+            fetchImpl: authFetch,
+          });
+        return token ? <Button testID="open-notification" title="Open" onPress={open} /> : null;
+      };
+      render(
+        <AuthProvider>
+          <Opener />
+        </AuthProvider>,
+      );
+      const button = await screen.findByTestId('open-notification');
+      await act(async () => {
+        fireEvent.press(button);
+      });
+
+      await waitFor(() => expect(navigator.navigate).toHaveBeenCalledWith('ChatThread'));
+      expect(setActiveConversation).toHaveBeenCalledWith(9);
+      const bearer = fetchMock.mock.calls
+        .filter(([url]) => String(url).includes('/actions/resolve'))
+        .map(([, init]) => new Headers(init?.headers).get('Authorization'));
+      expect(bearer).toEqual([`Bearer ${MOCK_TOKEN}`, 'Bearer access-2']);
+    });
+
+    it.each([
+      ['is over', 'rejected', false],
+      ['survives', 'offline', true],
+    ])('reports at once that the session %s when refresh is %s', async (_n, outcome, expected) => {
+      storeSession('apple');
+      fetchMock.mockResponseOnce('', { status: 401 });
+      if (outcome === 'offline') fetchMock.mockRejectOnce(new TypeError('Network request failed'));
+      else fetchMock.mockResponse('', { status: 401 });
+      let auth: ReturnType<typeof useAuth> | undefined;
+      const Capture = () => {
+        auth = useAuth();
+        return <Text testID="captured">{auth.token}</Text>;
+      };
+      render(
+        <AuthProvider>
+          <Capture />
+        </AuthProvider>,
+      );
+      await waitFor(() => expect(screen.getByTestId('captured')).toHaveTextContent(MOCK_TOKEN));
+      const { authFetch, hasSession } = auth!;
+      expect(hasSession()).toBe(true);
+      let after: boolean | undefined;
+      await act(async () => {
+        await authFetch('https://api.test/x');
+        after = hasSession();
+      });
+      expect(after).toBe(expected);
     });
 
     it('keeps the session when refresh fails with a network error', async () => {

@@ -45,6 +45,7 @@ import { useDiscoverLocationSheet } from '@hooks/useDiscoverLocationSheet';
 import { useLocationPermissionPrompt } from '@hooks/useLocationPermissionPrompt';
 import { useTabbedPages } from '@hooks/useTabbedPages';
 import { useViewerLocation } from '@hooks/useViewerLocation';
+import { isPushTapUnsettled } from '@navigation/pendingPush';
 import { RootStackParamList, RootTabParamList } from '@navigation/types';
 import { colors, componentTokens, spacing, typography } from '@theme/index';
 import { EventWithDistance, LOCAL_RADIUS_KM, withEventDistances } from '@utils/eventDiscovery';
@@ -232,10 +233,19 @@ const HomeScreen = () => {
     signalReady();
   }, [signalReady]);
 
+  // Read through a ref: a user change must not re-run, and so cancel, the prompts below.
+  const isSignedInRef = useRef(user != null);
+  useEffect(() => {
+    isSignedInRef.current = user != null;
+  }, [user]);
+
   useEffect(() => {
     if (!isFocused || !transitionComplete || hasStartedPermissionSequence.current) {
       return;
     }
+
+    // A tapped notification is about to cover Discover: ask on the next focus instead.
+    if (isSignedInRef.current && isPushTapUnsettled()) return;
 
     let isCancelled = false;
     hasStartedPermissionSequence.current = true;

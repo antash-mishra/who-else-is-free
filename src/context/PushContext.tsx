@@ -30,10 +30,10 @@ import { requestJson } from '@api/client';
 import { useAuth } from '@context/AuthContext';
 import { useChat } from '@context/ChatContext';
 import { useNotifications } from '@context/NotificationsContext';
-import { openNotification, PushData, resolutionRequestFromPushData } from '@context/pushRouting';
-import { navigationRef } from '@navigation/navigationRef';
+import { queuePush } from '@navigation/pendingPush';
 import { logger } from '@services/logger';
 
+import type { PushData } from '@context/pushRouting';
 import type { FirebaseMessagingTypes, Messaging } from '@react-native-firebase/messaging';
 
 const DEVICE_ID_KEY = 'whoelseisfree.pushDeviceId';
@@ -115,7 +115,7 @@ const getMessagingInstance = (): Messaging | null => {
 
 export const PushProvider = ({ children }: { children: ReactNode }) => {
   const { user, token } = useAuth();
-  const { setActiveConversation, activeConversationId } = useChat();
+  const { activeConversationId } = useChat();
   const { refreshUnreadCount } = useNotifications();
   const fcmTokenRef = useRef<string | null>(null);
   const authTokenRef = useRef<string | null>(null);
@@ -252,64 +252,35 @@ export const PushProvider = ({ children }: { children: ReactNode }) => {
     }
   }, [user]);
 
-  // Handle notification taps when app is opened from background/quit
+  // Notification taps are only captured here; `usePendingPushOpener` opens them
+  // once the launch has finished. Firebase returns the launch notification a
+  // single time, so this must not depend on the session.
   useEffect(() => {
     const msg = getMessagingInstance();
-    if (!msg || !token) return;
-    let isCancelled = false;
-
-    const routeFromPushTap = (data: PushData, attempt = 0) => {
-      if (isCancelled) {
-        return;
-      }
-      if (navigationRef.isReady()) {
-        const request = resolutionRequestFromPushData(data);
-        if (!request) return;
-        openNotification({
-          request,
-          token,
-          setActiveConversation,
-          navigator: navigationRef,
-        })
-          .then(() => refreshUnreadCount())
-          .catch((err) => {
-            logger.warn('push: notification action resolution failed', err);
-          });
-        return;
-      }
-      if (attempt >= 20) {
-        return;
-      }
-      setTimeout(() => {
-        if (isCancelled) {
-          return;
-        }
-        routeFromPushTap(data, attempt + 1);
-      }, 150);
-    };
+    if (!msg) return;
 
     // App opened from quit state via notification
-    getInitialNotification(msg).then((remoteMessage) => {
-      if (remoteMessage?.data) {
-        routeFromPushTap(remoteMessage.data as PushData);
-      }
-    });
+    const captureLaunchTap = async () => {
+      const remoteMessage = await getInitialNotification(msg);
+      if (!remoteMessage?.data) return true;
+      return queuePush(remoteMessage.data as PushData, remoteMessage.messageId);
+    };
+    // Android can close the screen but keep the app running. Firebase then first
+    // returns a leftover copy of the last tap it already delivered, which hides
+    // the tap that started this screen; asking again returns that one.
+    captureLaunchTap()
+      .then((isSettled) => isSettled || captureLaunchTap())
+      .catch((err) => {
+        logger.warn('push: launch notification unavailable', err);
+      });
 
     // App opened from background via notification tap
-    const unsubscribeOpened = onNotificationOpenedApp(
-      msg,
-      (remoteMessage: FirebaseMessagingTypes.RemoteMessage) => {
-        if (remoteMessage.data) {
-          routeFromPushTap(remoteMessage.data as PushData);
-        }
-      },
-    );
-
-    return () => {
-      isCancelled = true;
-      unsubscribeOpened();
-    };
-  }, [refreshUnreadCount, setActiveConversation, token]);
+    return onNotificationOpenedApp(msg, (remoteMessage: FirebaseMessagingTypes.RemoteMessage) => {
+      if (remoteMessage.data) {
+        queuePush(remoteMessage.data as PushData, remoteMessage.messageId);
+      }
+    });
+  }, []);
 
   // Foreground message handling: refresh the unread count so the bell badge
   // updates live. The full inbox list is NOT reloaded here (avoids list churn

@@ -128,6 +128,7 @@ export const mockAuthValues: MockAuthContextValue = {
   updateProfile: jest.fn(),
   deleteAccount: jest.fn().mockResolvedValue(undefined),
   handleSessionExpired: jest.fn(),
+  hasSession: jest.fn(() => true),
   authFetch: jest.fn(),
 };
 
@@ -304,6 +305,7 @@ interface MockAuthContextValue {
   updateProfile: jest.Mock;
   deleteAccount: jest.Mock;
   handleSessionExpired: jest.Mock;
+  hasSession: jest.Mock;
   authFetch: jest.Mock;
 }
 
@@ -318,6 +320,7 @@ const defaultMockAuthContext: MockAuthContextValue = {
   updateProfile: jest.fn(),
   deleteAccount: jest.fn().mockResolvedValue(undefined),
   handleSessionExpired: jest.fn(),
+  hasSession: jest.fn(() => true),
   authFetch: jest.fn(),
 };
 

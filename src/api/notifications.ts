@@ -1,4 +1,4 @@
-import { requestJson } from '@api/client';
+import { type FetchLike, requestJson } from '@api/client';
 import {
   NotificationActionReason,
   NotificationActionState,
@@ -34,11 +34,13 @@ export type NotificationActionResolution = {
 export const resolveNotificationAction = (
   token: string,
   request: NotificationActionResolveRequest,
+  fetchImpl?: FetchLike,
 ): Promise<NotificationActionResolution> =>
   requestJson<NotificationActionResolution>('/api/notifications/actions/resolve', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(request),
     token,
+    fetchImpl,
     errorMessage: () => 'Unable to open this notification. Please try again.',
   });

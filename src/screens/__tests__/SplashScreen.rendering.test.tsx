@@ -68,6 +68,10 @@ jest.mock('@context/BloomContext', () => ({
   }),
 }));
 
+jest.mock('@context/ChatContext', () => ({
+  useChat: () => ({ setActiveConversation: jest.fn() }),
+}));
+
 let mockUser: {
   id: number;
   name: string;
@@ -82,6 +86,7 @@ jest.mock('@context/AuthContext', () => ({
     isSigningIn: false,
     signInWithGoogle: jest.fn(),
     signOut: jest.fn(),
+    hasSession: () => true,
     refreshSessionSilently: jest.fn(),
     updateProfile: jest.fn(),
   }),

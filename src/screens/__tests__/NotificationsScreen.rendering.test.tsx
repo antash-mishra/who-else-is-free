@@ -48,8 +48,9 @@ jest.mock('@api/notifications', () => ({
   resolveNotificationAction: (...args: unknown[]) => mockResolveNotificationAction(...args),
 }));
 
+const mockAuthFetch = jest.fn();
 jest.mock('@context/AuthContext', () => ({
-  useAuth: () => ({ token: 'auth-token', user: { id: 1 } }),
+  useAuth: () => ({ token: 'auth-token', user: { id: 1 }, authFetch: mockAuthFetch }),
 }));
 
 // Mock NotificationsContext
@@ -344,10 +345,11 @@ describe('NotificationsScreen Rendering', () => {
       fireEvent.press(getByLabelText(/New message from Alice/));
     });
 
-    expect(mockResolveNotificationAction).toHaveBeenCalledWith('auth-token', {
-      notification_ids: [1],
-      mark_handled: true,
-    });
+    expect(mockResolveNotificationAction).toHaveBeenCalledWith(
+      'auth-token',
+      { notification_ids: [1], mark_handled: true },
+      mockAuthFetch,
+    );
     expect(mockApplyActionResolution).toHaveBeenCalledWith(
       [1],
       expect.objectContaining({ destination: 'chat' }),

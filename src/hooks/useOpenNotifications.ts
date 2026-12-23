@@ -13,7 +13,7 @@ import { logger } from '@services/logger';
  * destination, then mirror the resolution into the inbox state.
  */
 export const useOpenNotifications = () => {
-  const { token } = useAuth();
+  const { token, authFetch } = useAuth();
   const { setActiveConversation } = useChat();
   const { applyActionResolution } = useNotifications();
   const [resolvingIDs, setResolvingIDs] = useState<Set<number>>(() => new Set());
@@ -30,6 +30,7 @@ export const useOpenNotifications = () => {
           token,
           setActiveConversation,
           navigator: navigationRef,
+          fetchImpl: authFetch,
         });
         applyActionResolution(ids, resolution);
       } catch (err) {
@@ -43,7 +44,7 @@ export const useOpenNotifications = () => {
         });
       }
     },
-    [applyActionResolution, resolvingIDs, setActiveConversation, token],
+    [applyActionResolution, authFetch, resolvingIDs, setActiveConversation, token],
   );
 
   const clearOpenError = useCallback(() => setOpenError(false), []);
